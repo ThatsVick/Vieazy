@@ -4,102 +4,88 @@
 {% block title %}Ordner{% endblock %}
 
 {% block content %}
-<!-- NAVBAR (Suche nach Thema / Tags) -->
-<header class="wb_folder_navbar">
-    <h1 class="page_title">Ordner</h1>
-    
-    <div class="wb_folder_search_wrapper">
-        <select id="wb_search_filter" class="wb_folder_select">
-            <option value="all">Suche nach...</option>
-            <option value="theme">Thema</option>
-            <option value="tag">Tags</option>
-        </select>
-        <input type="text" id="wb_folder_searchbar" placeholder="Suchen..." onkeyup="handleSearch()">
-    </div>
-</header>
 
-<!-- MAIN CONTAINER FOR LAYERS -->
-<div class="wb_folder_main">
-
-    <!-- EBENE 1: Hauptübersicht (Ordner-Grid) -->
-    <section id="wb_layer_1" class="wb_layer">
-        <div class="wb_folder_toolbar">
-            <button class="button_nav_sub" onclick="addNewFolder()">
-                <i class="fas fa-plus"></i> Ordner hinzufügen
-            </button>
+<!-- HAUPT-NAVBAR -->
+<div class="fo_folder_navbar">
+    <div class="fo_navbar_rel_container">
+        <!-- EBENE UNTEN: Suchleiste (nimmt 100% Breite ein) -->
+        <div class="fo_folder_search_wrapper">
+            <select id="fo_search_filter" class="form_input fo_folder_select">
+                <option value="all">Suche nach...</option>
+                <option value="theme">Thema</option>
+                <option value="tag">Tags</option>
+            </select>
+            <input type="text" id="fo_folder_searchbar" class="form_input" placeholder="Suchen..." onkeyup="handleFolderSearch()">
         </div>
 
-        <div class="wb_grid_container" id="wb_main_folder_grid">
-            <!-- Fester Archiv-Ordner -->
-            <div class="wb_card_item wb_archive_type" onclick="goToLayer2()">
-                <div class="wb_card_icon"><i class="fas fa-archive"></i></div>
-                <div class="wb_card_title">Archiv</div>
-            </div>
-            <!-- Eigene Ordner werden hier per JS eingefügt -->
-        </div>
-    </section>
-
-    <!-- EBENE 2: Jahre & Monate -->
-    <section id="wb_layer_2" class="wb_layer wb_hidden_layer">
-        <div class="wb_folder_toolbar">
-            <!-- Zurück-Icon zu Ebene 1 -->
-            <button class="wb_folder_back_btn" onclick="goToLayer1()" title="Zurück">
+        <!-- EBENE OBEN: Links Verankerte Buttons -->
+        <div class="fo_nav_left">
+            <button type="button" id="fo_global_back_btn" class="button_nav_sub fo_hidden_layer" onclick="goOneFolderLevelUp(event)" title="Zurück">
                 <i class="fas fa-arrow-left"></i>
             </button>
-            <span class="wb_layer_title">Archiv</span>
+            <span id="fo_current_folder_title" class="fo_folder_path_title fo_hidden_layer"></span>
         </div>
+    </div>
+</div>
 
-        <!-- Raster für Jahre und Monate -->
-        <div class="wb_grid_container" id="wb_archive_months_grid">
-            <!-- Dynamische Monate per JS -->
-        </div>
-    </section>
+<!-- 2-SPALTEN-LAYOUT: LINKS ORDNER, RECHTS ANZEIGEFLÄCHE -->
+<div class="fo_split_layout">
 
-<!-- EBENE 3: Tage / Dateien / Notizen & Unterordner -->
-<section id="wb_layer_3" class="wb_layer wb_hidden_layer">
-    <div class="wb_folder_toolbar">
-        <!-- Zurück-Icon springt genau 1 Ebene höher -->
-        <button class="wb_folder_back_btn" onclick="goOneLevelUp()" title="Zurück">
-            <i class="fas fa-arrow-left"></i>
+    <!-- LINKER BEREICH: ORDNER-SIDEBAR -->
+    <aside class="fo_sidebar_left">
+        <button type="button" id="fo_add_folder_btn" class="button_nav_sub fo_full_width_btn" onclick="openFolderModal(event)">
+            <i class="fas fa-plus"></i> Ordner hinzufügen
         </button>
-        <span id="wb_layer3_title" class="wb_layer_title">Notizen</span>
-        
-        <!-- Button zum Erstellen von Unterordnern innerhalb dieses Ordners -->
-        <button class="button_nav_sub" onclick="addNewFolder()" style="margin-left: auto;">
-            <i class="fas fa-plus"></i> Unterordner hinzufügen
-        </button>
-    </div>
 
-    <!-- Raster für Unterordner und Notiz-Cards -->
-    <div class="wb_grid_container" id="wb_notes_grid">
-        <!-- Dynamischer Inhalt per JS -->
-    </div>
-</section>
-
-</div>
-
-<!-- MODAL / POPUP FÜR THUMBNAIL-VORSCHAU -->
-<div id="wb_preview_modal" class="wb_modal_overlay wb_hidden_layer" onclick="closePreviewModal()">
-    <div class="wb_modal_content" onclick="event.stopPropagation()">
-        <span class="wb_modal_close" onclick="closePreviewModal()">&times;</span>
-        <img id="wb_modal_img" src="" alt="Notiz Vorschau">
-    </div>
-</div>
-
-<!-- INPUT MODAL FÜR NEUEN ORDNER -->
-<div id="wb_folder_input_modal" class="wb_modal_overlay wb_hidden_layer">
-    <div class="wb_modal_content wb_folder_modal_card">
-        <h3 class="wb_modal_title">Neuer Ordner</h3>
-        <input type="text" id="wb_new_folder_input" class="wb_folder_input_field" placeholder="Ordnername...">
-        <div class="wb_modal_btn_group">
-            <button type="button" class="wb_btn_confirm" onclick="confirmAddNewFolder()">Erstellen</button>
-            <button type="button" class="wb_btn_cancel" onclick="closeFolderInputModal()">Abbrechen</button>
+        <div class="fo_folder_grid" id="fo_main_folder_grid">
+            <!-- Fester Archiv-Ordner -->
+            <div class="fo_card_item fo_archive_type" onclick="openArchiveYears()">
+                <div class="fo_card_icon"><i class="fas fa-archive"></i></div>
+                <div class="fo_card_title">Archiv</div>
+            </div>
+            <!-- Dynamisch generierte Ordner per JS -->
         </div>
+    </aside>
+
+    <!-- RECHTER BEREICH: INHALTE & ANZEIGEFLÄCHE -->
+    <main class="fo_content_right">
+
+        <!-- Platzhalter / Standard-Ansicht -->
+        <div id="fo_default_message" class="fo_info_message">
+            <p>Bitte wähle einen Ordner auf der linken Seite aus.</p>
+        </div>
+
+        <!-- Container für Jahre (Archiv-Pfad) -->
+        <div id="fo_archive_years_container" class="fo_list_container fo_hidden_layer"></div>
+
+        <!-- Container für Monate (Archiv-Pfad) -->
+        <div id="fo_archive_months_container" class="fo_list_container fo_hidden_layer"></div>
+
+        <!-- Container für Notizen (Sowohl Archiv als auch eigene Ordner) -->
+        <div id="fo_notes_container" class="fo_list_container fo_hidden_layer"></div>
+
+    </main>
+
+</div>
+
+<!-- MODAL: BILD-VORSCHAU (THUMBNAIL) -->
+<div id="fo_preview_modal" class="ui_card fo_modal_overlay fo_hidden_layer">
+    <div class="fo_modal_content">
+        <span class="fo_modal_close" onclick="closePreviewModal()">&times;</span>
+        <img id="fo_modal_img" src="" alt="Notiz Vorschau">
     </div>
 </div>
 
-<!-- Richtige JS-Datei einbinden -->
+<!-- MODAL: NEUER ORDNER ERSTELLEN -->
+<div id="fo_folder_input_modal" class="ui_card fo_modal_overlay fo_hidden_layer">
+    <h3>Ordner hinzufügen</h3>
+    <input type="text" id="fo_new_folder_input" class="form_input" placeholder="Ordnername eingeben...">
+    <div class="fo_modal_btn_group">
+        <button type="button" class="button_nav_sub" onclick="confirmAddNewFolder()">Erstellen</button>
+        <button type="button" class="button_nav_sub" onclick="closeFolderModal()">Abbrechen</button>
+    </div>
+</div>
+
 <script src="{% static 'js/script.js' %}"></script>
-
 
 {% endblock %}

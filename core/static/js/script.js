@@ -137,9 +137,6 @@ document.addEventListener("DOMContentLoaded", function() {
             this.focus();
         });
     }
-
-    // Initialisierung der Haupt-Ordneransicht
-    renderLayer1Folders();
 });
 
 
@@ -158,7 +155,25 @@ function togglePopup(popupId) {
 }
 
 function formatText(command, value = null) {
+    // Führt den Befehl aus (justifyLeft, justifyCenter, justifyRight, justifyFull)
     document.execCommand(command, false, value);
+
+    // Spezialfall für Linksbündig: Falls der Browser das Block-Element blockiert
+    if (command === 'justifyLeft') {
+        const selection = window.getSelection();
+        if (selection.rangeCount > 0) {
+            let parentEl = selection.getRangeAt(0).commonAncestorContainer;
+            if (parentEl.nodeType === 3) parentEl = parentEl.parentNode; // Falls es ein Textknoten ist
+
+            // Sucht das übergeordnete Element innerhalb des Dokuments
+            const blockEl = parentEl.closest('p, div, h1, h2, h3, li');
+            if (blockEl && blockEl.closest('.wb_document')) {
+                blockEl.style.textAlign = 'left';
+            }
+        }
+    }
+
+    // Schließt die Tool-Popups der Sidebar
     document.querySelectorAll('.wb_tool_popup').forEach(popup => {
         popup.classList.add('wb_hidden');
     });
@@ -181,318 +196,416 @@ function applyTextColor(color) {
 }
 
 
-// --- 6. SPEICHER & BREADCRUMB-NAVIGATION ---
 
-let customFolders = JSON.parse(localStorage.getItem('wb_custom_folders')) || [];
 
-let savedNotes = JSON.parse(localStorage.getItem('wb_saved_notes')) || [
-    {
-        id: 1,
-        date: "2026-10-16",
-        year: "2026",
-        month: "Oktober",
-        theme: "Projekt Whiteboard",
-        tags: ["CSS", "JS", "Design"],
-        folder: "Archiv",
-        thumbnail: "https://via.placeholder.com/300x180/00f0ff/000000?text=Notiz+16.10"
-    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+// LocalStorage Daten laden
+let kanbanTasks = JSON.parse(localStorage.getItem('wb_kanban_tasks')) || [
+    { id: '1', text: 'Aufgabe', status: 'todo' },
+    { id: '2', text: 'Aufgabe', status: 'in_progress' },
+    { id: '3', text: 'Aufgabe', status: 'important' }
 ];
 
-// Pfad-Array für genaue Ebenen-Rückverfolgung (Breadcrumbs)
-let currentPath = [];
+document.addEventListener("DOMContentLoaded", function() {
+    renderKanbanBoard();
+});
 
+// Render-Funktion
+function renderKanbanBoard() {
+    const containers = {
+        todo: document.getElementById('cards_todo'),
+        in_progress: document.getElementById('cards_in_progress'),
+        important: document.getElementById('cards_important'),
+        done: document.getElementById('cards_done')
+    };
 
-// --- NAVIGATION ZWISCHEN DEN EBENEN ---
+    // Container leeren vor dem Neu-Rendern
+    Object.values(containers).forEach(c => { if (c) c.innerHTML = ''; });
 
-function goOneLevelUp() {
-    if (currentPath.length > 0) {
-        currentPath.pop(); // Entfernt den aktuellen Ordner aus dem Pfad
-        
-        if (currentPath.length === 0) {
-            goToLayer1();
-        } else {
-            const parentFolder = currentPath[currentPath.length - 1];
-            openCustomFolderNotes(parentFolder, true);
+    kanbanTasks.forEach(task => {
+        const card = document.createElement('div');
+        card.className = 'kanban_card';
+        card.id = `task_${task.id}`;
+        card.draggable = true;
+        card.innerText = task.text;
+
+        card.ondragstart = (e) => {
+            e.dataTransfer.setData("text/plain", task.id);
+        };
+
+        if (containers[task.status]) {
+            containers[task.status].appendChild(card);
         }
+    });
+
+    saveKanbanData();
+}
+
+// Drag & Drop Funktionen
+function allowDrop(ev) {
+    ev.preventDefault();
+}
+
+function drop(ev) {
+    ev.preventDefault();
+    const taskId = ev.dataTransfer.getData("text/plain");
+    const targetCol = ev.currentTarget.closest('.kanban_column');
+    if (!targetCol) return;
+
+    const statusMap = {
+        'col_todo': 'todo',
+        'col_in_progress': 'in_progress',
+        'col_important': 'important',
+        'col_done': 'done'
+    };
+
+    const newStatus = statusMap[targetCol.id];
+
+    // Wenn in "Fertig" verschoben -> automatisch löschen
+    if (newStatus === 'done') {
+        kanbanTasks = kanbanTasks.filter(t => t.id !== taskId);
     } else {
-        goToLayer1();
-    }
-}
-
-function goToLayer1() {
-    currentPath = [];
-    document.getElementById('wb_layer_1')?.classList.remove('wb_hidden_layer');
-    document.getElementById('wb_layer_2')?.classList.add('wb_hidden_layer');
-    document.getElementById('wb_layer_3')?.classList.add('wb_hidden_layer');
-    renderLayer1Folders();
-}
-
-function goToLayer2() {
-    document.getElementById('wb_layer_1')?.classList.add('wb_hidden_layer');
-    document.getElementById('wb_layer_2')?.classList.remove('wb_hidden_layer');
-    document.getElementById('wb_layer_3')?.classList.add('wb_hidden_layer');
-    renderLayer2Archive();
-}
-
-function goToLayer3(monthYearName) {
-    document.getElementById('wb_layer_2')?.classList.add('wb_hidden_layer');
-    document.getElementById('wb_layer_3')?.classList.remove('wb_hidden_layer');
-    
-    const titleEl = document.getElementById('wb_layer3_title');
-    if (titleEl) titleEl.innerText = `Archiv: ${monthYearName}`;
-    
-    renderLayer3Content(monthYearName, true);
-}
-
-function openCustomFolderNotes(folderName, isBackNavigation = false) {
-    if (!isBackNavigation) {
-        if (currentPath[currentPath.length - 1] !== folderName) {
-            currentPath.push(folderName);
+        const task = kanbanTasks.find(t => t.id === taskId);
+        if (task) {
+            task.status = newStatus;
         }
     }
 
-    document.getElementById('wb_layer_1')?.classList.add('wb_hidden_layer');
-    document.getElementById('wb_layer_2')?.classList.add('wb_hidden_layer');
-    document.getElementById('wb_layer_3')?.classList.remove('wb_hidden_layer');
-    
-    const titleEl = document.getElementById('wb_layer3_title');
-    if (titleEl) titleEl.innerText = `Ordner: ${currentPath.join(' / ')}`;
-    
-    renderLayer3Content(folderName, false);
+    renderKanbanBoard();
 }
 
+// Daten speichern (speichert auch Wichtige extra für das Dashboard)
+function saveKanbanData() {
+    localStorage.setItem('wb_kanban_tasks', JSON.stringify(kanbanTasks));
 
-// --- RENDERING-LOGIK (EBENE 1, 2 UND 3) ---
+    const importantTasks = kanbanTasks.filter(t => t.status === 'important');
+    localStorage.setItem('wb_dashboard_important_tasks', JSON.stringify(importantTasks));
+}
 
-function renderLayer1Folders() {
-    const grid = document.getElementById('wb_main_folder_grid');
+// Modal-Steuerung
+function openAddTaskModal(event) {
+    // Stoppt die Weiterleitung des Klicks zum document, damit es nicht sofort wieder schließt
+    if (event) event.stopPropagation();
+
+    const modal = document.getElementById('kanban_add_modal');
+    const input = document.getElementById('kanban_task_input');
+    if (modal && input) {
+        input.value = '';
+        modal.classList.remove('kanban_hidden_layer');
+        input.focus();
+    }
+}
+
+function closeAddTaskModal() {
+    const modal = document.getElementById('kanban_add_modal');
+    if (modal) modal.classList.add('kanban_hidden_layer');
+}
+
+function confirmAddTask() {
+    const input = document.getElementById('kanban_task_input');
+    if (!input || !input.value.trim()) return;
+
+    const newTask = {
+        id: Date.now().toString(),
+        text: input.value.trim(),
+        status: 'todo'
+    };
+
+    kanbanTasks.push(newTask);
+    renderKanbanBoard();
+    closeAddTaskModal();
+}
+
+// Schließt das Modal zuverlässig beim Klick außerhalb
+document.addEventListener('click', function(event) {
+    const modal = document.getElementById('kanban_add_modal');
+    
+    // Prüfen, ob das Modal existiert und geöffnet ist
+    if (modal && !modal.classList.contains('kanban_hidden_layer')) {
+        // Falls der Klick außerhalb des Modal-Containers liegt
+        if (!modal.contains(event.target)) {
+            closeAddTaskModal();
+        }
+    }
+});
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+let customFoldersList = JSON.parse(localStorage.getItem('fo_custom_folders')) || [];
+let savedNotesList = JSON.parse(localStorage.getItem('fo_saved_notes')) || [
+    { id: 1, date: "2026-10-16", year: "2026", month: "Oktober", theme: "Projekt Whiteboard", tags: ["CSS", "JS"], folder: "Archiv", thumbnail: "" }
+];
+
+let folderNavigationPath = []; 
+
+document.addEventListener("DOMContentLoaded", function() {
+    renderSidebarFolders();
+});
+
+// Render der Ordner-Sidebar (Links)
+function renderSidebarFolders() {
+    const grid = document.getElementById('fo_main_folder_grid');
     if (!grid) return;
 
-    const existingCustom = grid.querySelectorAll('.wb_custom_type');
-    existingCustom.forEach(el => el.remove());
+    grid.querySelectorAll('.fo_custom_type').forEach(el => el.remove());
 
-    // Zeigt nur Ordner ohne Überordner (Root-Ebene)
-    const rootFolders = customFolders.filter(f => typeof f === 'string' || !f.parent);
-
-    rootFolders.forEach((folder) => {
-        const folderName = typeof folder === 'object' ? folder.name : folder;
+    customFoldersList.forEach(folderName => {
         const card = document.createElement('div');
-        card.className = 'wb_card_item wb_custom_type';
+        card.className = 'fo_card_item fo_custom_type';
         card.innerHTML = `
-            <div class="wb_card_icon"><i class="fas fa-folder"></i></div>
-            <div class="wb_card_title">${folderName}</div>
-            <button class="wb_folder_delete_btn" onclick="deleteFolder(event, '${folderName}')" title="Ordner löschen">
-                <i class="fas fa-times"></i>
-            </button>
+            <div class="fo_card_icon"><i class="fas fa-folder"></i></div>
+            <div class="fo_card_title">${folderName}</div>
+            <button class="fo_folder_delete_btn" onclick="deleteCustomFolder(event, '${folderName}')"><i class="fas fa-times"></i></button>
         `;
         card.onclick = () => openCustomFolderNotes(folderName);
         grid.appendChild(card);
     });
 }
 
-function renderLayer2Archive() {
-    const monthsGrid = document.getElementById('wb_archive_months_grid');
-    if (!monthsGrid) return;
-    
-    monthsGrid.innerHTML = "";
+// ARCHIV: Ebene 1 -> Jahre anzeigen
+function openArchiveYears() {
+    folderNavigationPath = ["Archiv"];
+    updateFolderNavbarUI();
+    showRightView('fo_archive_years_container');
 
-    const archiveNotes = savedNotes.filter(n => n.folder === "Archiv" || !n.folder);
-    const activeMonths = [...new Set(archiveNotes.map(note => `${note.month} ${note.year}`))];
+    const yearsContainer = document.getElementById('fo_archive_years_container');
+    if (!yearsContainer) return;
 
-    if (activeMonths.length === 0) {
-        monthsGrid.innerHTML = "<p style='color:#888; grid-column: 1/-1;'>Keine archivierten Notizen vorhanden.</p>";
+    yearsContainer.innerHTML = "";
+
+    const archiveNotes = savedNotesList.filter(n => n.folder === "Archiv" || !n.folder);
+    const years = [...new Set(archiveNotes.map(n => n.year))];
+
+    if (years.length === 0) {
+        yearsContainer.innerHTML = "<p style='color:#888;'>Keine Archiv-Einträge vorhanden.</p>";
         return;
     }
 
-    activeMonths.forEach(monthYear => {
-        const card = document.createElement('div');
-        card.className = 'wb_card_item';
-        card.innerHTML = `
-            <div class="wb_card_icon"><i class="fas fa-calendar-alt"></i></div>
-            <div class="wb_card_title">${monthYear}</div>
-        `;
-        card.onclick = () => goToLayer3(monthYear);
-        monthsGrid.appendChild(card);
+    years.forEach(year => {
+        const row = document.createElement('div');
+        createRowElement(row, `Jahr: ${year}`, () => openArchiveMonths(year));
+        yearsContainer.appendChild(row);
     });
 }
 
-function renderLayer3Content(currentFolderName, isArchive) {
-    const notesGrid = document.getElementById('wb_notes_grid');
-    if (!notesGrid) return;
-    
-    notesGrid.innerHTML = "";
+// ARCHIV: Ebene 2 -> Monate anzeigen
+function openArchiveMonths(year) {
+    folderNavigationPath = ["Archiv", year];
+    updateFolderNavbarUI();
+    showRightView('fo_archive_months_container');
 
-    // 1. Unterordner für den aktuellen Ordner laden und anzeigen
-    if (!isArchive) {
-        const subFolders = customFolders.filter(f => typeof f === 'object' && f.parent === currentFolderName);
+    const monthsContainer = document.getElementById('fo_archive_months_container');
+    if (!monthsContainer) return;
 
-        subFolders.forEach((sub) => {
-            const card = document.createElement('div');
-            card.className = 'wb_card_item wb_custom_type';
-            card.innerHTML = `
-                <div class="wb_card_icon"><i class="fas fa-folder"></i></div>
-                <div class="wb_card_title">${sub.name}</div>
-                <button class="wb_folder_delete_btn" onclick="deleteFolder(event, '${sub.name}')" title="Ordner löschen">
-                    <i class="fas fa-times"></i>
-                </button>
-            `;
-            card.onclick = () => openCustomFolderNotes(sub.name);
-            notesGrid.appendChild(card);
-        });
+    monthsContainer.innerHTML = "";
+
+    const yearNotes = savedNotesList.filter(n => (n.folder === "Archiv" || !n.folder) && n.year === year);
+    const months = [...new Set(yearNotes.map(n => n.month))];
+
+    months.forEach(month => {
+        const row = document.createElement('div');
+        createRowElement(row, `Monat: ${month}`, () => openArchiveNotes(year, month));
+        monthsContainer.appendChild(row);
+    });
+}
+
+// ARCHIV: Ebene 3 -> Notizen anzeigen
+function openArchiveNotes(year, month) {
+    folderNavigationPath = ["Archiv", year, month];
+    updateFolderNavbarUI();
+    showRightView('fo_notes_container');
+
+    const notesContainer = document.getElementById('fo_notes_container');
+    if (!notesContainer) return;
+
+    const notes = savedNotesList.filter(n => (n.folder === "Archiv" || !n.folder) && n.year === year && n.month === month);
+    renderNotesList(notes, notesContainer);
+}
+
+// EIGENER ORDNER -> Notizen direkt anzeigen
+function openCustomFolderNotes(folderName) {
+    folderNavigationPath = [folderName];
+    updateFolderNavbarUI();
+    showRightView('fo_notes_container');
+
+    const notesContainer = document.getElementById('fo_notes_container');
+    if (!notesContainer) return;
+
+    const folderNotes = savedNotesList.filter(n => n.folder === folderName);
+    renderNotesList(folderNotes, notesContainer);
+}
+
+// ZURÜCK-BUTTON LOGIK
+function goOneFolderLevelUp(event) {
+    if (event) event.stopPropagation();
+
+    if (folderNavigationPath.length > 1) {
+        folderNavigationPath.pop();
+        const currentContext = folderNavigationPath[0];
+        
+        if (currentContext === "Archiv") {
+            if (folderNavigationPath.length === 1) openArchiveYears();
+            else if (folderNavigationPath.length === 2) openArchiveMonths(folderNavigationPath[1]);
+        }
+    } else {
+        folderNavigationPath = [];
+        updateFolderNavbarUI();
+        showRightView('fo_default_message');
+    }
+}
+
+// HELFER
+function createRowElement(element, title, clickHandler) {
+    element.className = 'fo_list_row';
+    element.innerHTML = `<span><strong>${title}</strong></span><i class="fas fa-chevron-right"></i>`;
+    element.onclick = clickHandler;
+}
+
+function renderNotesList(notesArray, container) {
+    container.innerHTML = "";
+    if (notesArray.length === 0) {
+        container.innerHTML = "<p style='color:#888;'>Dieser Ordner enthält keine Notizen.</p>";
+        return;
     }
 
-    // 2. Notizen in diesem Ordner laden und anzeigen
-    const filteredNotes = savedNotes.filter(note => {
-        if (isArchive) {
-            return `${note.month} ${note.year}` === currentFolderName;
-        } else {
-            return note.folder === currentFolderName;
+    notesArray.forEach(note => {
+        const row = document.createElement('div');
+        row.className = 'fo_list_row';
+        row.innerHTML = `
+            <div>
+                <strong>${note.date}</strong> | ${note.theme} <small style="color:#aaa;">(${note.tags ? note.tags.join(', ') : ''})</small>
+            </div>
+            <div class="fo_note_actions">
+                <button class="fo_note_action_btn" onclick="openPreviewModal('${note.thumbnail}')" title="Thumbnail"><i class="fas fa-image"></i></button>
+                <button class="fo_note_action_btn" onclick="editNoteAction(${note.id})" title="Bearbeiten"><i class="fas fa-edit"></i></button>
+                <button class="fo_note_action_btn" onclick="shareNoteAction(${note.id})" title="Teilen"><i class="fas fa-share-alt"></i></button>
+                <button class="fo_note_action_btn" onclick="downloadNoteAction(${note.id})" title="Download"><i class="fas fa-download"></i></button>
+                <button class="fo_note_action_btn" onclick="deleteNoteAction(${note.id})" title="Löschen"><i class="fas fa-trash"></i></button>
+            </div>
+        `;
+        container.appendChild(row);
+    });
+}
+
+function showRightView(activeId) {
+    const ids = ['fo_default_message', 'fo_archive_years_container', 'fo_archive_months_container', 'fo_notes_container'];
+    ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            if (id === activeId) el.classList.remove('fo_hidden_layer');
+            else el.classList.add('fo_hidden_layer');
         }
     });
+}
 
-    filteredNotes.forEach(note => {
-        const card = document.createElement('div');
-        card.className = 'wb_note_card_box';
-        card.innerHTML = `
-            <div class="wb_note_header_row">
-                <span class="wb_note_theme_text">${note.theme}</span>
-                <i class="fas fa-tags wb_tag_trigger_icon" onclick="showTags('${(note.tags || []).join(', ')}')"></i>
-            </div>
-            
-            <div class="wb_note_thumb_container" onclick="openPreviewModal('${note.thumbnail}')">
-                <img src="${note.thumbnail}" alt="Thumbnail">
-            </div>
+function updateFolderNavbarUI() {
+    const backBtn = document.getElementById('fo_global_back_btn');
+    const titleEl = document.getElementById('fo_current_folder_title');
 
-            <div class="wb_note_action_row">
-                <button class="wb_action_icon_btn" title="Teilen" onclick="shareAction()"><i class="fas fa-share-alt"></i></button>
-                <button class="wb_action_icon_btn" title="Bearbeiten" onclick="editAction(${note.id})"><i class="fas fa-edit"></i></button>
-                <button class="wb_action_icon_btn" title="Löschen" onclick="deleteNoteAction(${note.id})"><i class="fas fa-trash"></i></button>
-                <button class="wb_action_icon_btn" title="Download" onclick="downloadAction(${note.id})"><i class="fas fa-download"></i></button>
-            </div>
-        `;
-        notesGrid.appendChild(card);
-    });
-
-    // Platzhaltertext, wenn Ordner komplett leer ist
-    const hasSubFolders = !isArchive && customFolders.some(f => typeof f === 'object' && f.parent === currentFolderName);
-    if (!hasSubFolders && filteredNotes.length === 0) {
-        notesGrid.innerHTML = "<p style='color:#888; grid-column: 1/-1;'>Dieser Ordner ist leer.</p>";
+    if (folderNavigationPath.length === 0) {
+        backBtn?.classList.add('fo_hidden_layer');
+        titleEl?.classList.add('fo_hidden_layer');
+    } else {
+        backBtn?.classList.remove('fo_hidden_layer');
+        titleEl?.classList.remove('fo_hidden_layer');
+        if (titleEl) titleEl.innerText = folderNavigationPath.join(' / ');
     }
 }
 
-
-// --- ORDNER POPUP & MANAGEMENT FUNKTIONEN ---
-
-function addNewFolder() {
-    const modal = document.getElementById('wb_folder_input_modal');
-    const input = document.getElementById('wb_new_folder_input');
+// MODALS & EVENT HANDLING
+function openFolderModal(event) {
+    if (event) event.stopPropagation();
+    const modal = document.getElementById('fo_folder_input_modal');
+    const input = document.getElementById('fo_new_folder_input');
     if (modal && input) {
         input.value = "";
-        modal.classList.remove('wb_hidden_layer');
+        modal.classList.remove('fo_hidden_layer');
         input.focus();
     }
 }
 
-function closeFolderInputModal() {
-    const modal = document.getElementById('wb_folder_input_modal');
-    if (modal) modal.classList.add('wb_hidden_layer');
+function closeFolderModal() {
+    document.getElementById('fo_folder_input_modal')?.classList.add('fo_hidden_layer');
 }
 
 function confirmAddNewFolder() {
-    const input = document.getElementById('wb_new_folder_input');
-    if (!input) return;
+    const input = document.getElementById('fo_new_folder_input');
+    if (!input || !input.value.trim()) return;
 
-    const name = input.value;
-    if (name && name.trim() !== "") {
-        const cleanName = name.trim();
-        const currentParent = currentPath.length > 0 ? currentPath[currentPath.length - 1] : null;
+    const folderName = input.value.trim();
+    if (customFoldersList.includes(folderName) || folderName.toLowerCase() === "archiv") {
+        alert("Ein Ordner mit diesem Namen existiert bereits!");
+        return;
+    }
 
-        // Ordner-Objekt mit Verknüpfung zum Eltern-Ordner erstellen
-        const newFolderObj = {
-            name: cleanName,
-            parent: currentParent
-        };
+    customFoldersList.push(folderName);
+    localStorage.setItem('fo_custom_folders', JSON.stringify(customFoldersList));
+    renderSidebarFolders();
+    closeFolderModal();
+}
 
-        // Prüfen, ob der Ordnername in dieser Ebene bereits existiert
-        const exists = customFolders.some(f => {
-            const fName = typeof f === 'object' ? f.name : f;
-            const fParent = typeof f === 'object' ? f.parent : null;
-            return fName.toLowerCase() === cleanName.toLowerCase() && fParent === currentParent;
-        });
-
-        if (exists || cleanName.toLowerCase() === "archiv") {
-            alert("Ein Ordner mit diesem Namen existiert hier bereits!");
-            return;
-        }
-
-        customFolders.push(newFolderObj);
-        localStorage.setItem('wb_custom_folders', JSON.stringify(customFolders));
-
-        if (currentParent) {
-            openCustomFolderNotes(currentParent, true);
-        } else {
-            renderLayer1Folders();
-        }
+function deleteCustomFolder(event, folderName) {
+    if (event) event.stopPropagation();
+    if (confirm(`Ordner "${folderName}" wirklich löschen?`)) {
+        customFoldersList = customFoldersList.filter(f => f !== folderName);
+        localStorage.setItem('fo_custom_folders', JSON.stringify(customFoldersList));
+        renderSidebarFolders();
         
-        closeFolderInputModal();
-    }
-}
-
-function deleteFolder(event, folderName) {
-    event.stopPropagation();
-    
-    if (confirm(`Möchtest du den Ordner "${folderName}" wirklich löschen?`)) {
-        // Entfernt den Ordner sowie alle enthaltenen Unterordner
-        customFolders = customFolders.filter(f => {
-            const fName = typeof f === 'object' ? f.name : f;
-            const fParent = typeof f === 'object' ? f.parent : null;
-            return fName !== folderName && fParent !== folderName;
-        });
-
-        localStorage.setItem('wb_custom_folders', JSON.stringify(customFolders));
-
-        if (currentPath.length > 0) {
-            const currentParent = currentPath[currentPath.length - 1];
-            openCustomFolderNotes(currentParent, true);
-        } else {
-            renderLayer1Folders();
+        if (folderNavigationPath[0] === folderName) {
+            folderNavigationPath = [];
+            updateFolderNavbarUI();
+            showRightView('fo_default_message');
         }
     }
 }
 
-
-// --- POPUPS & NOTIZ-AKTIONEN ---
-
-function openPreviewModal(imgUrl) {
-    const imgEl = document.getElementById('wb_modal_img');
-    const modalEl = document.getElementById('wb_preview_modal');
-    if (imgEl && modalEl) {
-        imgEl.src = imgUrl;
-        modalEl.classList.remove('wb_hidden_layer');
+// Klick außerhalb Schließen
+document.addEventListener('click', function(event) {
+    const folderModal = document.getElementById('fo_folder_input_modal');
+    if (folderModal && !folderModal.classList.contains('fo_hidden_layer')) {
+        if (!folderModal.contains(event.target)) {
+            closeFolderModal();
+        }
     }
-}
+});
 
-function closePreviewModal() {
-    const modalEl = document.getElementById('wb_preview_modal');
-    if (modalEl) modalEl.classList.add('wb_hidden_layer');
-}
-
-function showTags(tagsString) {
-    alert("Genutzte Tags: " + (tagsString || "Keine Tags angegeben"));
-}
-
+// DUMMY ACTIONS
+function openPreviewModal(imgUrl) { alert("Thumbnail Vorschau"); }
+function closePreviewModal() { document.getElementById('fo_preview_modal')?.classList.add('fo_hidden_layer'); }
+function editNoteAction(id) { window.location.href = "index.html"; }
+function shareNoteAction(id) { alert("Notiz teilen"); }
+function downloadNoteAction(id) { alert("Notiz herunterladen (PDF/Bild)"); }
 function deleteNoteAction(id) {
-    if (confirm("Möchtest du diese Notiz wirklich löschen?")) {
-        savedNotes = savedNotes.filter(n => n.id !== id);
-        localStorage.setItem('wb_saved_notes', JSON.stringify(savedNotes));
-        goOneLevelUp();
+    if (confirm("Notiz löschen?")) {
+        savedNotesList = savedNotesList.filter(n => n.id !== id);
+        localStorage.setItem('fo_saved_notes', JSON.stringify(savedNotesList));
+        goOneFolderLevelUp();
     }
 }
-
-function shareAction() { alert("Teilen-Funktion folgt bald!"); }
-function editAction(id) { window.location.href = "index.html"; }
-function downloadAction(id) { alert("Download gestartet..."); }
-
-function handleSearch() {
-    // Such-Logik für Thema/Tags über alle Dateien
-}
+function handleFolderSearch() { /* Suchlogik */ }

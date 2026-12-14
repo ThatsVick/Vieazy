@@ -6,7 +6,45 @@
 {% block content %}
 
         
-        <h1 class="page_title">Kanban</h1>
-        
+<div class="kanban_wrapper">
+    
+    <div class="kanban_board">
+        <!-- Spalte: Aufgaben -->
+        <div class="kanban_column" id="col_todo" ondragover="allowDrop(event)" ondrop="drop(event)">
+                <button type="button" class="kanban_header button_nav_sub" onclick="openAddTaskModal(event)">
+                Aufgabe hinzufügen
+                </button>
+            <div class="kanban_cards_container" id="cards_todo"></div>
+        </div>
+
+        <!-- Spalte: In Bearbeitung -->
+        <div class="kanban_column" id="col_in_progress" ondragover="allowDrop(event)" ondrop="drop(event)">
+            <div class="kanban_header kanban_card_header">In Bearbeitung</div>
+            <div class="kanban_cards_container" id="cards_in_progress"></div>
+        </div>
+
+        <!-- Spalte: Wichtig (Mit rotem Rand) -->
+        <div class="kanban_column col_important" id="col_important" ondragover="allowDrop(event)" ondrop="drop(event)">
+            <div class="kanban_header kanban_card_header">Wichtig</div>
+            <div class="kanban_cards_container" id="cards_important"></div>
+        </div>
+
+        <!-- Spalte: Fertig -->
+        <div class="kanban_column" id="col_done" ondragover="allowDrop(event)" ondrop="drop(event)">
+            <div class="kanban_header kanban_card_header">Fertig</div>
+            <div class="kanban_cards_container" id="cards_done"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal für neue Aufgabe -->
+<div id="kanban_add_modal" class="ui_card kanban_modal_overlay kanban_hidden_layer">
+    <h3>Aufgabe hinzufügen</h3>
+    <input type="text" id="kanban_task_input" class="form_input" placeholder="Aufgabentext eingeben...">
+    <div class="kanban_modal_btn_group">
+        <button type="button" class="button_nav_sub" onclick="confirmAddTask()">Erstellen</button>
+        <button type="button" class="button_nav_sub" onclick="closeAddTaskModal()">Abbrechen</button>
+    </div>
+</div>
 
 {% endblock %}

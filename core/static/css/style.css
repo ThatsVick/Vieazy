@@ -124,7 +124,7 @@ p {
 
 .button_nav_sub {
     position: relative;                         /* Anker fuer die Neon-Pseudo-Elemente der Unter-Buttons */
-    width: 100%;                                /* Füllt die volle Breite des Eltern-Containers aus */
+    width: 12em;                                /* Füllt die volle Breite des Eltern-Containers aus */
     height: 40px;                               /* Standard-Hoehe fuer Sekundaer-Buttons */
     background: #000;                           /* Schwarzer Kern-Hintergrund */
     display: flex;                              /* Flexbox zur Textzentrierung */
@@ -143,7 +143,7 @@ p {
     content: '';                                /* Pseudo-Element fuer den bunten Rand */
     position: absolute;                         /* Absolute Ausrichtung am Hauptbutton */
     margin: auto;                               /* Automatische Zentrierung */
-    width: 101%;                                /* Steht seitlich leicht über fuer den Rand-Effekt */
+    width: 102%;                                /* Steht seitlich leicht über fuer den Rand-Effekt */
     height: 43px;                               /* Etwas hoeher fuer den oberen/unteren Rand */
     border-radius: 5px;                         /* Gleiche Eckenrundung */
     background: linear-gradient(-45deg, #a100b8 0%, #0077b6 100%); /* Farbverlauf lila/blau */
@@ -1385,14 +1385,6 @@ p {
     color: #fff;
 }
 
-
-
-
-
-
-
-
-
 /* Grund-Styling */
 .wb_folder_body {
     background-color: #0f172a;
@@ -1404,305 +1396,461 @@ p {
     flex-direction: column;
 }
 
-/* Navbar */
-.wb_folder_navbar {
+/* =======================================================================================================
+                                Grundkonfiguration & Neon-Hintergrundbild
+======================================================================================================= */
+
+/* --- KANBAN BOARD LAYOUT --- */
+.kanban_wrapper {
     display: flex;
-    justify-content: space-between;
+    flex-direction: column;
     align-items: center;
-    padding: 15px 30px;
-    background: rgba(255, 255, 255, 0.05);
-    backdrop-filter: blur(10px);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    width: 100%;
+    padding: 20px;
+    box-sizing: border-box;
 }
 
-.wb_folder_nav_title {
-    font-size: 1.2rem;
-    font-weight: 600;
-}
-
-.wb_folder_search_wrapper {
-    display: flex;
-    gap: 10px;
-}
-
-.wb_folder_select, #wb_folder_searchbar {
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    color: #fff;
-    padding: 8px 12px;
-    border-radius: 6px;
-    outline: none;
-}
-
-/* Layout & Toolbar */
-.wb_folder_main {
-    flex: 1;
-    padding: 30px;
-}
-
-.wb_folder_toolbar {
-    display: flex;
-    align-items: center;
-    gap: 15px;
+.kanban_title {
+    font-size: 3.5rem;
+    font-weight: 700;
     margin-bottom: 25px;
+    color: #ffffff;
+    text-align: center;
 }
 
-.wb_layer_title {
-    font-size: 1.3rem;
-    font-weight: 600;
-    color: #00f0ff;
-}
-
-/* Buttons */
-.wb_folder_add_btn {
-    background: #00f0ff;
-    color: #000;
-    border: none;
-    padding: 10px 16px;
-    border-radius: 6px;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.wb_folder_back_btn {
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    color: #00f0ff;
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-    cursor: pointer;
+.kanban_board {
     display: flex;
-    align-items: center;
+    gap: 20px;
+    width: 100%;
+    max-width: 1200px;
     justify-content: center;
 }
 
-/* Grids & Cards */
-.wb_grid_container {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 20px;
+.kanban_column {
+    width: 80%;                                 /* Nutzt 80% der verfuegbaren Containerbreite */
+    height: 30em;                               /* Hoehe passt sich flexibel dem Inhalt an */
+    display: flex;                              /* Flexbox fuer vertikalen Inhalt */
+    flex-direction: column;                     /* Stapelt Inhalte untereinander */
+    padding: 16px;                              /* Innenabstand an allen 4 Innenseiten */
+    gap: 12px;                                  /* Abstand zwischen den internen Blöcken/Texten */ 
+    border-radius: 5px;                         /* Leicht abgerundete Kartenecken */
+    background: rgba(0, 0, 0, 0.4);            /* Halbtransparentes Schwarz fuer das Glas-Design */
+    backdrop-filter: blur(2px);                 /* Minimaler Weichzeichner des Hintergrunds */
+    box-shadow: 
+        0 0 6px 0px rgba(161, 0, 184, 0.8),     /* Innerer/Enger lila Neon-Glow */
+        0 0 15px 1px rgba(0, 119, 182, 0.5);    /* Äußerer, weicher blauer Neon-Glow */
 }
 
-.wb_card_item {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
-    padding: 20px;
-    text-align: center;
-    cursor: pointer;
-    position: relative;
-    transition: transform 0.2s, border-color 0.2s;
+
+.kanban_header {
+    margin-bottom: 12px;
+    align-self: center;
 }
 
-.wb_card_item:hover {
-    transform: translateY(-3px);
-    border-color: #00f0ff;
-}
-
-.wb_archive_type {
-    border-color: rgba(0, 240, 255, 0.4);
-}
-
-.wb_card_icon {
-    font-size: 2.5rem;
-    color: #00f0ff;
-    margin-bottom: 10px;
-}
-
-/* Ebene 3 Notiz-Card */
-.wb_note_card_box {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 12px;
-    padding: 15px;
+.kanban_cards_container {
+    
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 10px;
 }
 
-.wb_note_header_row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+/* Einzelne Aufgaben-Karten */
+.kanban_card {
+    text-align: center;
+    padding: 10px;                              /* Innenabstand an allen 4 Innenseiten */
+    gap: 12px;                                  /* Abstand zwischen den internen Blöcken/Texten */ 
+    border-radius: 5px;                         /* Leicht abgerundete Kartenecken */
+    background: rgba(0, 0, 0, 0.4);            /* Halbtransparentes Schwarz fuer das Glas-Design */
+    backdrop-filter: blur(2px);                 /* Minimaler Weichzeichner des Hintergrunds */
+    box-shadow: 
+        0 0 6px 0px rgba(161, 0, 184, 0.8),     /* Innerer/Enger lila Neon-Glow */
+        0 0 15px 1px rgba(0, 119, 182, 0.5);    /* Äußerer, weicher blauer Neon-Glow */
 }
 
-.wb_note_theme_text {
-    font-weight: 600;
-    color: #00f0ff;
+.kanban_card:active {
+    cursor: grabbing;
 }
 
-.wb_tag_trigger_icon {
-    cursor: pointer;
-    color: #aaa;
+.kanban_actions {
+    margin-top: 25px;
 }
 
-.wb_tag_trigger_icon:hover { color: #fff; }
-
-.wb_note_thumb_container {
-    height: 120px;
-    background: rgba(0, 0, 0, 0.3);
-    border-radius: 6px;
-    overflow: hidden;
-    cursor: pointer;
-}
-
-.wb_note_thumb_container img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-/* Die 4 Aktions-Icons */
-.wb_note_action_row {
-    display: flex;
-    justify-content: space-around;
-    padding-top: 5px;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.wb_action_icon_btn {
-    background: none;
-    border: none;
-    color: #ccc;
-    cursor: pointer;
-    font-size: 1.1rem;
-}
-
-.wb_action_icon_btn:hover { color: #00f0ff; }
-
-/* Modal / Preview Popup */
-.wb_modal_overlay {
+/* Modal Positionierung Zentriert */
+.kanban_modal_overlay {
+    background-color: #000;
     position: fixed;
-    top: 0; left: 0;
-    width: 100%; height: 100%;
-    background: rgba(0, 0, 0, 0.8);
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1000;
+    width: 25em;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.kanban_hidden_layer {
+    display: none !important;
+}
+
+.kanban_modal_btn_group{
+    margin-left: 1em;
+    display: flex;
+    gap: 1em;
+}
+
+/* Modal Titel Style (ohne Inline-Styles) */
+.kanban_modal_overlay h3 {
+    margin-top: 0;
+    color: #ffffff;
+}
+
+.kanban_card_header {
+    position: relative;                         /* Anker fuer die Neon-Pseudo-Elemente der Unter-Buttons */
+    width: 11em;                                /* Füllt die volle Breite des Eltern-Containers aus */
+    height: 40px;                               /* Standard-Hoehe fuer Sekundaer-Buttons */
+    background: #000;                           /* Schwarzer Kern-Hintergrund */
+    display: flex;                              /* Flexbox zur Textzentrierung */
+    align-items: center;                        /* Vertikale Zentrierung */
+    justify-content: center;                    /* Horizontale Zentrierung */
+    color: rgb(226, 226, 226);                  /* Helle Schriftfarbe */
+    text-decoration: none;                      /* Entzieht Links die Unterstreichung */
+    font-weight: 600;                           /* Halbfette Schrift fuer gute Lesbarkeit */
+    border: none;                               /* Keinerlei Standard-Rahmen */
+    border-radius: 5px;                         /* Abgerundete Ecken */
+    box-sizing: border-box;                     /* Korrekte Box-Berechnung */
+}
+
+.kanban_card_header::before {
+    content: '';                                /* Pseudo-Element fuer den bunten Rand */
+    position: absolute;                         /* Absolute Ausrichtung am Hauptbutton */
+    margin: auto;                               /* Automatische Zentrierung */
+    width: 101%;                                /* Steht seitlich leicht über fuer den Rand-Effekt */
+    height: 43px;                               /* Etwas hoeher fuer den oberen/unteren Rand */
+    border-radius: 5px;                         /* Gleiche Eckenrundung */
+    background: linear-gradient(-45deg, #a100b8 0%, #0077b6 100%); /* Farbverlauf lila/blau */
+    z-index: -10;                               /* Hinter den Button schichten */
+    pointer-events: none;                       /* Klicks durchreichen */
+    transition: all 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275); /* Sanfte Formänderungs-Transition */
+}
+
+.kanban_card_header::after {
+    content: "";                                /* Pseudo-Element fuer den Leuchteffekt */
+    z-index: -1;                                /* Schichtung hinter dem Button */
+    position: absolute;                         /* Vollflaechige Abdeckung */
+    inset: 0;                                   /* Bündiges Ausrichten */
+    background: linear-gradient(-45deg, #a100b8 0%, #0077b6 100%); /* Identischer Farbverlauf */
+    transform: translate3d(0, 0, 0) scale(0.95);/* GPU-Skalierung */
+    filter: blur(10px);                         /* Starker Weichzeichner fuer Glow */
+}
+
+
+
+/* =======================================================================================================
+                                Ordner
+======================================================================================================= */
+
+/* --- ORDNER NAVBAR & LAYOUT (fo_ Präfix) --- */
+.fo_folder_navbar {
+    width: 100%;
+    margin-bottom: 20px;
+}
+
+.fo_navbar_rel_container {
+    position: relative;
+    width: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 1000;
 }
 
-.wb_modal_content {
-    position: relative;
-    max-width: 80%;
-    max-height: 80%;
-}
-
-.wb_modal_content img {
+.fo_folder_search_wrapper {
     width: 100%;
-    height: auto;
-    border-radius: 8px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
 }
 
-.wb_modal_close {
+.fo_folder_select {
+    width: auto;
+}
+
+.fo_nav_left {
     position: absolute;
-    top: -30px; right: 0;
-    color: #fff;
-    font-size: 2rem;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    z-index: 2;
+}
+
+.fo_folder_path_title {
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 1.1rem;
+}
+
+/* --- ANZEIGEFLÄCHE & GRIDS --- */
+.fo_folder_main {
+    width: 100%;
+    min-height: 400px;
+}
+
+.fo_grid_container {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 20px;
+    width: 100%;
+}
+
+.fo_card_item {
+    background-color: #2b2b2b;
+    border-radius: 8px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     cursor: pointer;
-}
-
-/* Utilities & Footer */
-.wb_hidden_layer { display: none !important; }
-
-.wb_folder_footer {
-    padding: 15px;
-    text-align: center;
-    font-size: 0.8rem;
-    color: #666;
-    border-top: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-/* Positionierung für benutzerdefinierte Ordner-Cards */
-.wb_custom_type {
     position: relative;
+    transition: transform 0.2s, background-color 0.2s;
 }
 
-/* Löschen-Icon auf dem Ordner oben rechts */
-.wb_folder_delete_btn {
+.fo_card_item:hover {
+    transform: translateY(-3px);
+    background-color: #383838;
+}
+
+.fo_card_icon {
+    font-size: 2.5rem;
+    color: #5c88da;
+    margin-bottom: 10px;
+}
+
+.fo_card_title {
+    color: #ffffff;
+    font-weight: bold;
+    text-align: center;
+}
+
+.fo_folder_delete_btn {
     position: absolute;
     top: 8px;
     right: 8px;
     background: transparent;
     border: none;
-    color: rgba(255, 255, 255, 0.4);
-    font-size: 0.9rem;
+    color: #ff4d4d;
     cursor: pointer;
-    padding: 4px;
-    border-radius: 4px;
-    transition: color 0.2s, background-color 0.2s;
 }
 
-.wb_folder_delete_btn:hover {
-    color: #ff4a4a;
-    background: rgba(255, 74, 74, 0.15);
+/* --- LISTEN-DARSTELLUNG (JAHRE, MONATE, NOTIZEN) --- */
+.fo_list_container {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
 }
 
-/* Modal Card & Layout */
-.wb_folder_modal_card {
-    background: #1e293b;
+.fo_list_row {
+    background-color: #2b2b2b;
+    border-radius: 6px;
+    padding: 12px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: #ffffff;
+    cursor: pointer;
+}
+
+.fo_list_row:hover {
+    background-color: #383838;
+}
+
+.fo_note_actions {
+    display: flex;
+    gap: 12px;
+}
+
+.fo_note_action_btn {
+    background: transparent;
+    border: none;
+    color: #ffffff;
+    cursor: pointer;
+    font-size: 1rem;
+}
+
+.fo_note_action_btn:hover {
+    color: #5c88da;
+}
+
+/* --- MODALE --- */
+.fo_modal_overlay {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1000;
+    width: 320px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    background-color: #1e1e1e;
     padding: 20px;
     border-radius: 8px;
-    width: 300px;
-    text-align: center;
-    border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-.wb_modal_title {
-    margin-top: 0;
-    color: #ffffff;
-    font-size: 1.1rem;
-}
-
-.wb_folder_input_field {
-    width: 100%;
-    padding: 8px 12px;
-    margin: 15px 0;
-    border-radius: 4px;
-    border: 1px solid #334155;
-    background: #0f172a;
-    color: #ffffff;
-    box-sizing: border-box;
-    outline: none;
-}
-
-.wb_folder_input_field:focus {
-    border-color: #00f0ff;
-}
-
-/* Modal Buttons */
-.wb_modal_btn_group {
+.fo_modal_btn_group {
     display: flex;
+    justify-content: flex-end;
     gap: 10px;
+}
+
+.fo_modal_close {
+    position: absolute;
+    top: 10px;
+    right: 15px;
+    color: #fff;
+    font-size: 1.5rem;
+    cursor: pointer;
+}
+
+/* --- 2-SPALTEN LAYOUT --- */
+.fo_split_layout {
+    display: flex;
+    gap: 25px;
+    width: 100%;
+    min-height: 500px;
+    align-items: flex-start;
+}
+
+/* Linke Ordner-Sidebar */
+.fo_sidebar_left {
+    width: 280px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.fo_full_width_btn {
+    width: 100%;
     justify-content: center;
 }
 
-.wb_btn_confirm {
-    background: #00f0ff;
-    color: #000000;
-    border: none;
-    padding: 8px 15px;
-    border-radius: 4px;
-    font-weight: 600;
+.fo_folder_grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    width: 100%;
+}
+
+/* Rechte Anzeigefläche */
+.fo_content_right {
+    flex: 1;
+    background-color: #1e1e1e;
+    border-radius: 8px;
+    padding: 20px;
+    min-height: 480px;
+    box-sizing: border-box;
+}
+
+.fo_info_message {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: #888888;
+    font-size: 1.1rem;
+}
+
+/* Ordner-Karten in der Sidebar */
+.fo_card_item {
+    background-color: #2b2b2b;
+    border-radius: 8px;
+    padding: 15px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     cursor: pointer;
-    transition: background-color 0.2s;
+    position: relative;
+    transition: transform 0.2s, background-color 0.2s;
 }
 
-.wb_btn_confirm:hover {
-    background: #00c8d6;
+.fo_card_item:hover, .fo_card_item.active_folder {
+    transform: translateY(-2px);
+    background-color: #383838;
 }
 
-.wb_btn_cancel {
-    background: #334155;
+.fo_card_icon {
+    font-size: 2rem;
+    color: #5c88da;
+    margin-bottom: 6px;
+}
+
+.fo_card_title {
     color: #ffffff;
-    border: none;
-    padding: 8px 15px;
-    border-radius: 4px;
-    cursor: pointer;
-    transition: background-color 0.2s;
+    font-weight: bold;
+    font-size: 0.85rem;
+    text-align: center;
+    word-break: break-word;
 }
 
-.wb_btn_cancel:hover {
-    background: #475569;
+.fo_folder_delete_btn {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    background: transparent;
+    border: none;
+    color: #ff4d4d;
+    cursor: pointer;
+    font-size: 0.8rem;
+}
+
+/* Listenansicht auf der rechten Anzeigefläche */
+.fo_list_container {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+}
+
+.fo_list_row {
+    background-color: #2b2b2b;
+    border-radius: 6px;
+    padding: 12px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: #ffffff;
+    cursor: pointer;
+}
+
+.fo_list_row:hover {
+    background-color: #353535;
+}
+
+.fo_note_actions {
+    display: flex;
+    gap: 12px;
+}
+
+.fo_note_action_btn {
+    background: transparent;
+    border: none;
+    color: #ffffff;
+    cursor: pointer;
+    font-size: 1rem;
+}
+
+.fo_note_action_btn:hover {
+    color: #5c88da;
+}
+
+/* Unsichtbarkeit */
+.fo_hidden_layer {
+    display: none !important;
 }
