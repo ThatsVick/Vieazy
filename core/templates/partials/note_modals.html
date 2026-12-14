@@ -1,0 +1,62 @@
+{% comment %}
+    Gemeinsame Modals für Notiz-Aktionen (Vorschau, Teilen, Download).
+    Benötigt zusätzlich partials/ui_common.html (Bestätigung + Toast).
+    Wird von ordner.html und kalender.html eingebunden; die Logik liegt in static/js/notes_common.js.
+{% endcomment %}
+
+<div id="vz_note_modals" data-whiteboard-url="{% url 'notiz_whiteboard' %}">
+
+    <!-- ================= MODAL: VORSCHAU (THUMBNAIL) ================= -->
+    <div class="modal_overlay vz_hidden" id="vz_preview_modal">
+        <div class="ui_card modal_card vz_modal_card vz_preview_card">
+            <button type="button" class="vz_modal_close" data-vz-close title="Schließen"><i class="fas fa-times"></i></button>
+            <h3 id="vz_preview_title">Vorschau</h3>
+            <div class="vz_preview_meta" id="vz_preview_meta"></div>
+            <div class="vz_preview_frame" id="vz_preview_frame"></div>
+            <div class="vz_modal_btn_group">
+                <button type="button" class="button_nav_sub" id="vz_preview_edit_btn"><i class="fas fa-pen"></i>&nbsp; Bearbeiten</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL: TEILEN ================= -->
+    <div class="modal_overlay vz_hidden" id="vz_share_modal">
+        <div class="ui_card modal_card vz_modal_card">
+            <button type="button" class="vz_modal_close" data-vz-close title="Schließen"><i class="fas fa-times"></i></button>
+            <h3>Notiz teilen</h3>
+            <p class="vz_modal_text" id="vz_share_text"></p>
+            <div class="vz_share_row">
+                <input type="text" id="vz_share_link" class="form_input" readonly>
+                <button type="button" class="vz_icon_btn" id="vz_share_copy_btn" title="Link kopieren"><i class="fas fa-copy"></i></button>
+            </div>
+            <div class="vz_share_friend">
+                <label for="vz_share_friend_input">Mit Freund teilen</label>
+                <input type="text" id="vz_share_friend_input" class="form_input" placeholder="Benutzername eingeben...">
+            </div>
+            <div class="vz_modal_btn_group">
+                <button type="button" class="button_nav_sub" data-vz-close>Abbrechen</button>
+                <button type="button" class="button_nav_sub" id="vz_share_send_btn">Teilen</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL: DOWNLOAD ================= -->
+    <div class="modal_overlay vz_hidden" id="vz_download_modal">
+        <div class="ui_card modal_card vz_modal_card">
+            <button type="button" class="vz_modal_close" data-vz-close title="Schließen"><i class="fas fa-times"></i></button>
+            <h3>Notiz herunterladen</h3>
+            <p class="vz_modal_text" id="vz_download_text"></p>
+            <div class="vz_download_options">
+                <button type="button" class="vz_download_option" data-format="pdf">
+                    <i class="fas fa-file-pdf"></i>
+                    <span>Als PDF</span>
+                </button>
+                <button type="button" class="vz_download_option" data-format="png">
+                    <i class="fas fa-file-image"></i>
+                    <span>Als Bild</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+</div>

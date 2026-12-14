@@ -1,0 +1,19 @@
+{% comment %}
+    Gemeinsame UI-Bausteine: Bestätigungs-Modal + Toast.
+    Die Logik liegt in static/js/ui_common.js (vor allen anderen Seiten-Skripten laden).
+{% endcomment %}
+
+<!-- ================= MODAL: BESTÄTIGEN ================= -->
+<div class="modal_overlay vz_hidden" id="vz_confirm_modal">
+    <div class="ui_card modal_card vz_modal_card">
+        <h3 id="vz_confirm_title">Löschen?</h3>
+        <p class="vz_modal_text" id="vz_confirm_text"></p>
+        <div class="vz_modal_btn_group">
+            <button type="button" class="button_nav_sub" data-vz-close>Abbrechen</button>
+            <button type="button" class="button_nav_sub vz_danger_btn" id="vz_confirm_btn">Löschen</button>
+        </div>
+    </div>
+</div>
+
+<!-- ================= TOAST-BENACHRICHTIGUNG ================= -->
+<div class="vz_toast" id="vz_toast"></div>

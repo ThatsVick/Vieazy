@@ -1,91 +1,83 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Ordner{% endblock %}
+{% block title %}Ordner - vieazy{% endblock %}
 
 {% block content %}
 
-<!-- HAUPT-NAVBAR -->
-<div class="fo_folder_navbar">
-    <div class="fo_navbar_rel_container">
-        <!-- EBENE UNTEN: Suchleiste (nimmt 100% Breite ein) -->
-        <div class="fo_folder_search_wrapper">
-            <select id="fo_search_filter" class="form_input fo_folder_select">
-                <option value="all">Suche nach...</option>
-                <option value="theme">Thema</option>
-                <option value="tag">Tags</option>
-            </select>
-            <input type="text" id="fo_folder_searchbar" class="form_input" placeholder="Suchen..." onkeyup="handleFolderSearch()">
-        </div>
+<div class="fo_page" id="fo_page">
 
-        <!-- EBENE OBEN: Links Verankerte Buttons -->
-        <div class="fo_nav_left">
-            <button type="button" id="fo_global_back_btn" class="button_nav_sub fo_hidden_layer" onclick="goOneFolderLevelUp(event)" title="Zurück">
-                <i class="fas fa-arrow-left"></i>
-            </button>
-            <span id="fo_current_folder_title" class="fo_folder_path_title fo_hidden_layer"></span>
-        </div>
-    </div>
-</div>
-
-<!-- 2-SPALTEN-LAYOUT: LINKS ORDNER, RECHTS ANZEIGEFLÄCHE -->
-<div class="fo_split_layout">
-
-    <!-- LINKER BEREICH: ORDNER-SIDEBAR -->
-    <aside class="fo_sidebar_left">
-        <button type="button" id="fo_add_folder_btn" class="button_nav_sub fo_full_width_btn" onclick="openFolderModal(event)">
-            <i class="fas fa-plus"></i> Ordner hinzufügen
+    <!-- ================= ORDNER-NAVBAR ================= -->
+    <div class="ui_card fo_toolbar">
+        <button type="button" class="button_nav_sub fo_add_btn" id="fo_add_folder_btn">
+            <i class="fas fa-folder-plus"></i>&nbsp; Ordner hinzufügen
         </button>
 
-        <div class="fo_folder_grid" id="fo_main_folder_grid">
-            <!-- Fester Archiv-Ordner -->
-            <div class="fo_card_item fo_archive_type" onclick="openArchiveYears()">
-                <div class="fo_card_icon"><i class="fas fa-archive"></i></div>
-                <div class="fo_card_title">Archiv</div>
+        <div class="fo_search_group">
+            <label for="fo_search_filter" class="fo_search_label">Suche nach:</label>
+            <select id="fo_search_filter" class="form_input fo_search_select">
+                <option value="all">Alles</option>
+                <option value="theme">Thema</option>
+                <option value="tag">Tags</option>
+                <option value="date">Datum</option>
+            </select>
+            <div class="fo_search_field">
+                <i class="fas fa-search fo_search_icon"></i>
+                <input type="search" id="fo_searchbar" class="form_input" placeholder="Notizen durchsuchen..." autocomplete="off">
             </div>
-            <!-- Dynamisch generierte Ordner per JS -->
         </div>
-    </aside>
+    </div>
 
-    <!-- RECHTER BEREICH: INHALTE & ANZEIGEFLÄCHE -->
-    <main class="fo_content_right">
+    <!-- ================= 2-SPALTEN-LAYOUT ================= -->
+    <div class="fo_split_layout">
 
-        <!-- Platzhalter / Standard-Ansicht -->
-        <div id="fo_default_message" class="fo_info_message">
-            <p>Bitte wähle einen Ordner auf der linken Seite aus.</p>
-        </div>
+        <!-- LINKS: ORDNER -->
+        <aside class="ui_card fo_sidebar">
+            <p class="fo_sidebar_heading">Meine Ordner</p>
+            <div class="fo_folder_grid" id="fo_folder_grid">
+                <!-- Wird per JS gefüllt (Archiv + eigene Ordner) -->
+            </div>
+        </aside>
 
-        <!-- Container für Jahre (Archiv-Pfad) -->
-        <div id="fo_archive_years_container" class="fo_list_container fo_hidden_layer"></div>
+        <!-- RECHTS: ANZEIGEFLÄCHE -->
+        <section class="ui_card fo_content">
+            <div class="fo_content_header">
+                <button type="button" class="vz_icon_btn vz_hidden" id="fo_back_btn" title="Zurück">
+                    <i class="fas fa-arrow-left"></i>
+                </button>
+                <nav class="fo_breadcrumb" id="fo_breadcrumb"></nav>
+                <span class="fo_count_badge vz_hidden" id="fo_count_badge"></span>
+            </div>
 
-        <!-- Container für Monate (Archiv-Pfad) -->
-        <div id="fo_archive_months_container" class="fo_list_container fo_hidden_layer"></div>
-
-        <!-- Container für Notizen (Sowohl Archiv als auch eigene Ordner) -->
-        <div id="fo_notes_container" class="fo_list_container fo_hidden_layer"></div>
-
-    </main>
-
-</div>
-
-<!-- MODAL: BILD-VORSCHAU (THUMBNAIL) -->
-<div id="fo_preview_modal" class="ui_card fo_modal_overlay fo_hidden_layer">
-    <div class="fo_modal_content">
-        <span class="fo_modal_close" onclick="closePreviewModal()">&times;</span>
-        <img id="fo_modal_img" src="" alt="Notiz Vorschau">
+            <div class="fo_content_body" id="fo_content_body">
+                <!-- Wird per JS gefüllt -->
+            </div>
+        </section>
     </div>
 </div>
 
-<!-- MODAL: NEUER ORDNER ERSTELLEN -->
-<div id="fo_folder_input_modal" class="ui_card fo_modal_overlay fo_hidden_layer">
-    <h3>Ordner hinzufügen</h3>
-    <input type="text" id="fo_new_folder_input" class="form_input" placeholder="Ordnername eingeben...">
-    <div class="fo_modal_btn_group">
-        <button type="button" class="button_nav_sub" onclick="confirmAddNewFolder()">Erstellen</button>
-        <button type="button" class="button_nav_sub" onclick="closeFolderModal()">Abbrechen</button>
+
+<!-- ================= MODAL: ORDNER ANLEGEN / UMBENENNEN ================= -->
+<div class="modal_overlay vz_hidden" id="fo_folder_modal">
+    <div class="ui_card modal_card vz_modal_card">
+        <h3 id="fo_folder_modal_title">Ordner hinzufügen</h3>
+        <input type="text" id="fo_folder_name_input" class="form_input" placeholder="Ordnername eingeben..." maxlength="30">
+        <p class="vz_modal_error vz_hidden" id="fo_folder_modal_error"></p>
+        <div class="vz_modal_btn_group">
+            <button type="button" class="button_nav_sub" data-vz-close>Abbrechen</button>
+            <button type="button" class="button_nav_sub" id="fo_folder_modal_confirm">Erstellen</button>
+        </div>
     </div>
 </div>
 
-<script src="{% static 'js/script.js' %}"></script>
+<!-- Gemeinsame Notiz-Modals (Vorschau, Teilen, Download, Löschen) -->
+{% include 'partials/ui_common.html' %}
+{% include 'partials/note_modals.html' %}
 
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/ui_common.js' %}"></script>
+<script src="{% static 'js/notes_common.js' %}"></script>
+<script src="{% static 'js/ordner.js' %}"></script>
 {% endblock %}

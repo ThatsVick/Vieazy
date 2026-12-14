@@ -1,266 +1,199 @@
 {% extends 'base.html' %}
 {% load static %}
 
+{% block title %}Noteboard - vieazy{% endblock %}
+
 {% block content %}
 
-<div class="wb_container" id="wbContainer">
+<div class="wb_page" id="wb_page">
 
-    <!-- KOPFZEILE -->
-    <div class="ui_card_wb_header">
-        <div class="wb_header_center">
-            <input type="text" class="wb_input_date" placeholder="Datum">
-            <input type="text" class="wb_input_theme" placeholder="Thema">
-            <input type="text" class="wb_input_tag" placeholder="Tags">
+    <!-- ================================ KOPFZEILE ================================ -->
+    <header class="ui_card wb_header">
+        <img src="{% static 'image/vieazy_logo_wolke.png' %}" alt="vieazy" class="wb_logo">
+
+        <div class="wb_meta">
+            <div class="wb_meta_field wb_meta_date" data-tip="Datum der Notiz" data-tip-pos="bottom">
+                <input type="date" id="wb_date" class="form_input" aria-label="Datum">
+            </div>
+            <div class="wb_meta_field wb_meta_theme" data-tip="Thema der Notiz" data-tip-pos="bottom">
+                <input type="text" id="wb_theme" class="form_input" placeholder="Thema" maxlength="80" aria-label="Thema">
+            </div>
+            <div class="wb_meta_field wb_meta_tags" data-tip="Tags mit Enter oder Komma hinzufügen" data-tip-pos="bottom">
+                <div class="form_input wb_tags" id="wb_tags">
+                    <input type="text" id="wb_tag_input" placeholder="Tags" aria-label="Tags">
+                </div>
+            </div>
         </div>
 
-        <div class="wb_header_right">
-            <div class="wb_info_wrapper">
-                <button type="button" class="button_nav">Speichern</button>
-            </div>
-            
-            <div class="wb_info_wrapper">
-                <button type="button" class="button_nav">Speichern unter</button>
-            </div>
+        <div class="wb_header_actions">
+            <span data-tip="Speichert automatisch nach Datum" data-tip-pos="bottom">
+                <button type="button" class="button_nav" id="wb_save_btn">Speichern</button>
+            </span>
+            <span data-tip="Zielordner auswählen oder neu anlegen" data-tip-pos="bottom">
+                <button type="button" class="button_nav" id="wb_save_as_btn">Speichern unter</button>
+            </span>
+            <button type="button" class="wb_tool wb_info_btn" id="wb_info_btn" title="Alle Infos anzeigen" aria-pressed="false">
+                <i class="fas fa-info"></i>
+            </button>
         </div>
-    </div>
+    </header>
 
-    <!-- 3-SPALTEN ARBEITSBEREICH -->
+    <!-- ================================ ARBEITSBEREICH ================================ -->
     <div class="wb_workspace">
-        
-        <!-- LINKE SIDEBAR: PURISTISCHE ICON-LEISTE -->
-        <aside class="ui_card_wb_sidebar">
-            
-            <!-- 1. Unendlich Feld -->
-            <div class="wb_info_wrapper">
-                <button type="button" class="wb_icon_btn" id="infiniteCanvasBtn" title="Unendlich Feld aktivieren">
-                    <i class="fa-solid fa-expand"></i>
-                </button>
-            </div>
 
-            <!-- 2. Sachen bewegen -->
-            <button type="button" class="wb_icon_btn" title="Sachen bewegen">
-                <i class="fa-solid fa-hand"></i>
+        <!-- ---------- LINKS: WHITEBOARD-ELEMENTE ---------- -->
+        <aside class="ui_card wb_sidebar wb_sidebar_left" aria-label="Whiteboard-Elemente">
+            <button type="button" class="wb_tool" data-tool="select" data-tip="Sachen bewegen (V)" data-tip-pos="right">
+                <i class="fas fa-arrow-pointer"></i>
             </button>
 
-            <!-- 3. Notizblatt hinzufügen (mit Farb-Popover) -->
-            <div class="wb_popover_wrapper wb_info_wrapper">
-                <button type="button" class="wb_icon_btn" id="stickyNoteBtn" title="Notizblatt hinzufügen">
-                    <i class="fa-solid fa-note-sticky"></i>
+            <div class="wb_pop_wrap">
+                <button type="button" class="wb_tool" data-tool="sticky" data-pop="wb_pop_sticky" data-tip="Notizblatt hinzufügen (N)" data-tip-pos="right">
+                    <i class="fas fa-note-sticky"></i>
+                    <span class="wb_tool_swatch" id="wb_sticky_swatch"></span>
                 </button>
-
-                <div class="wb_popover" id="stickyColorPopover">
-                    <div class="wb_color_grid">
-                        <div class="wb_color_box" style="background: #fff59d;" data-color="#fff59d"></div>
-                        <div class="wb_color_box" style="background: #ffe082;" data-color="#ffe082"></div>
-                        <div class="wb_color_box" style="background: #ffcc80;" data-color="#ffcc80"></div>
-                        <div class="wb_color_box" style="background: #ffab91;" data-color="#ffab91"></div>
-                        <div class="wb_color_box" style="background: #f48fb1;" data-color="#f48fb1"></div>
-                        <div class="wb_color_box" style="background: #ce93d8;" data-color="#ce93d8"></div>
-                        <div class="wb_color_box" style="background: #90caf9;" data-color="#90caf9"></div>
-                        <div class="wb_color_box" style="background: #80deea;" data-color="#80deea"></div>
-                        <div class="wb_color_box" style="background: #a5d6a7;" data-color="#a5d6a7"></div>
-                        <div class="wb_color_box" style="background: #ffffff;" data-color="#ffffff"></div>
-                    </div>
+                <div class="wb_pop wb_pop_right" id="wb_pop_sticky">
+                    <p class="wb_pop_title">Notizblatt-Farbe</p>
+                    <div class="wb_swatches" id="wb_sticky_colors"></div>
+                    <label class="wb_custom_color">
+                        <input type="color" id="wb_sticky_custom" value="#fff59d">
+                        <span>Eigene Farbe</span>
+                    </label>
                 </div>
             </div>
 
-            <!-- 4. Textfeld -->
-            <button type="button" class="wb_icon_btn" title="Textfeld hinzufügen">
-                <i class="fa-solid fa-font"></i>
+            <button type="button" class="wb_tool" data-tool="text" data-tip="Textfeld hinzufügen (T)" data-tip-pos="right">
+                <i class="fas fa-font"></i>
             </button>
 
-            <!-- 5. Formen hinzufügen (mit Formen-Popover) -->
-            <div class="wb_popover_wrapper">
-                <button type="button" class="wb_icon_btn" id="shapesBtn" title="Formen hinzufügen">
-                    <i class="fa-solid fa-shapes"></i>
+            <div class="wb_pop_wrap">
+                <button type="button" class="wb_tool" data-tool="shape" data-pop="wb_pop_shapes" data-tip="Formen hinzufügen" data-tip-pos="right">
+                    <i class="fas fa-shapes"></i>
                 </button>
-
-                <div class="wb_popover" id="shapesPopover">
-                    <div class="wb_shapes_grid">
-                        <button type="button" class="wb_shape_option"><i class="fa-solid fa-minus"></i> Linie</button>
-                        <button type="button" class="wb_shape_option"><i class="fa-solid fa-arrow-right"></i> Pfeil</button>
-                        <button type="button" class="wb_shape_option"><i class="fa-solid fa-turn-down"></i> Gewinkelt</button>
-                        <button type="button" class="wb_shape_option"><i class="fa-solid fa-play"></i> Blockpfeil</button>
-                        <button type="button" class="wb_shape_option"><i class="fa-regular fa-square"></i> Rechteck</button>
-                        <button type="button" class="wb_shape_option"><i class="fa-regular fa-circle"></i> Oval</button>
-                        <button type="button" class="wb_shape_option"><i class="fa-solid fa-diamond"></i> Raute</button>
-                        <button type="button" class="wb_shape_option"><i class="fa-solid fa-caret-up"></i> Dreieck</button>
-                    </div>
+                <div class="wb_pop wb_pop_right" id="wb_pop_shapes">
+                    <p class="wb_pop_title">Formen</p>
+                    <div class="wb_shape_list" id="wb_shape_list"></div>
                 </div>
             </div>
 
-            <!-- 6. Bild hinzufügen -->
-            <button type="button" class="wb_icon_btn" title="Bild hinzufügen">
-                <i class="fa-solid fa-image"></i>
+            <button type="button" class="wb_tool" id="wb_image_btn" data-tip="Bild hinzufügen (max. 1280×720)" data-tip-pos="right">
+                <i class="fas fa-camera"></i>
             </button>
-
-            <!-- 7. PDF anhängen -->
-            <button type="button" class="wb_icon_btn" title="PDF anhängen">
-                <i class="fa-solid fa-file-pdf"></i>
-            </button>
+            <input type="file" id="wb_image_input" accept="image/*" hidden>
         </aside>
 
-        <!-- MITTE: DOKUMENT & PDF AREA -->
-        <main class="ui_card_wb_mainarea">
-            <div class="wb_document" contenteditable="true" placeholder="Text kommt später"></div>
+        <!-- ---------- MITTE: DOKUMENT + WHITEBOARD ---------- -->
+        <main class="ui_card wb_board_card">
+            <div class="wb_scroll" id="wb_scroll">
+                <div class="wb_board" id="wb_board">
+                    <div class="wb_document" id="wb_document" contenteditable="true" spellcheck="true"
+                         data-placeholder="Schreib einfach los … Whiteboard-Elemente fügst du über die linke Leiste hinzu."></div>
+                    <div class="wb_layer" id="wb_layer"></div>
 
-            <div class="wb_pdf_bar">
-                <div id="attachedPdfsList" class="wb_pdf_container"></div>
-                
-                <div class="wb_info_wrapper" style="margin-left: auto;">
-                    <span style="font-size: 0.8rem; color: #a0a5b5;">PDF-Bereich</span>
+                    <!-- Werkzeugleiste für das ausgewählte Element -->
+                    <div class="wb_el_toolbar vz_hidden" id="wb_el_toolbar">
+                        <div class="wb_swatches wb_swatches_inline" id="wb_el_colors"></div>
+                        <label class="wb_el_tool wb_el_color_input" title="Eigene Farbe">
+                            <input type="color" id="wb_el_custom_color">
+                            <i class="fas fa-eye-dropper"></i>
+                        </label>
+                        <span class="wb_el_sep" id="wb_el_color_sep"></span>
+                        <button type="button" class="wb_el_tool" data-action="front" title="Nach vorne"><i class="fas fa-arrow-up"></i></button>
+                        <button type="button" class="wb_el_tool" data-action="back" title="Nach hinten"><i class="fas fa-arrow-down"></i></button>
+                        <button type="button" class="wb_el_tool" data-action="duplicate" title="Duplizieren (Strg+D)"><i class="fas fa-clone"></i></button>
+                        <button type="button" class="wb_el_tool wb_el_tool_delete" data-action="delete" title="Löschen (Entf)"><i class="fas fa-trash"></i></button>
+                    </div>
                 </div>
             </div>
+            <div class="wb_status vz_hidden" id="wb_status"></div>
         </main>
 
-        <!-- RECHTE SIDEBAR: TEXTFORMATIERUNG -->
-        <!-- Rechte Sidebar -->
-<div class="ui_card_wb_sidebar">
-    
-    <!-- Größe ändern -->
-    <div class="wb_sidebar_item">
-        <button id="btn_size" class="wb_icon_btn" onclick="togglePopup('popup_size')">
-            <i class="fas fa-text-height"></i>
-        </button>
-        <!-- Pop-up: Größe -->
-        <div id="popup_size" class="wb_tool_popup wb_hidden">
-            <button class="wb_popup_btn wb_font_small" onclick="formatText('fontSize', 1)">Small</button>
-            <button class="wb_popup_btn wb_font_normal" onclick="formatText('fontSize', 3)">Normal</button>
-            <button class="wb_popup_btn wb_font_large" onclick="formatText('fontSize', 5)">Large</button>
-            <button class="wb_popup_btn wb_font_huge" onclick="formatText('fontSize', 7)">Huge</button>
-        </div>
-    </div>
+        <!-- ---------- RECHTS: TEXT BEARBEITEN ---------- -->
+        <aside class="ui_card wb_sidebar wb_sidebar_right" aria-label="Text bearbeiten">
+            <div class="wb_pop_wrap">
+                <button type="button" class="wb_tool" data-pop="wb_pop_size" data-tip="Größe ändern" data-tip-pos="left">
+                    <i class="fas fa-text-height"></i>
+                </button>
+                <div class="wb_pop wb_pop_left" id="wb_pop_size">
+                    <p class="wb_pop_title">Schriftgröße</p>
+                    <button type="button" class="wb_pop_btn wb_size_small" data-size="2">Small</button>
+                    <button type="button" class="wb_pop_btn wb_size_normal" data-size="3">Normal</button>
+                    <button type="button" class="wb_pop_btn wb_size_large" data-size="5">Large</button>
+                    <button type="button" class="wb_pop_btn wb_size_huge" data-size="7">Huge</button>
+                </div>
+            </div>
 
-    <!-- Text-Stile -->
-    <div class="wb_sidebar_item">
-        <button class="wb_icon_btn" onclick="formatText('bold')"><i class="fas fa-bold"></i></button>
-    </div>
-    <div class="wb_sidebar_item">
-        <button class="wb_icon_btn" onclick="formatText('italic')"><i class="fas fa-italic"></i></button>
-    </div>
-    <div class="wb_sidebar_item">
-        <button class="wb_icon_btn" onclick="formatText('underline')"><i class="fas fa-underline"></i></button>
-    </div>
+            <button type="button" class="wb_tool" data-cmd="bold" data-tip="Fett (Strg+B)" data-tip-pos="left"><i class="fas fa-bold"></i></button>
+            <button type="button" class="wb_tool" data-cmd="italic" data-tip="Kursiv (Strg+I)" data-tip-pos="left"><i class="fas fa-italic"></i></button>
+            <button type="button" class="wb_tool" data-cmd="strikeThrough" data-tip="Durchgestrichen" data-tip-pos="left"><i class="fas fa-strikethrough"></i></button>
 
-<!-- Hintergrundfarbe mit Reset-Button -->
-<div class="wb_sidebar_item">
-    <button id="btn_color" class="wb_icon_btn" onclick="togglePopup('popup_color')">
-        <i class="fas fa-highlighter wb_highlight_icon"></i>
-    </button>
-    <div id="popup_color" class="wb_tool_popup wb_hidden">
-        <!-- Button für Keine Farbe / Transparent -->
-        <button class="wb_color_reset_btn" onclick="applyHighlight('transparent')">
-            <i class="fas fa-ban"></i> Zurücksetzten
-        </button>
-        <div class="wb_color_palette_grid">
-            <!-- Grundfarben / Graustufen -->
-            <button class="wb_color_square" style="background: #000000;" onclick="applyHighlight('#000000')"></button>
-            <button class="wb_color_square" style="background: #ff0000;" onclick="applyHighlight('#ff0000')"></button>
-            <button class="wb_color_square" style="background: #ffaa00;" onclick="applyHighlight('#ffaa00')"></button>
-            <button class="wb_color_square" style="background: #ffff00;" onclick="applyHighlight('#ffff00')"></button>
-            <button class="wb_color_square" style="background: #00aa00;" onclick="applyHighlight('#00aa00')"></button>
-            <button class="wb_color_square" style="background: #0088ff;" onclick="applyHighlight('#0088ff')"></button>
-            <button class="wb_color_square" style="background: #9900ff;" onclick="applyHighlight('#9900ff')"></button>
+            <div class="wb_pop_wrap">
+                <button type="button" class="wb_tool" data-cmd-state="underline" data-pop="wb_pop_underline" data-tip="Unterstrichen + farbig unterstrichen" data-tip-pos="left">
+                    <i class="fas fa-underline"></i>
+                </button>
+                <div class="wb_pop wb_pop_left" id="wb_pop_underline">
+                    <p class="wb_pop_title">Unterstreichen</p>
+                    <button type="button" class="wb_pop_btn" id="wb_underline_toggle"><i class="fas fa-underline"></i> Normal unterstreichen</button>
+                    <p class="wb_pop_sub">Farbig unterstreichen</p>
+                    <div class="wb_swatches" data-color-target="underline"></div>
+                </div>
+            </div>
 
-            <!-- Helle Töne -->
-            <button class="wb_color_square" style="background: #ffffff;" onclick="applyHighlight('#ffffff')"></button>
-            <button class="wb_color_square" style="background: #ffcccc;" onclick="applyHighlight('#ffcccc')"></button>
-            <button class="wb_color_square" style="background: #ffe5cc;" onclick="applyHighlight('#ffe5cc')"></button>
-            <button class="wb_color_square" style="background: #ffffcc;" onclick="applyHighlight('#ffffcc')"></button>
-            <button class="wb_color_square" style="background: #ccffcc;" onclick="applyHighlight('#ccffcc')"></button>
-            <button class="wb_color_square" style="background: #cce5ff;" onclick="applyHighlight('#cce5ff')"></button>
-            <button class="wb_color_square" style="background: #e5ccff;" onclick="applyHighlight('#e5ccff')"></button>
+            <div class="wb_pop_wrap">
+                <button type="button" class="wb_tool" data-pop="wb_pop_textcolor" data-tip="Textfarbe" data-tip-pos="left">
+                    <i class="fas fa-font"></i>
+                    <span class="wb_tool_swatch" id="wb_textcolor_swatch"></span>
+                </button>
+                <div class="wb_pop wb_pop_left" id="wb_pop_textcolor">
+                    <p class="wb_pop_title">Textfarbe</p>
+                    <div class="wb_swatches" data-color-target="foreColor"></div>
+                </div>
+            </div>
 
-            <!-- Mittlere Töne -->
-            <button class="wb_color_square" style="background: #aaaaaa;" onclick="applyHighlight('#aaaaaa')"></button>
-            <button class="wb_color_square" style="background: #ff6666;" onclick="applyHighlight('#ff6666')"></button>
-            <button class="wb_color_square" style="background: #ffcc66;" onclick="applyHighlight('#ffcc66')"></button>
-            <button class="wb_color_square" style="background: #ffff66;" onclick="applyHighlight('#ffff66')"></button>
-            <button class="wb_color_square" style="background: #66cc66;" onclick="applyHighlight('#66cc66')"></button>
-            <button class="wb_color_square" style="background: #66b2ff;" onclick="applyHighlight('#66b2ff')"></button>
-            <button class="wb_color_square" style="background: #b266ff;" onclick="applyHighlight('#b266ff')"></button>
+            <div class="wb_pop_wrap">
+                <button type="button" class="wb_tool" data-pop="wb_pop_highlight" data-tip="Farbiger Hintergrund" data-tip-pos="left">
+                    <i class="fas fa-highlighter"></i>
+                    <span class="wb_tool_swatch" id="wb_highlight_swatch"></span>
+                </button>
+                <div class="wb_pop wb_pop_left" id="wb_pop_highlight">
+                    <p class="wb_pop_title">Hintergrundfarbe</p>
+                    <button type="button" class="wb_pop_btn wb_pop_btn_reset" data-highlight="transparent"><i class="fas fa-eraser"></i> Entfernen</button>
+                    <div class="wb_swatches" data-color-target="hiliteColor"></div>
+                </div>
+            </div>
 
-            <!-- Dunkle Töne -->
-            <button class="wb_color_square" style="background: #555555;" onclick="applyHighlight('#555555')"></button>
-            <button class="wb_color_square" style="background: #990000;" onclick="applyHighlight('#990000')"></button>
-            <button class="wb_color_square" style="background: #996600;" onclick="applyHighlight('#996600')"></button>
-            <button class="wb_color_square" style="background: #888800;" onclick="applyHighlight('#888800')"></button>
-            <button class="wb_color_square" style="background: #006600;" onclick="applyHighlight('#006600')"></button>
-            <button class="wb_color_square" style="background: #0044cc;" onclick="applyHighlight('#0044cc')"></button>
-            <button class="wb_color_square" style="background: #550099;" onclick="applyHighlight('#550099')"></button>
-        </div>
-    </div>
-</div>
+            <div class="wb_pop_wrap">
+                <button type="button" class="wb_tool" data-cmd-state="insertUnorderedList" data-pop="wb_pop_list" data-tip="Aufzählung" data-tip-pos="left">
+                    <i class="fas fa-list-ul"></i>
+                </button>
+                <div class="wb_pop wb_pop_left" id="wb_pop_list">
+                    <p class="wb_pop_title">Aufzählung</p>
+                    <button type="button" class="wb_pop_btn" data-cmd="insertUnorderedList"><i class="fas fa-list-ul"></i> Punkte</button>
+                    <button type="button" class="wb_pop_btn" data-cmd="insertOrderedList"><i class="fas fa-list-ol"></i> Nummeriert</button>
+                </div>
+            </div>
 
-<!-- Textfarbe mit Reset-Button -->
-<div class="wb_sidebar_item">
-    <button id="btn_textcolor" class="wb_icon_btn" onclick="togglePopup('popup_textcolor')">
-        <i class="fas fa-font wb_textcolor_icon"></i>
-    </button>
-    <div id="popup_textcolor" class="wb_tool_popup wb_hidden">
-        <!-- Button für Standard-Textfarbe -->
-        <button class="wb_color_reset_btn" onclick="applyTextColor('inherit')">
-            <i class="fas fa-ban"></i> Zurücksetzen
-        </button>
-        <div class="wb_color_palette_grid">
-            <!-- Grundfarben / Graustufen -->
-            <button class="wb_color_square" style="background: #ffffff;" onclick="applyTextColor('#ffffff')"></button>
-            <button class="wb_color_square" style="background: #000000;" onclick="applyTextColor('#000000')"></button>
-            <button class="wb_color_square" style="background: #ff0000;" onclick="applyTextColor('#ff0000')"></button>
-            <button class="wb_color_square" style="background: #ffaa00;" onclick="applyTextColor('#ffaa00')"></button>
-            <button class="wb_color_square" style="background: #ffff00;" onclick="applyTextColor('#ffff00')"></button>
-            <button class="wb_color_square" style="background: #00aa00;" onclick="applyTextColor('#00aa00')"></button>
-            <button class="wb_color_square" style="background: #0088ff;" onclick="applyTextColor('#0088ff')"></button>
-
-            <!-- Helle Töne -->
-            <button class="wb_color_square" style="background: #aaaaaa;" onclick="applyTextColor('#aaaaaa')"></button>
-            <button class="wb_color_square" style="background: #ffcccc;" onclick="applyTextColor('#ffcccc')"></button>
-            <button class="wb_color_square" style="background: #ffe5cc;" onclick="applyTextColor('#ffe5cc')"></button>
-            <button class="wb_color_square" style="background: #ffffcc;" onclick="applyTextColor('#ffffcc')"></button>
-            <button class="wb_color_square" style="background: #ccffcc;" onclick="applyTextColor('#ccffcc')"></button>
-            <button class="wb_color_square" style="background: #cce5ff;" onclick="applyTextColor('#cce5ff')"></button>
-            <button class="wb_color_square" style="background: #e5ccff;" onclick="applyTextColor('#e5ccff')"></button>
-
-            <!-- Mittlere Töne -->
-            <button class="wb_color_square" style="background: #666666;" onclick="applyTextColor('#666666')"></button>
-            <button class="wb_color_square" style="background: #ff6666;" onclick="applyTextColor('#ff6666')"></button>
-            <button class="wb_color_square" style="background: #ffcc66;" onclick="applyTextColor('#ffcc66')"></button>
-            <button class="wb_color_square" style="background: #ffff66;" onclick="applyTextColor('#ffff66')"></button>
-            <button class="wb_color_square" style="background: #66cc66;" onclick="applyTextColor('#66cc66')"></button>
-            <button class="wb_color_square" style="background: #66b2ff;" onclick="applyTextColor('#66b2ff')"></button>
-            <button class="wb_color_square" style="background: #b266ff;" onclick="applyTextColor('#b266ff')"></button>
-
-            <!-- Dunkle Töne -->
-            <button class="wb_color_square" style="background: #333333;" onclick="applyTextColor('#333333')"></button>
-            <button class="wb_color_square" style="background: #990000;" onclick="applyTextColor('#990000')"></button>
-            <button class="wb_color_square" style="background: #996600;" onclick="applyTextColor('#996600')"></button>
-            <button class="wb_color_square" style="background: #888800;" onclick="applyTextColor('#888800')"></button>
-            <button class="wb_color_square" style="background: #006600;" onclick="applyTextColor('#006600')"></button>
-            <button class="wb_color_square" style="background: #0044cc;" onclick="applyTextColor('#0044cc')"></button>
-            <button class="wb_color_square" style="background: #550099;" onclick="applyTextColor('#550099')"></button>
-        </div>
+            <div class="wb_pop_wrap">
+                <button type="button" class="wb_tool" id="wb_align_btn" data-pop="wb_pop_align" data-tip="Links / mittig / rechts" data-tip-pos="left">
+                    <i class="fas fa-align-left"></i>
+                </button>
+                <div class="wb_pop wb_pop_left" id="wb_pop_align">
+                    <p class="wb_pop_title">Ausrichtung</p>
+                    <button type="button" class="wb_pop_btn" data-cmd="justifyLeft"><i class="fas fa-align-left"></i> Links</button>
+                    <button type="button" class="wb_pop_btn" data-cmd="justifyCenter"><i class="fas fa-align-center"></i> Mittig</button>
+                    <button type="button" class="wb_pop_btn" data-cmd="justifyRight"><i class="fas fa-align-right"></i> Rechts</button>
+                </div>
+            </div>
+        </aside>
     </div>
 </div>
 
-    <!-- Aufzählung -->
-    <div class="wb_sidebar_item">
-        <button class="wb_icon_btn" onclick="formatText('insertUnorderedList')"><i class="fas fa-list-ul"></i></button>
-    </div>
+{% include 'partials/ui_common.html' %}
 
-    <!-- Formatierung (Links, Mittig, Rechts) -->
-    <div class="wb_sidebar_item">
-        <button id="btn_align" class="wb_icon_btn" onclick="togglePopup('popup_align')">
-            <i class="fas fa-align-center"></i>
-        </button>
-        <!-- Pop-up: Formatierung -->
-        <div id="popup_align" class="wb_tool_popup wb_hidden">
-            <button class="wb_popup_btn" onclick="formatText('justifyLeft')"><i class="fas fa-align-left"></i> Links</button>
-            <button class="wb_popup_btn" onclick="formatText('justifyCenter')"><i class="fas fa-align-center"></i> Mittig</button>
-            <button class="wb_popup_btn" onclick="formatText('justifyRight')"><i class="fas fa-align-right"></i> Rechts</button>
-        </div>
-    </div>
+{% endblock %}
 
-</div>
-
-
+{% block extra_js %}
+<script src="{% static 'js/ui_common.js' %}"></script>
+<script src="{% static 'js/notes_common.js' %}"></script>
+<script src="{% static 'js/whiteboard.js' %}"></script>
 {% endblock %}
