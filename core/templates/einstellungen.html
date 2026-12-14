@@ -5,232 +5,217 @@
 
 {% block content %}
 
-<div class="es_page" id="es_page"
+<div class="page_base" id="page_einstellungen"
      data-username="{{ request.user.username }}"
      data-user-id="{{ request.user.username|lower }}#{{ request.user.pk|stringformat:'04d' }}">
 
-    <h1 class="es_page_title">Einstellungen</h1>
+    <h1 class="page_title_base">Einstellungen</h1>
 
-    <div class="es_layout">
+    <div class="layout_einstellungen">
 
         <!-- ================================ LINKE SPALTE ================================ -->
-        <div class="es_column">
+        <div class="column_einstellungen">
 
             <!-- ---------- UserID ---------- -->
-            <section class="ui_card es_userid_card">
-                <div class="es_userid_main">
-                    <span class="es_label">Deine UserID</span>
-                    <div class="es_userid_row">
-                        <span class="es_userid" id="es_userid">{{ request.user.username|lower }}#{{ request.user.pk|stringformat:'04d' }}</span>
-                        <button type="button" class="vz_icon_btn" id="es_copy_id_btn" title="UserID kopieren">
+            <section class="card_base userid_card_einstellungen">
+                <div class="userid_main_einstellungen">
+                    <span class="label_base">Deine UserID</span>
+                    <div class="userid_row_einstellungen">
+                        <span class="userid_einstellungen" id="userid_einstellungen">{{ request.user.username|lower }}#{{ request.user.pk|stringformat:'04d' }}</span>
+                        <button type="button" class="icon_btn_base" id="copy_id_btn_einstellungen" title="UserID kopieren">
                             <i class="fas fa-copy"></i>
                         </button>
                     </div>
                 </div>
-                <p class="es_hint">
+                <p class="hint_einstellungen">
                     <i class="fas fa-circle-info"></i>
                     Deine einmalige ID zum Teilen mit Freunden (Username + fortlaufende Nummer).
                 </p>
             </section>
 
             <!-- ---------- Freunde ---------- -->
-            <section class="ui_card es_card" id="es_friends_card">
-                <header class="es_card_header">
-                    <span class="es_card_icon"><i class="fas fa-user-group"></i></span>
-                    <div class="es_card_heading">
-                        <h2 class="es_card_title">Freunde</h2>
-                        <span class="es_card_subtitle" id="es_friend_count">0 Freunde</span>
+            <section class="card_base" id="friends_card_einstellungen">
+                <header class="card_header_base">
+                    <span class="card_icon_base"><i class="fas fa-user-group"></i></span>
+                    <div class="card_heading_base">
+                        <h2 class="card_title_base">Freunde</h2>
+                        <span class="card_subtitle_base" id="friend_count_einstellungen">0 Freunde</span>
                     </div>
-                    <span class="es_notify_badge vz_hidden" id="es_request_badge" title="Offene Freundschaftsanfragen">0</span>
+                    <span class="notify_badge_einstellungen hidden_base" id="request_badge_einstellungen" title="Offene Freundschaftsanfragen">0</span>
                 </header>
 
-                <div class="es_field">
-                    <label for="es_friend_input" class="es_label">Freunde hinzufügen</label>
-                    <div class="es_add_row">
-                        <div class="es_input_icon">
+                <div class="field_base">
+                    <label for="friend_input_einstellungen">Freunde hinzufügen</label>
+                    <div class="add_row_einstellungen">
+                        <div class="input_icon_einstellungen">
                             <i class="fas fa-magnifying-glass"></i>
-                            <input type="text" id="es_friend_input" class="form_input" placeholder="UserID eingeben, z. B. sarah#1024" autocomplete="off">
+                            <input type="text" id="friend_input_einstellungen" class="input_base" placeholder="UserID eingeben, z. B. sarah#1024" autocomplete="off">
                         </div>
-                        <button type="button" class="button_nav_sub es_small_btn" id="es_friend_add_btn">
+                        <button type="button" class="button_neon_base button_small_base" id="friend_add_btn_einstellungen">
                             <i class="fas fa-user-plus"></i>&nbsp; Hinzufügen
                         </button>
                     </div>
-                    <p class="vz_modal_error vz_hidden" id="es_friend_error"></p>
+                    <p class="modal_error_base hidden_base" id="friend_error_einstellungen"></p>
                 </div>
 
                 <!-- Eingehende Anfragen -->
-                <div class="es_sub_section vz_hidden" id="es_requests_section">
-                    <p class="es_sub_title"><i class="fas fa-bell"></i> Freundschaftsanfragen</p>
-                    <div class="es_list" id="es_requests_list"></div>
+                <div class="sub_section_einstellungen hidden_base" id="requests_section_einstellungen">
+                    <p class="sub_title_einstellungen"><i class="fas fa-bell"></i> Freundschaftsanfragen</p>
+                    <div class="list_einstellungen" id="requests_list_einstellungen"></div>
                 </div>
 
                 <!-- Freundesliste -->
-                <div class="es_sub_section">
-                    <p class="es_sub_title"><i class="fas fa-users"></i> Meine Freunde</p>
-                    <div class="es_list" id="es_friends_list"></div>
+                <div class="sub_section_einstellungen">
+                    <p class="sub_title_einstellungen"><i class="fas fa-users"></i> Meine Freunde</p>
+                    <div class="list_einstellungen" id="friends_list_einstellungen"></div>
                 </div>
 
                 <!-- Gesendete Anfragen -->
-                <div class="es_sub_section vz_hidden" id="es_outgoing_section">
-                    <p class="es_sub_title"><i class="fas fa-paper-plane"></i> Gesendete Anfragen</p>
-                    <div class="es_list" id="es_outgoing_list"></div>
+                <div class="sub_section_einstellungen hidden_base" id="outgoing_section_einstellungen">
+                    <p class="sub_title_einstellungen"><i class="fas fa-paper-plane"></i> Gesendete Anfragen</p>
+                    <div class="list_einstellungen" id="outgoing_list_einstellungen"></div>
                 </div>
             </section>
         </div>
 
         <!-- ================================ RECHTE SPALTE ================================ -->
-        <div class="es_column">
+        <div class="column_einstellungen">
 
             <!-- ---------- Nutzer-Einstellungen ---------- -->
-            <section class="ui_card es_card">
-                <header class="es_card_header">
-                    <span class="es_card_icon"><i class="fas fa-user-gear"></i></span>
-                    <div class="es_card_heading">
-                        <h2 class="es_card_title">Nutzer-Einstellungen</h2>
-                        <span class="es_card_subtitle">Profilbild, Username, Passwort und E-Mail</span>
+            <section class="card_base">
+                <header class="card_header_base">
+                    <span class="card_icon_base"><i class="fas fa-user-gear"></i></span>
+                    <div class="card_heading_base">
+                        <h2 class="card_title_base">Nutzer-Einstellungen</h2>
+                        <span class="card_subtitle_base">Profilbild, Username, Passwort und E-Mail</span>
                     </div>
                 </header>
 
-                <div class="es_profile">
+                <div class="profile_einstellungen">
                     <!-- Profilbild -->
-                    <div class="es_avatar_box">
-                        <button type="button" class="es_avatar_btn" id="es_avatar_btn" title="Profilbild ändern">
-                            <span class="es_avatar es_avatar_large" id="es_avatar_preview"></span>
-                            <span class="es_avatar_camera"><i class="fas fa-camera"></i></span>
+                    <div class="avatar_box_einstellungen">
+                        <button type="button" class="avatar_btn_einstellungen" id="avatar_btn_einstellungen" title="Profilbild ändern">
+                            <span class="avatar_einstellungen avatar_large_einstellungen" id="avatar_preview_einstellungen"></span>
+                            <span class="avatar_camera_einstellungen"><i class="fas fa-camera"></i></span>
                         </button>
-                        <span class="es_avatar_label">Profilbild ändern</span>
-                        <button type="button" class="es_link_btn vz_hidden" id="es_avatar_remove_btn">Entfernen</button>
-                        <input type="file" id="es_avatar_input" accept="image/*" hidden>
+                        <span class="avatar_label_einstellungen">Profilbild ändern</span>
+                        <button type="button" class="link_btn_einstellungen hidden_base" id="avatar_remove_btn_einstellungen">Entfernen</button>
+                        <input type="file" id="avatar_input_einstellungen" accept="image/*" hidden>
                     </div>
 
                     <!-- Felder -->
-                    <div class="es_profile_fields">
-                        <div class="es_field">
-                            <label for="es_username_input" class="es_label">Username</label>
-                            <div class="es_input_icon es_input_icon_right">
-                                <input type="text" id="es_username_input" class="form_input" value="{{ request.user.username }}" maxlength="20" autocomplete="username">
+                    <div class="profile_fields_einstellungen">
+                        <div class="field_base">
+                            <label for="username_input_einstellungen">Username</label>
+                            <div class="input_icon_einstellungen input_icon_right_einstellungen">
+                                <input type="text" id="username_input_einstellungen" class="input_base" value="{{ request.user.username }}" maxlength="20" autocomplete="username">
                                 <i class="fas fa-pen"></i>
                             </div>
                         </div>
 
-                        <div class="es_field">
-                            <label for="es_password_dummy" class="es_label">Passwort</label>
-                            <div class="es_add_row">
-                                <input type="password" id="es_password_dummy" class="form_input" value="••••••••••" disabled>
-                                <button type="button" class="button_nav_sub es_small_btn" id="es_password_btn">
+                        <div class="field_base">
+                            <label for="password_dummy_einstellungen">Passwort</label>
+                            <div class="add_row_einstellungen">
+                                <input type="password" id="password_dummy_einstellungen" class="input_base" value="••••••••••" disabled>
+                                <button type="button" class="button_neon_base button_small_base" id="password_btn_einstellungen">
                                     <i class="fas fa-key"></i>&nbsp; Passwort ändern
                                 </button>
                             </div>
                         </div>
 
-                        <div class="es_field">
-                            <label for="es_email_input" class="es_label">E-Mail-Adresse</label>
-                            <input type="email" id="es_email_input" class="form_input" value="{{ request.user.email }}" placeholder="dein.name@beispiel.de" autocomplete="email">
+                        <div class="field_base">
+                            <label for="email_input_einstellungen">E-Mail-Adresse</label>
+                            <input type="email" id="email_input_einstellungen" class="input_base" value="{{ request.user.email }}" placeholder="dein.name@beispiel.de" autocomplete="email">
                         </div>
-                        <p class="vz_modal_error vz_hidden" id="es_profile_error"></p>
+                        <p class="modal_error_base hidden_base" id="profile_error_einstellungen"></p>
                     </div>
                 </div>
 
-                <footer class="es_card_footer">
-                    <button type="button" class="es_link_btn" id="es_manage_friends_btn">
-                        <i class="fas fa-user-group"></i> Freunde verwalten
-                    </button>
-                    <button type="button" class="button_nav_sub es_small_btn" id="es_profile_save_btn">
+                <footer class="card_footer_base">
+                    <button type="button" class="button_neon_base button_small_base" id="profile_save_btn_einstellungen">
                         <i class="fas fa-floppy-disk"></i>&nbsp; Speichern
                     </button>
                 </footer>
             </section>
 
-            <!-- ---------- Q&A ---------- -->
-            <section class="ui_card es_card">
-                <header class="es_card_header">
-                    <span class="es_card_icon"><i class="fas fa-circle-question"></i></span>
-                    <div class="es_card_heading">
-                        <h2 class="es_card_title">Q&amp;A</h2>
-                        <span class="es_card_subtitle">Häufige Fragen &amp; Antworten</span>
+            <!-- ---------- Wetter ---------- -->
+            <section class="card_base" id="weather_card_einstellungen">
+                <header class="card_header_base">
+                    <span class="card_icon_base"><i class="fas fa-cloud-sun"></i></span>
+                    <div class="card_heading_base">
+                        <h2 class="card_title_base">Wetter</h2>
+                        <span class="card_subtitle_base">Aktuelle Stadt im Dashboard: <strong id="city_current_einstellungen">Berlin</strong></span>
                     </div>
                 </header>
 
-                <div class="es_accordion">
-                    <details class="es_details">
+                <div class="field_base">
+                    <label for="city_input_einstellungen">Stadt für das Wetter</label>
+                    <div class="add_row_einstellungen">
+                        <div class="input_icon_einstellungen">
+                            <i class="fas fa-location-dot"></i>
+                            <input type="text" id="city_input_einstellungen" class="input_base" placeholder="z. B. Hamburg" maxlength="60" autocomplete="address-level2">
+                        </div>
+                        <button type="button" class="button_neon_base button_small_base" id="city_save_btn_einstellungen">
+                            <i class="fas fa-floppy-disk"></i>&nbsp; Speichern
+                        </button>
+                    </div>
+                    <p class="modal_error_base hidden_base" id="city_error_einstellungen"></p>
+                </div>
+            </section>
+
+            <!-- ---------- Q&A ---------- -->
+            <section class="card_base">
+                <header class="card_header_base">
+                    <span class="card_icon_base"><i class="fas fa-circle-question"></i></span>
+                    <div class="card_heading_base">
+                        <h2 class="card_title_base">Q&amp;A</h2>
+                        <span class="card_subtitle_base">Häufige Fragen &amp; Antworten</span>
+                    </div>
+                </header>
+
+                <div class="accordion_einstellungen">
+                    <details class="details_einstellungen">
                         <summary>Wie funktioniert Vieazy?</summary>
                         <p>Vieazy bündelt Noteboard, Kanban, Ordner und Kalender an einem Ort. Notizen speicherst du im Noteboard, sie erscheinen danach automatisch im Archiv und im Kalender am jeweiligen Tag.</p>
                     </details>
-                    <details class="es_details">
+                    <details class="details_einstellungen">
                         <summary>Wie füge ich Freunde hinzu?</summary>
                         <p>Gib die UserID deines Freundes (z. B. <strong>sarah#1024</strong>) im Bereich „Freunde“ ein. Sobald er die Anfrage annimmt, könnt ihr Notizen miteinander teilen.</p>
                     </details>
-                    <details class="es_details">
+                    <details class="details_einstellungen">
                         <summary>Wie teile ich eine Notiz?</summary>
                         <p>Im Ordner oder im Kalender bei der Notiz auf das Teilen-Symbol klicken und einen Freund auswählen oder den Link kopieren.</p>
                     </details>
-                    <details class="es_details">
+                    <details class="details_einstellungen">
                         <summary>Was kostet Vieazy?</summary>
                         <p>Aktuell ist Vieazy komplett kostenlos. Mehr dazu auf der <a href="{% url 'preis' %}">Preisseite</a>.</p>
                     </details>
-                    <a href="{% url 'kontakt' %}" class="es_support_link">
+                    <a href="{% url 'kontakt' %}" class="support_link_einstellungen">
                         <i class="fas fa-headset"></i> Hilfe &amp; Support kontaktieren
                         <i class="fas fa-arrow-right"></i>
                     </a>
                 </div>
             </section>
 
-            <!-- ---------- Updates ---------- -->
-            <section class="ui_card es_card">
-                <header class="es_card_header">
-                    <span class="es_card_icon"><i class="fas fa-bullhorn"></i></span>
-                    <div class="es_card_heading">
-                        <h2 class="es_card_title">Updates &amp; Neuigkeiten</h2>
-                        <span class="es_card_subtitle">
-                            <span class="es_version_badge">Version 0.3.0</span> Changelog &amp; neue Features
-                        </span>
-                    </div>
-                </header>
-
-                <ul class="es_changelog">
-                    <li class="es_changelog_item es_changelog_new">
-                        <span class="es_changelog_version">0.3.0</span>
-                        <div>
-                            <strong>Einstellungen</strong>
-                            <span>Freunde per UserID hinzufügen, Profilbild ändern, Q&amp;A.</span>
-                        </div>
-                    </li>
-                    <li class="es_changelog_item">
-                        <span class="es_changelog_version">0.2.0</span>
-                        <div>
-                            <strong>Kalender</strong>
-                            <span>Aufgaben &amp; Ereignisse, Tagesübersicht mit Notizen.</span>
-                        </div>
-                    </li>
-                    <li class="es_changelog_item">
-                        <span class="es_changelog_version">0.1.0</span>
-                        <div>
-                            <strong>Ordner</strong>
-                            <span>Archiv nach Jahr &amp; Monat, eigene Ordner, Suche.</span>
-                        </div>
-                    </li>
-                </ul>
-            </section>
-
             <!-- ---------- Abo ---------- -->
-            <section class="ui_card es_card">
-                <header class="es_card_header">
-                    <span class="es_card_icon"><i class="fas fa-file-invoice"></i></span>
-                    <div class="es_card_heading">
-                        <h2 class="es_card_title">Abo &amp; Mitgliedschaft</h2>
-                        <span class="es_card_subtitle">Abo kündigen / Mitgliedschaft beenden</span>
+            <section class="card_base">
+                <header class="card_header_base">
+                    <span class="card_icon_base"><i class="fas fa-file-invoice"></i></span>
+                    <div class="card_heading_base">
+                        <h2 class="card_title_base">Abo &amp; Mitgliedschaft</h2>
+                        <span class="card_subtitle_base">Abo kündigen / Mitgliedschaft beenden</span>
                     </div>
                 </header>
 
-                <div class="es_abo_row">
-                    <div class="es_abo_status">
-                        <span class="es_status_dot" id="es_abo_dot"></span>
+                <div class="abo_row_einstellungen">
+                    <div class="abo_status_einstellungen">
+                        <span class="status_dot_einstellungen" id="abo_dot_einstellungen"></span>
                         <div>
-                            <strong id="es_abo_title">Vieazy – aktuell kostenlos</strong>
-                            <span id="es_abo_text">Alle Funktionen ohne Einschränkungen. <a href="{% url 'preis' %}">Preise ansehen</a></span>
+                            <strong id="abo_title_einstellungen">Vieazy – aktuell kostenlos</strong>
+                            <span id="abo_text_einstellungen">Alle Funktionen ohne Einschränkungen. <a href="{% url 'preis' %}">Preise ansehen</a></span>
                         </div>
                     </div>
-                    <button type="button" class="es_danger_outline_btn" id="es_abo_cancel_btn">
+                    <button type="button" class="danger_outline_btn_einstellungen" id="abo_cancel_btn_einstellungen">
                         <i class="fas fa-ban"></i> Abo kündigen
                     </button>
                 </div>
@@ -241,39 +226,37 @@
 
 
 <!-- ================= MODAL: PASSWORT ÄNDERN ================= -->
-<div class="modal_overlay vz_hidden" id="es_password_modal">
-    <div class="ui_card modal_card vz_modal_card">
-        <button type="button" class="vz_modal_close" data-vz-close title="Schließen"><i class="fas fa-times"></i></button>
+<div class="modal_overlay_base hidden_base" id="password_modal_einstellungen">
+    <div class="modal_card_base">
+        <button type="button" class="modal_close_base" data-close-modal title="Schließen"><i class="fas fa-times"></i></button>
         <h3>Passwort ändern</h3>
 
-        <div class="es_field">
-            <label for="es_pw_old" class="es_label">Aktuelles Passwort</label>
-            <input type="password" id="es_pw_old" class="form_input" autocomplete="current-password">
+        <div class="field_base">
+            <label for="pw_old_einstellungen">Aktuelles Passwort</label>
+            <input type="password" id="pw_old_einstellungen" class="input_base" autocomplete="current-password">
         </div>
-        <div class="es_field">
-            <label for="es_pw_new" class="es_label">Neues Passwort</label>
-            <input type="password" id="es_pw_new" class="form_input" autocomplete="new-password">
-            <div class="es_strength"><span id="es_strength_bar"></span></div>
-            <span class="es_strength_text" id="es_strength_text">Mindestens 8 Zeichen</span>
+        <div class="field_base">
+            <label for="pw_new_einstellungen">Neues Passwort</label>
+            <input type="password" id="pw_new_einstellungen" class="input_base" autocomplete="new-password">
+            <div class="strength_einstellungen"><span id="strength_bar_einstellungen"></span></div>
+            <span class="strength_text_einstellungen" id="strength_text_einstellungen">Mindestens 8 Zeichen</span>
         </div>
-        <div class="es_field">
-            <label for="es_pw_repeat" class="es_label">Neues Passwort wiederholen</label>
-            <input type="password" id="es_pw_repeat" class="form_input" autocomplete="new-password">
+        <div class="field_base">
+            <label for="pw_repeat_einstellungen">Neues Passwort wiederholen</label>
+            <input type="password" id="pw_repeat_einstellungen" class="input_base" autocomplete="new-password">
         </div>
-        <p class="vz_modal_error vz_hidden" id="es_pw_error"></p>
+        <p class="modal_error_base hidden_base" id="pw_error_einstellungen"></p>
 
-        <div class="vz_modal_btn_group">
-            <button type="button" class="button_nav_sub" data-vz-close>Abbrechen</button>
-            <button type="button" class="button_nav_sub" id="es_pw_save_btn">Speichern</button>
+        <div class="modal_buttons_base">
+            <button type="button" class="button_neon_base" data-close-modal>Abbrechen</button>
+            <button type="button" class="button_neon_base" id="pw_save_btn_einstellungen">Speichern</button>
         </div>
     </div>
 </div>
 
-{% include 'partials/ui_common.html' %}
 
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/ui_common.js' %}"></script>
 <script src="{% static 'js/einstellungen.js' %}"></script>
 {% endblock %}

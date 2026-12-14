@@ -1,50 +1,89 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Kanban{% endblock %}
+{% block title %}Kanban - vieazy{% endblock %}
 
 {% block content %}
 
-        
-<div class="kanban_wrapper">
-    
-    <div class="kanban_board">
-        <!-- Spalte: Aufgaben -->
-        <div class="kanban_column" id="col_todo" ondragover="allowDrop(event)" ondrop="drop(event)">
-                <button type="button" class="kanban_header button_nav_sub" onclick="openAddTaskModal(event)">
-                Aufgabe hinzufügen
-                </button>
-            <div class="kanban_cards_container" id="cards_todo"></div>
+<div class="page_base" id="page_kanban">
+
+    <!-- ================= TOOLBAR (außerhalb der Spalten) ================= -->
+    <div class="card_base toolbar_base">
+        <div class="toolbar_group_base">
+            <button type="button" class="button_neon_base" id="add_task_btn_kanban">
+                <i class="fas fa-plus"></i>&nbsp; Aufgabe erstellen
+            </button>
+            <button type="button" class="button_neon_base" id="add_column_btn_kanban">
+                <i class="fas fa-table-columns"></i>&nbsp; Spalte hinzufügen
+            </button>
         </div>
 
-        <!-- Spalte: In Bearbeitung -->
-        <div class="kanban_column" id="col_in_progress" ondragover="allowDrop(event)" ondrop="drop(event)">
-            <div class="kanban_header kanban_card_header">In Bearbeitung</div>
-            <div class="kanban_cards_container" id="cards_in_progress"></div>
-        </div>
+        <p class="hint_kanban">
+            <i class="fas fa-circle-info"></i>
+            Karten per Drag &amp; Drop verschieben · Doppelklick zum Bearbeiten · Aufgaben aus dem Kalender erscheinen automatisch
+        </p>
 
-        <!-- Spalte: Wichtig (Mit rotem Rand) -->
-        <div class="kanban_column col_important" id="col_important" ondragover="allowDrop(event)" ondrop="drop(event)">
-            <div class="kanban_header kanban_card_header">Wichtig</div>
-            <div class="kanban_cards_container" id="cards_important"></div>
+        <!-- Ablage-Zone: Karten hier ablegen = erledigt & löschen -->
+        <div class="trash_kanban" id="trash_kanban" title="Karte hierher ziehen, um sie zu löschen">
+            <i class="fas fa-check-double"></i>
+            <span>Fertig – hier ablegen zum Löschen</span>
         </div>
+    </div>
 
-        <!-- Spalte: Fertig -->
-        <div class="kanban_column" id="col_done" ondragover="allowDrop(event)" ondrop="drop(event)">
-            <div class="kanban_header kanban_card_header">Fertig</div>
-            <div class="kanban_cards_container" id="cards_done"></div>
+    <!-- ================= BOARD (Spalten per JS) ================= -->
+    <div class="board_kanban" id="board_kanban"></div>
+</div>
+
+
+<!-- ================= MODAL: AUFGABE ERSTELLEN / BEARBEITEN ================= -->
+<div class="modal_overlay_base hidden_base" id="task_modal_kanban">
+    <div class="modal_card_base">
+        <button type="button" class="modal_close_base" data-close-modal title="Schließen"><i class="fas fa-times"></i></button>
+        <h3 id="task_modal_title_kanban">Aufgabe erstellen</h3>
+        <div class="form_base">
+            <div class="field_base">
+                <label for="task_input_kanban">Aufgabe</label>
+                <input type="text" id="task_input_kanban" class="input_base" placeholder="Aufgabentext eingeben..." maxlength="120">
+            </div>
+            <div class="field_base">
+                <label for="task_column_kanban">Spalte</label>
+                <select id="task_column_kanban" class="input_base select_base"></select>
+            </div>
+            <p class="hint_kanban hidden_base" id="task_linked_kanban">
+                <i class="fas fa-calendar-day"></i> Mit dem Kalender verknüpft – der Text wird dort ebenfalls geändert.
+            </p>
+            <p class="modal_error_base hidden_base" id="task_error_kanban"></p>
+        </div>
+        <div class="modal_buttons_base">
+            <button type="button" class="button_neon_base" data-close-modal>Abbrechen</button>
+            <button type="button" class="button_neon_base" id="task_save_kanban">Speichern</button>
         </div>
     </div>
 </div>
 
-<!-- Modal für neue Aufgabe -->
-<div id="kanban_add_modal" class="ui_card kanban_modal_overlay kanban_hidden_layer">
-    <h3>Aufgabe hinzufügen</h3>
-    <input type="text" id="kanban_task_input" class="form_input" placeholder="Aufgabentext eingeben...">
-    <div class="kanban_modal_btn_group">
-        <button type="button" class="button_nav_sub" onclick="confirmAddTask()">Erstellen</button>
-        <button type="button" class="button_nav_sub" onclick="closeAddTaskModal()">Abbrechen</button>
+<!-- ================= MODAL: SPALTE ANLEGEN / UMBENENNEN ================= -->
+<div class="modal_overlay_base hidden_base" id="column_modal_kanban">
+    <div class="modal_card_base">
+        <button type="button" class="modal_close_base" data-close-modal title="Schließen"><i class="fas fa-times"></i></button>
+        <h3 id="column_modal_title_kanban">Spalte hinzufügen</h3>
+        <div class="form_base">
+            <div class="field_base">
+                <label for="column_input_kanban">Name der Spalte</label>
+                <input type="text" id="column_input_kanban" class="input_base" placeholder="z. B. Warten auf Antwort" maxlength="30">
+            </div>
+            <p class="modal_error_base hidden_base" id="column_error_kanban"></p>
+        </div>
+        <div class="modal_buttons_base">
+            <button type="button" class="button_neon_base" data-close-modal>Abbrechen</button>
+            <button type="button" class="button_neon_base" id="column_save_kanban">Speichern</button>
+        </div>
     </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/notizen_base.js' %}"></script>
+<script src="{% static 'js/aufgaben_base.js' %}"></script>
+<script src="{% static 'js/kanban.js' %}"></script>
 {% endblock %}

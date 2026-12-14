@@ -1,43 +1,101 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Dashboard{% endblock %}
+{% block title %}Dashboard - vieazy{% endblock %}
 
 {% block content %}
 
- <!-- Dashboard Header Card (clock weather dashboard = cwd) -->
-<div class="ui_card_cwd">
-    
-    <!-- Live Uhrzeit & Datum -->
-    <div class="header_widget_box clock_widget_box">
-        <div id="clock" class="clock_time">--:--</div>
-        <div id="date" class="clock_date">--.--.----</div>
-    </div>
+<div class="page_base" id="page_dashboard">
 
+    <!-- ================= KOPF: UHRZEIT · BEGRÜSSUNG · WETTER ================= -->
+    <section class="card_base header_dashboard">
+        <div class="widget_dashboard clock_dashboard">
+            <div id="clock_dashboard" class="clock_time_dashboard">--:--</div>
+            <div id="date_dashboard" class="clock_date_dashboard">--.--.----</div>
+        </div>
 
-    <!-- Begrüßung & Name -->
-    <div class="greeting_box">
-        <h1 class="greeting_title">
-            <span id="greeting_text">Guten Tag</span>, {{ request.user.username|default:"Operator" }}!
-        </h1>
-        <p class="greeting_subtitle">Systeme sind hoch gefahren. Bereit los zu legen</p>
-    </div>
+        <div class="greeting_dashboard">
+            <h1 class="greeting_title_dashboard">
+                <span id="greeting_dashboard">Guten Tag</span>, {{ request.user.username|default:"Operator" }}!
+            </h1>
+            <p class="greeting_subtitle_dashboard">Systeme sind hochgefahren. Bereit loszulegen.</p>
+        </div>
 
-
-    
-    <!-- Wetter Widget (ohne Modal, pure Anzeige) -->
-    <div class="header_widget_box">
-        <span id="weather_icon" class="weather_icon">☀️</span>
-        <div>
-            <div id="weather_temp" class="weather_temp">-- °C</div>
-            <div class="weather_city_wrapper">
-                <span id="weather_city" class="weather_city_text">Berlin</span>
+        <div class="widget_dashboard weather_dashboard">
+            <span id="weather_icon_dashboard" class="weather_icon_dashboard">☀️</span>
+            <div>
+                <div id="weather_temp_dashboard" class="weather_temp_dashboard">-- °C</div>
+                <a href="{% url 'einstellungen' %}#weather_card_einstellungen" class="weather_city_dashboard" title="Stadt in den Einstellungen ändern">
+                    <span id="weather_city_dashboard">Berlin</span> <i class="fas fa-pen"></i>
+                </a>
             </div>
         </div>
-    </div>
+    </section>
 
+    <div class="grid_dashboard">
+
+        <!-- ================= WICHTIGE AUFGABEN ================= -->
+        <section class="card_base">
+            <header class="card_header_base">
+                <span class="card_icon_base"><i class="fas fa-circle-exclamation"></i></span>
+                <div class="card_heading_base">
+                    <h2 class="card_title_base">Wichtige Aufgaben</h2>
+                    <span class="card_subtitle_base">Aus der Kanban-Spalte „Wichtig“</span>
+                </div>
+                <a href="{% url 'kanban' %}" class="icon_btn_base" title="Zum Kanban"><i class="fas fa-arrow-right"></i></a>
+            </header>
+            <ul class="tasks_dashboard" id="tasks_dashboard"></ul>
+        </section>
+
+        <!-- ================= UPDATES & NEUIGKEITEN ================= -->
+        <section class="card_base">
+            <header class="card_header_base">
+                <span class="card_icon_base"><i class="fas fa-bullhorn"></i></span>
+                <div class="card_heading_base">
+                    <h2 class="card_title_base">Updates &amp; Neuigkeiten</h2>
+                    <span class="card_subtitle_base">
+                        <span class="version_badge_dashboard">Version 0.4.0</span> Changelog &amp; neue Features
+                    </span>
+                </div>
+            </header>
+
+            <ul class="changelog_dashboard">
+                <li class="changelog_item_dashboard changelog_new_dashboard">
+                    <span class="changelog_version_dashboard">0.4.0</span>
+                    <div>
+                        <strong>Großes Aufräumen</strong>
+                        <span>Einheitliches Design, Kalender-Aufgaben im Kanban, eigene Kanban-Spalten, Noteboard-Entwürfe, Wetter-Stadt wählbar.</span>
+                    </div>
+                </li>
+                <li class="changelog_item_dashboard">
+                    <span class="changelog_version_dashboard">0.3.0</span>
+                    <div>
+                        <strong>Einstellungen</strong>
+                        <span>Freunde per UserID hinzufügen, Profilbild ändern, Q&amp;A.</span>
+                    </div>
+                </li>
+                <li class="changelog_item_dashboard">
+                    <span class="changelog_version_dashboard">0.2.0</span>
+                    <div>
+                        <strong>Kalender</strong>
+                        <span>Aufgaben &amp; Ereignisse, Tagesübersicht mit Notizen.</span>
+                    </div>
+                </li>
+                <li class="changelog_item_dashboard">
+                    <span class="changelog_version_dashboard">0.1.0</span>
+                    <div>
+                        <strong>Ordner</strong>
+                        <span>Archiv nach Jahr &amp; Monat, eigene Ordner, Suche.</span>
+                    </div>
+                </li>
+            </ul>
+        </section>
+    </div>
 </div>
 
-        
+{% endblock %}
 
+{% block extra_js %}
+<script src="{% static 'js/aufgaben_base.js' %}"></script>
+<script src="{% static 'js/dashboard.js' %}"></script>
 {% endblock %}

@@ -4,131 +4,126 @@
 {% block title %}Tools - vieazy{% endblock %}
 
 {% block content %}
-<div class="box_container">
-    <div class="ui_card">
-        
-        <!-- Header mit 4 Navigations-Buttons -->
-        <div class="tools_tab_header">
-            <button class="button_tool_nav active" onclick="switchMainTab(this, 'tab_info')">
-                <span>Info</span>
-            </button>
-            <button class="button_tool_nav" onclick="switchMainTab(this, 'tab_demo')">
-                <span>Direkt ausprobieren</span>
-            </button>
-            <button class="button_tool_nav" onclick="switchMainTab(this, 'ordner')">
-                <span>Ordner</span>
-            </button>
-            <button class="button_tool_nav" onclick="switchMainTab(this, 'demnächst')">
-                <span>Demnächst</span>
-            </button>
-        </div>
 
-        <!-- Hauptinhaltsbereich -->
-        <div class="tools_tab_body">
-            
-            <!-- ================= TAB 1: INFO BEREICH ================= -->
-            <div id="tab_info" class="main_tab_panel active">
-                <div class="info_grid">
+<div class="page_base" id="page_tools">
 
-                     <div class="info_card">
-                        <h3>Interaktives Whiteboard</h3>
-                        <p>
-                            Freie Zeichenfläche & Notizen. Formatiere deine Mitschriften mit verschiedenen Schriftarten, Farben und Aufzählungen oder füge Bilder hinzu.
-                        </p>
-                    </div>
-
-                    <div class="info_card">
-                        <h3>Kanban & Aufgaben</h3>
-                        <p>
-                            Organisiere deine Aufgaben in übersichtlichen Spalten. Verschiebe Aufgaben von "Offen" bis "Erledigt" ganz einfach per Drag & Drop.
-                        </p>
-                    </div>
-
-                    
-                    <div class="info_card">
-                        <h3>Kalender & Terminplanung</h3>
-                        <p>
-                            Deine Schaltzentrale für Aufgaben und Termine. Neue Notizen werden automatisch mit deinem Kalender verknüpft und direkt am passenden Datum eingeordnet.
-                        </p>
-                    </div>
-
-                    <div class="info_card">
-                        <h3>Ordner & Dokumente</h3>
-                        <p>
-                            Behalte den Überblick über deine Dateien. Alles wird übersichtlich strukturiert an einem zentralen Ort gebündelt.
-                        </p>
-                    </div>
-
-                </div>
-            </div>
-
-            <!-- ================= TAB 2: DIREKT AUSPROBIEREN (DEMO PLATZHALTER) ================= -->
-            <div id="tab_demo" class="main_tab_panel">
-                <div class="tool_img_wrapper">
-                    <img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Vorschau 1" class="tool_img">
-                    <img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Vorschau 1" class="tool_img">
-                </div>
-            </div>
-
-            <!-- ================= TAB 3: Ordner (DEMO PLATZHALTER) ================= -->
-            <div id="ordner" class="main_tab_panel">
-                <div class="tool_img_wrapper">
-                    <img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Vorschau 1" class="tool_img">
-                    <img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Vorschau 1" class="tool_img">
-                </div>
-
-            </div>
-
-            <!-- ================= TAB 4: Demnächst (DEMO PLATZHALTER) ================= -->
-            <div id="demnächst" class="main_tab_panel">
-                <div class="tool_img_wrapper">
-                    <img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Vorschau 1" class="tool_img">
-                    <img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Vorschau 1" class="tool_img">
-                </div>
-
-            </div>
-
-        </div>
-
+    <!-- ================= KACHELN: TOOL AUSWÄHLEN ================= -->
+    <div class="tabs_tools" role="tablist">
+        <button type="button" class="card_base tab_tools tab_active_tools" data-demo="noteboard" role="tab" aria-selected="true">
+            <span class="tab_icon_tools"><i class="fas fa-pen-nib"></i></span>
+            <span class="tab_title_tools">Noteboard</span>
+            <span class="tab_text_tools">Schreiben wie im Dokument, dazu Notizblätter, Formen und Bilder frei platzieren.</span>
+        </button>
+        <button type="button" class="card_base tab_tools" data-demo="kanban" role="tab" aria-selected="false">
+            <span class="tab_icon_tools"><i class="fas fa-table-columns"></i></span>
+            <span class="tab_title_tools">Kanban &amp; Aufgaben</span>
+            <span class="tab_text_tools">Aufgaben in Spalten organisieren und per Drag &amp; Drop verschieben.</span>
+        </button>
+        <button type="button" class="card_base tab_tools" data-demo="ordner" role="tab" aria-selected="false">
+            <span class="tab_icon_tools"><i class="fas fa-folder-open"></i></span>
+            <span class="tab_title_tools">Ordner</span>
+            <span class="tab_text_tools">Alle Notizen an einem Ort – im Archiv nach Datum oder in eigenen Ordnern.</span>
+        </button>
+        <button type="button" class="card_base tab_tools" data-demo="kalender" role="tab" aria-selected="false">
+            <span class="tab_icon_tools"><i class="fas fa-calendar-days"></i></span>
+            <span class="tab_title_tools">Kalender &amp; Terminplanung</span>
+            <span class="tab_text_tools">Termine und Aufgaben planen – Aufgaben landen automatisch im Kanban.</span>
+        </button>
     </div>
+
+    <!-- ================= DEMO-BEREICH ================= -->
+    <section class="card_base demo_tools">
+        <header class="demo_head_tools">
+            <h2 class="demo_title_tools" id="demo_title_tools">Noteboard ausprobieren</h2>
+            <span class="demo_badge_tools"><i class="fas fa-flask"></i> Demo – es wird nichts gespeichert</span>
+            <button type="button" class="icon_btn_base" id="demo_reset_tools" title="Demo zurücksetzen" aria-label="Demo zurücksetzen">
+                <i class="fas fa-rotate-left"></i>
+            </button>
+        </header>
+
+        <!-- ---------- Demo: Noteboard ---------- -->
+        <div class="demo_panel_tools demo_panel_active_tools" id="demo_noteboard_tools">
+            <div class="note_toolbar_tools">
+                <button type="button" class="icon_btn_base" data-cmd="bold" title="Fett"><i class="fas fa-bold"></i></button>
+                <button type="button" class="icon_btn_base" data-cmd="italic" title="Kursiv"><i class="fas fa-italic"></i></button>
+                <button type="button" class="icon_btn_base" data-cmd="underline" title="Unterstrichen"><i class="fas fa-underline"></i></button>
+                <button type="button" class="icon_btn_base" data-cmd="strikeThrough" title="Durchgestrichen"><i class="fas fa-strikethrough"></i></button>
+                <button type="button" class="icon_btn_base" data-cmd="insertUnorderedList" title="Aufzählung"><i class="fas fa-list-ul"></i></button>
+                <button type="button" class="icon_btn_base" data-cmd="insertOrderedList" title="Nummerierung"><i class="fas fa-list-ol"></i></button>
+                <span class="note_sep_tools"></span>
+                <span class="note_colors_tools" id="note_colors_tools"></span>
+                <span class="note_sep_tools"></span>
+                <button type="button" class="button_neon_base button_small_base" id="note_sticky_tools">
+                    <i class="fas fa-note-sticky"></i>&nbsp; Notizblatt
+                </button>
+            </div>
+            <div class="note_board_tools" id="note_board_tools">
+                <div class="note_paper_tools" id="note_paper_tools" contenteditable="true" spellcheck="false"></div>
+            </div>
+        </div>
+
+        <!-- ---------- Demo: Kanban ---------- -->
+        <div class="demo_panel_tools" id="demo_kanban_tools">
+            <div class="kanban_add_tools">
+                <input type="text" class="input_base" id="kanban_input_tools" placeholder="Neue Aufgabe eingeben und Enter drücken…" maxlength="60">
+                <button type="button" class="button_neon_base button_small_base" id="kanban_add_tools"><i class="fas fa-plus"></i>&nbsp; Hinzufügen</button>
+            </div>
+            <div class="kanban_board_tools" id="kanban_board_tools"></div>
+        </div>
+
+        <!-- ---------- Demo: Ordner ---------- -->
+        <div class="demo_panel_tools" id="demo_ordner_tools">
+            <div class="folder_layout_tools">
+                <aside class="folder_side_tools">
+                    <div class="folder_list_tools" id="folder_list_tools"></div>
+                    <div class="folder_new_tools">
+                        <input type="text" class="input_base" id="folder_input_tools" placeholder="Neuer Ordner…" maxlength="20">
+                        <button type="button" class="icon_btn_base" id="folder_add_tools" title="Ordner anlegen"><i class="fas fa-folder-plus"></i></button>
+                    </div>
+                </aside>
+                <div class="folder_main_tools">
+                    <div class="folder_search_tools">
+                        <i class="fas fa-search"></i>
+                        <input type="search" class="input_base" id="folder_search_tools" placeholder="Notizen durchsuchen…" autocomplete="off">
+                    </div>
+                    <div class="list_base" id="folder_notes_tools"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ---------- Demo: Kalender ---------- -->
+        <div class="demo_panel_tools" id="demo_kalender_tools">
+            <div class="cal_layout_tools">
+                <div class="cal_main_tools">
+                    <div class="cal_head_tools">
+                        <button type="button" class="icon_btn_base" id="cal_prev_tools" title="Vorheriger Monat"><i class="fas fa-chevron-left"></i></button>
+                        <h3 class="cal_month_tools" id="cal_month_tools">Monat</h3>
+                        <button type="button" class="icon_btn_base" id="cal_next_tools" title="Nächster Monat"><i class="fas fa-chevron-right"></i></button>
+                    </div>
+                    <div class="cal_weekdays_tools">
+                        <span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span>
+                    </div>
+                    <div class="cal_grid_tools" id="cal_grid_tools"></div>
+                </div>
+                <aside class="cal_day_tools">
+                    <h3 class="cal_day_title_tools" id="cal_day_title_tools">–</h3>
+                    <div class="list_base" id="cal_day_list_tools"></div>
+                    <div class="cal_form_tools">
+                        <input type="text" class="input_base" id="cal_input_tools" placeholder="Neuer Eintrag…" maxlength="50">
+                        <select class="input_base select_base" id="cal_type_tools">
+                            <option value="task">Aufgabe</option>
+                            <option value="event">Ereignis</option>
+                        </select>
+                        <button type="button" class="icon_btn_base" id="cal_add_tools" title="Eintrag hinzufügen"><i class="fas fa-plus"></i></button>
+                    </div>
+                </aside>
+            </div>
+        </div>
+    </section>
 </div>
 
-<script>
-    function switchMainTab(clickedBtn, targetTabId) {
-        const body = document.querySelector('.tools_tab_body');
-        const targetPanel = document.getElementById(targetTabId);
+{% endblock %}
 
-        if (!targetPanel || clickedBtn.classList.contains('active')) return;
-
-        // 1. Aktuelle Höhe fixieren (statt 'auto'), damit die Transition von einem konkreten Wert startet
-        body.style.height = body.offsetHeight + "px";
-
-        // Reflow erzwingen
-        body.offsetHeight;
-
-        // 2. Tab-Buttons zurücksetzen & neuen aktivieren
-        document.querySelectorAll('.button_tool_nav').forEach(btn => {
-            btn.classList.remove('active');
-        });
-        clickedBtn.classList.add('active');
-
-        // 3. Panels umschalten
-        document.querySelectorAll('.main_tab_panel').forEach(panel => {
-            panel.classList.remove('active');
-        });
-        targetPanel.classList.add('active');
-
-        // 4. Die Höhe des NEUEN Panels messen und als neue Container-Höhe setzen
-        const newHeight = targetPanel.offsetHeight;
-        body.style.height = newHeight + "px";
-
-        // 5. Nach Ablauf der Animation (300ms) Höhe wieder auf 'auto' stellen
-        setTimeout(() => {
-            if (clickedBtn.classList.contains('active')) {
-                body.style.height = "auto";
-            }
-        }, 300);
-    }
-</script>
-
+{% block extra_js %}
+<script src="{% static 'js/tools.js' %}"></script>
 {% endblock %}

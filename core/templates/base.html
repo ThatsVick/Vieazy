@@ -8,106 +8,79 @@
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 </head>
-<body>
+<body class="body_base {% block body_class %}{% endblock %}">
 
-    <!-- Header Navigation -->
-    <header class="nav_bar">
-        <div class="nav_left_group">
-            <!-- Logo oben links -->
+    <!-- ================= NAVIGATION ================= -->
+    <header class="nav_base">
+        <div class="nav_left_base">
             <a href="{% if user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'index' %}{% endif %}">
-                <img src="{% static 'image/vieazy_logo_textonly.png' %}" alt="vieazy logo" class="brand_logo_img">
+                <img src="{% static 'image/vieazy_logo_textonly.png' %}" alt="vieazy logo" class="logo_base">
             </a>
 
-            <!-- Mittlere Navigations-Links -->
-            <div class="nav_links_container">
+            <nav class="nav_links_base">
+                {% with current=request.resolver_match.url_name %}
                 {% if user.is_authenticated %}
-                    <!-- Eingeloggte Nutzer: VIP-Seiten -->
-                    <a href="{% url 'dashboard' %}" class="button_nav {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">Dashboard</a>
-                    <a href="{% url 'notiz_whiteboard' %}" class="button_nav {% if request.resolver_match.url_name == 'notiz_whiteboard' %}active{% endif %}">Noteboard</a>
-                    <a href="{% url 'kanban' %}" class="button_nav {% if request.resolver_match.url_name == 'kanban' %}active{% endif %}">Kanban</a>
-                    <a href="{% url 'ordner' %}" class="button_nav {% if request.resolver_match.url_name == 'ordner' %}active{% endif %}">Ordner</a>
-                    <a href="{% url 'kalender' %}" class="button_nav {% if request.resolver_match.url_name == 'kalender' %}active{% endif %}">Kalender</a>
-                    <a href="{% url 'einstellungen' %}" class="button_nav {% if request.resolver_match.url_name == 'einstellungen' %}active{% endif %}">Einstellungen</a>
+                    <a href="{% url 'dashboard' %}" class="button_neon_base button_nav_base {% if current == 'dashboard' %}button_active_base{% endif %}">Dashboard</a>
+                    <a href="{% url 'noteboard' %}" class="button_neon_base button_nav_base {% if current == 'noteboard' %}button_active_base{% endif %}">Noteboard</a>
+                    <a href="{% url 'kanban' %}" class="button_neon_base button_nav_base {% if current == 'kanban' %}button_active_base{% endif %}">Kanban</a>
+                    <a href="{% url 'ordner' %}" class="button_neon_base button_nav_base {% if current == 'ordner' %}button_active_base{% endif %}">Ordner</a>
+                    <a href="{% url 'kalender' %}" class="button_neon_base button_nav_base {% if current == 'kalender' %}button_active_base{% endif %}">Kalender</a>
+                    <a href="{% url 'einstellungen' %}" class="button_neon_base button_nav_base {% if current == 'einstellungen' %}button_active_base{% endif %}">Einstellungen</a>
                 {% else %}
-                    <!-- Öffentliche Seiten für Gäste -->
-                    <a href="{% url 'index' %}" class="button_nav {% if request.resolver_match.url_name == 'index' %}active{% endif %}">Home</a>
-                    <a href="{% url 'tools' %}" class="button_nav {% if request.resolver_match.url_name == 'tools' %}active{% endif %}">Tools</a>
-                    <a href="{% url 'preis' %}" class="button_nav {% if request.resolver_match.url_name == 'preis' %}active{% endif %}">Preise</a>
-                    <a href="{% url 'kontakt' %}" class="button_nav {% if request.resolver_match.url_name == 'kontakt' %}active{% endif %}">Kontakt</a>
+                    <a href="{% url 'index' %}" class="button_neon_base button_nav_base {% if current == 'index' %}button_active_base{% endif %}">Home</a>
+                    <a href="{% url 'tools' %}" class="button_neon_base button_nav_base {% if current == 'tools' %}button_active_base{% endif %}">Tools</a>
+                    <a href="{% url 'preis' %}" class="button_neon_base button_nav_base {% if current == 'preis' %}button_active_base{% endif %}">Preise</a>
+                    <a href="{% url 'kontakt' %}" class="button_neon_base button_nav_base {% if current == 'kontakt' %}button_active_base{% endif %}">Kontakt</a>
                 {% endif %}
-            </div>
+                {% endwith %}
+            </nav>
         </div>
 
-        <!-- Rechter Navigations-Bereich (Anmelden / Abmelden Button) -->
-        <div class="nav_right_group">
+        <div class="nav_right_base">
             {% if user.is_authenticated %}
                 <!-- Unsichtbares Formular für den echten Logout -->
-                <form id="logoutForm" method="POST" action="{% url 'logout' %}" style="display: none;">
+                <form id="logout_form_base" method="POST" action="{% url 'logout' %}" class="hidden_base">
                     {% csrf_token %}
                 </form>
-                <!-- Button öffnet das Custom Modal -->
-                <button type="button" class="button_nav" onclick="openLogoutModal()" style="font-family: inherit; font-size: inherit; cursor: pointer;">Abmelden</button>
+                <button type="button" class="button_neon_base button_nav_base" id="logout_btn_base">Abmelden</button>
             {% else %}
-                <!-- Anmelden Button für Gäste -->
-                <a href="{% url 'login' %}" class="button_nav {% if request.resolver_match.url_name == 'login' %}active{% endif %}">Anmelden</a>
+                <a href="{% url 'login' %}" class="button_neon_base button_nav_base {% if request.resolver_match.url_name == 'login' %}button_active_base{% endif %}">Anmelden</a>
             {% endif %}
         </div>
-
-        
-
     </header>
 
-    <!-- Hauptinhaltsbereich -->
-    <main class="main_wrapper">
-        {% block content %}
-        <!-- In den jeweiligen Templates gefüllter Inhalt -->
-        {% endblock %}
+    <!-- ================= INHALT ================= -->
+    <main class="main_base">
+        {% block content %}{% endblock %}
     </main>
 
-    <!-- Footer am Seitenende -->
-    <footer class="app_footer">
-        <nav class="footer_nav">
-            <a href="#" class="footer_link">Impressum</a>
-            <a href="#" class="footer_link">Haftungsausschluss</a>
-            <a href="#" class="footer_link">AGB</a>
+    <!-- ================= FOOTER ================= -->
+    <footer class="footer_base">
+        <nav class="footer_nav_base">
+            <a href="#" class="footer_link_base">Impressum</a>
+            <a href="#" class="footer_link_base">Haftungsausschluss</a>
+            <a href="#" class="footer_link_base">AGB</a>
         </nav>
     </footer>
 
-    <!-- Custom Cyberpunk Logout Modal -->
-    <div id="logoutModal" class="modal_overlay" style="display: none;">
-        <div class="ui_card modal_card">
-            <h3 style="margin-top: 0; color: #fff;">Abmelden?</h3>
-            <p style="color: #b3b3b3; margin-bottom: 24px;">Möchtest du den VIP-Bereich wirklich verlassen?</p>
-            <div style="display: flex; gap: 12px; justify-content: center;">
-                <button type="button" class="button_nav_sub" onclick="closeLogoutModal()">Abbrechen</button>
-                <button type="button" class="button_nav_sub" onclick="document.getElementById('logoutForm').submit();">Ja, Abmelden</button>
+    {% if user.is_authenticated %}
+    <!-- ================= MODAL: ABMELDEN ================= -->
+    <div class="modal_overlay_base hidden_base" id="logout_modal_base">
+        <div class="modal_card_base">
+            <h3>Abmelden?</h3>
+            <p class="modal_text_base">Möchtest du den VIP-Bereich wirklich verlassen?</p>
+            <div class="modal_buttons_base">
+                <button type="button" class="button_neon_base" data-close-modal>Abbrechen</button>
+                <button type="button" class="button_neon_base" id="logout_confirm_base">Ja, abmelden</button>
             </div>
         </div>
     </div>
+    {% endif %}
 
-    <!-- Steuerungsskript für das Modal -->
-    <script>
-        function openLogoutModal() {
-            document.getElementById('logoutModal').style.display = 'flex';
-        }
+    <!-- Gemeinsame Bausteine (Bestätigen-Modal + Toast) -->
+    {% include 'partials/modals_base.html' %}
 
-        function closeLogoutModal() {
-            document.getElementById('logoutModal').style.display = 'none';
-        }
-
-        // Modal schließen, wenn man außerhalb der Karte klickt
-        window.addEventListener('click', function(event) {
-            const modal = document.getElementById('logoutModal');
-            if (event.target === modal) {
-                closeLogoutModal();
-            }
-        });
-    </script>
-
-
-
-<script src="{% static 'js/script.js' %}"></script>
-{% block extra_js %}{% endblock %}
-
+    <script src="{% static 'js/base.js' %}"></script>
+    {% block extra_js %}{% endblock %}
 </body>
 </html>

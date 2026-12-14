@@ -1,65 +1,40 @@
 {% extends 'base.html' %}
-
 {% load static %}
 
-{% block title %}Startseite - vieazy{% endblock %}
+{% block title %}Preise - vieazy{% endblock %}
 
 {% block content %}
 
+<div class="page_base page_narrow_base" id="page_preis">
 
-<div class="pricing_wrapper">
-    <!-- Header-Bereich oben links -->
-    <div class="pricing_header">
-        <h1 class="pricing_title">Aktuell komplett kostenlos</h1>
-        <h1 class="pricing_title"><s>Für nur 2,99€ Monatlich, ohne zusatzkosten</s></h1>
-    </div>
+    <header class="header_preis">
+        <h1 class="title_preis">Aktuell komplett kostenlos</h1>
+        <p class="subtitle_preis"><s>Für nur 2,99 € monatlich, ohne Zusatzkosten</s></p>
+    </header>
 
-    <!-- Haupt-Preiskarte im Glassmorphism-Look -->
-    <div class="ui_card">
-        <div class="pricing_card_inner">
-            <!-- Linke Spalte: Preis & Action Button -->
-            <div class="pricing_left">
-                <div class="price_display">
-                    <span class="price_amount"><s>2,99€</s></span>
-                    <span class="price_period">/ Monat</span>
+    <section class="card_base card_preis">
+        <div class="inner_preis">
+            <!-- Links: Preis & Button -->
+            <div class="left_preis">
+                <div class="price_preis">
+                    <span class="amount_preis"><s>2,99 €</s></span>
+                    <span class="period_preis">/ Monat</span>
                 </div>
-                
-                <a href="#" class="pricing_btn">Jetzt starten</a>
-                
+                <a href="{% url 'login' %}" class="button_neon_base button_wide_base">Jetzt starten</a>
             </div>
 
-            <!-- Rechte Spalte: Feature-Liste -->
-            <div class="feature_list_wrapper">
-                <ul class="feature_list">
-                    <li>
-                        <span class="check_icon">✓</span>
-                        <span><strong>Notizen & Whiteboards:</strong> Beliebig viele Boards und Mitschriften</span>
-                    </li>
-                    <li>
-                        <span class="check_icon">✓</span>
-                        <span><strong>Kalender:</strong>Terminplanung und organisation ohne Einschränkungen.</span>
-                    </li>
-                    <li>
-                        <span class="check_icon">✓</span>
-                        <span><strong>Whiteboard:</strong> Notizblätter, Formen und Bilder frei auf deinen Notizen platzieren.</span>
-                    </li>
-                    <li>
-                        <span class="check_icon">✓</span>
-                        <span><strong>Ordner-Manager:</strong> Alles übersichtlich an einem zentralen Ort gebündelt.</span>
-                    </li>
-                    <li>
-                        <span class="check_icon">✓</span>
-                        <span><strong>Monatlich kündbar:</strong> Maximale Flexibilität ohne lange Vertragsbindung.</span>
-                    </li>
-                </ul>
-            </div>
+            <!-- Rechts: Funktionen -->
+            <ul class="features_preis">
+                <li><span class="check_preis">✓</span><span><strong>Notizen &amp; Whiteboards:</strong> Beliebig viele Boards und Mitschriften.</span></li>
+                <li><span class="check_preis">✓</span><span><strong>Kalender:</strong> Terminplanung und Organisation ohne Einschränkungen.</span></li>
+                <li><span class="check_preis">✓</span><span><strong>Kanban:</strong> Aufgaben in eigenen Spalten organisieren – verknüpft mit dem Kalender.</span></li>
+                <li><span class="check_preis">✓</span><span><strong>Ordner-Manager:</strong> Alles übersichtlich an einem zentralen Ort gebündelt.</span></li>
+                <li><span class="check_preis">✓</span><span><strong>Monatlich kündbar:</strong> Maximale Flexibilität ohne lange Vertragsbindung.</span></li>
+            </ul>
         </div>
 
-        <!-- Trennlinie & Hinweis unten -->
-        <div class="pricing_footer_note">
-            Der Preis bleibt! Es fallen keine zusatzkosten für dich an.
-        </div>
-    </div>
+        <p class="note_preis">Der Preis bleibt! Es fallen keine Zusatzkosten für dich an.</p>
+    </section>
 </div>
 
 {% endblock %}

@@ -1,0 +1,19 @@
+{% comment %}
+    Gemeinsame UI-Bausteine: Bestätigungs-Modal + Toast.
+    Wird in base.html eingebunden; die Logik liegt in static/js/base.js.
+{% endcomment %}
+
+<!-- ================= MODAL: BESTÄTIGEN ================= -->
+<div class="modal_overlay_base hidden_base" id="confirm_modal_base">
+    <div class="modal_card_base">
+        <h3 id="confirm_title_base">Löschen?</h3>
+        <p class="modal_text_base" id="confirm_text_base"></p>
+        <div class="modal_buttons_base">
+            <button type="button" class="button_neon_base" data-close-modal>Abbrechen</button>
+            <button type="button" class="button_neon_base button_danger_base" id="confirm_btn_base">Löschen</button>
+        </div>
+    </div>
+</div>
+
+<!-- ================= TOAST-BENACHRICHTIGUNG ================= -->
+<div class="toast_base" id="toast_base"></div>

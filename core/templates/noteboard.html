@@ -1,0 +1,230 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Noteboard - vieazy{% endblock %}
+
+{% block body_class %}body_fill_base{% endblock %}
+
+{% block content %}
+
+<div class="page_full_base layout_noteboard" id="page_noteboard">
+
+    <!-- ================================ KOPFZEILE ================================ -->
+    <header class="card_base header_noteboard">
+        <img src="{% static 'image/vieazy_logo_wolke.png' %}" alt="vieazy" class="logo_noteboard">
+
+        <div class="meta_noteboard">
+            <div class="meta_field_noteboard" data-tip="Datum der Notiz" data-tip-pos="bottom">
+                <input type="date" id="date_noteboard" class="input_base" aria-label="Datum">
+            </div>
+            <div class="meta_field_noteboard" data-tip="Thema der Notiz" data-tip-pos="bottom">
+                <input type="text" id="theme_noteboard" class="input_base" placeholder="Thema" maxlength="80" aria-label="Thema">
+            </div>
+            <div class="meta_field_noteboard" data-tip="Tags mit Enter oder Komma hinzufügen" data-tip-pos="bottom">
+                <div class="input_base tags_noteboard" id="tags_noteboard">
+                    <input type="text" id="tag_input_noteboard" placeholder="Tags" aria-label="Tags">
+                </div>
+            </div>
+        </div>
+
+        <div class="header_actions_noteboard">
+            <span class="draft_status_noteboard" id="draft_status_noteboard" data-tip="Ungespeicherte Änderungen werden als Entwurf in diesem Browser gesichert" data-tip-pos="bottom">
+                <i class="fas fa-cloud"></i> <span id="draft_text_noteboard">Kein Entwurf</span>
+            </span>
+            <span data-tip="Neue, leere Notiz beginnen" data-tip-pos="bottom">
+                <button type="button" class="tool_noteboard" id="new_btn_noteboard" aria-label="Neue Notiz">
+                    <i class="fas fa-file-circle-plus"></i>
+                </button>
+            </span>
+            <span data-tip="Speichert ins Archiv (bzw. in den aktuellen Ordner)" data-tip-pos="bottom">
+                <button type="button" class="button_neon_base" id="save_btn_noteboard">Speichern</button>
+            </span>
+            <span data-tip="Zielordner auswählen oder neu anlegen" data-tip-pos="bottom">
+                <button type="button" class="button_neon_base" id="save_as_btn_noteboard">Speichern unter</button>
+            </span>
+            <button type="button" class="tool_noteboard info_btn_noteboard" id="info_btn_noteboard" title="Alle Infos anzeigen" aria-pressed="false">
+                <i class="fas fa-info"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- ================================ ARBEITSBEREICH ================================ -->
+    <div class="workspace_noteboard">
+
+        <!-- ---------- LINKS: WHITEBOARD-ELEMENTE ---------- -->
+        <aside class="card_base sidebar_noteboard sidebar_left_noteboard" aria-label="Whiteboard-Elemente">
+            <button type="button" class="tool_noteboard" data-tool="select" data-tip="Sachen bewegen (V)" data-tip-pos="right">
+                <i class="fas fa-arrow-pointer"></i>
+            </button>
+
+            <div class="pop_wrap_noteboard">
+                <button type="button" class="tool_noteboard" data-tool="sticky" data-pop="pop_sticky_noteboard" data-tip="Notizblatt hinzufügen (N)" data-tip-pos="right">
+                    <i class="fas fa-note-sticky"></i>
+                    <span class="tool_swatch_noteboard" id="sticky_swatch_noteboard"></span>
+                </button>
+                <div class="pop_noteboard pop_right_noteboard" id="pop_sticky_noteboard">
+                    <p class="pop_title_noteboard">Notizblatt-Farbe</p>
+                    <div class="swatches_noteboard" id="sticky_colors_noteboard"></div>
+                    <label class="custom_color_noteboard">
+                        <input type="color" id="sticky_custom_noteboard" value="#fff59d">
+                        <span>Eigene Farbe</span>
+                    </label>
+                </div>
+            </div>
+
+            <button type="button" class="tool_noteboard" data-tool="text" data-tip="Textfeld hinzufügen (T)" data-tip-pos="right">
+                <i class="fas fa-font"></i>
+            </button>
+
+            <div class="pop_wrap_noteboard">
+                <button type="button" class="tool_noteboard" data-tool="shape" data-pop="pop_shapes_noteboard" data-tip="Formen hinzufügen" data-tip-pos="right">
+                    <i class="fas fa-shapes"></i>
+                </button>
+                <div class="pop_noteboard pop_right_noteboard" id="pop_shapes_noteboard">
+                    <p class="pop_title_noteboard">Formen</p>
+                    <div class="shape_list_noteboard" id="shape_list_noteboard"></div>
+                </div>
+            </div>
+
+            <button type="button" class="tool_noteboard" id="image_btn_noteboard" data-tip="Bild hinzufügen (max. 1280×720)" data-tip-pos="right">
+                <i class="fas fa-camera"></i>
+            </button>
+            <input type="file" id="image_input_noteboard" accept="image/*" hidden>
+        </aside>
+
+        <!-- ---------- MITTE: DOKUMENT + WHITEBOARD ---------- -->
+        <main class="card_base board_card_noteboard">
+            <div class="scroll_noteboard" id="scroll_noteboard">
+                <div class="board_noteboard" id="board_noteboard">
+                    <div class="document_noteboard" id="document_noteboard" contenteditable="true" spellcheck="true"
+                         data-placeholder="Schreib einfach los … Whiteboard-Elemente fügst du über die linke Leiste hinzu."></div>
+                    <div class="layer_noteboard" id="layer_noteboard"></div>
+
+                    <!-- Werkzeugleiste für das ausgewählte Element -->
+                    <div class="el_toolbar_noteboard hidden_base" id="el_toolbar_noteboard">
+                        <div class="swatches_noteboard swatches_inline_noteboard" id="el_colors_noteboard"></div>
+                        <label class="el_tool_noteboard el_color_input_noteboard" title="Eigene Farbe">
+                            <input type="color" id="el_custom_color_noteboard">
+                            <i class="fas fa-eye-dropper"></i>
+                        </label>
+                        <span class="el_sep_noteboard" id="el_color_sep_noteboard"></span>
+                        <button type="button" class="el_tool_noteboard" data-action="front" title="Nach vorne"><i class="fas fa-arrow-up"></i></button>
+                        <button type="button" class="el_tool_noteboard" data-action="back" title="Nach hinten"><i class="fas fa-arrow-down"></i></button>
+                        <button type="button" class="el_tool_noteboard" data-action="duplicate" title="Duplizieren (Strg+D)"><i class="fas fa-clone"></i></button>
+                        <button type="button" class="el_tool_noteboard el_tool_delete_noteboard" data-action="delete" title="Löschen (Entf)"><i class="fas fa-trash"></i></button>
+                    </div>
+                </div>
+            </div>
+            <div class="status_noteboard hidden_base" id="status_noteboard"></div>
+        </main>
+
+        <!-- ---------- RECHTS: TEXT BEARBEITEN ---------- -->
+        <aside class="card_base sidebar_noteboard sidebar_right_noteboard sidebar_center_noteboard" aria-label="Text bearbeiten">
+            <div class="pop_wrap_noteboard">
+                <button type="button" class="tool_noteboard" data-pop="pop_size_noteboard" data-tip="Größe ändern" data-tip-pos="left">
+                    <i class="fas fa-text-height"></i>
+                </button>
+                <div class="pop_noteboard pop_left_noteboard" id="pop_size_noteboard">
+                    <p class="pop_title_noteboard">Schriftgröße</p>
+                    <button type="button" class="pop_btn_noteboard size_small_noteboard" data-size="2">Small</button>
+                    <button type="button" class="pop_btn_noteboard size_normal_noteboard" data-size="3">Normal</button>
+                    <button type="button" class="pop_btn_noteboard size_large_noteboard" data-size="5">Large</button>
+                    <button type="button" class="pop_btn_noteboard size_huge_noteboard" data-size="7">Huge</button>
+                </div>
+            </div>
+
+            <button type="button" class="tool_noteboard" data-cmd="bold" data-tip="Fett (Strg+B)" data-tip-pos="left"><i class="fas fa-bold"></i></button>
+            <button type="button" class="tool_noteboard" data-cmd="italic" data-tip="Kursiv (Strg+I)" data-tip-pos="left"><i class="fas fa-italic"></i></button>
+            <button type="button" class="tool_noteboard" data-cmd="strikeThrough" data-tip="Durchgestrichen" data-tip-pos="left"><i class="fas fa-strikethrough"></i></button>
+
+            <div class="pop_wrap_noteboard">
+                <button type="button" class="tool_noteboard" data-cmd-state="underline" data-pop="pop_underline_noteboard" data-tip="Unterstrichen + farbig unterstrichen" data-tip-pos="left">
+                    <i class="fas fa-underline"></i>
+                </button>
+                <div class="pop_noteboard pop_left_noteboard" id="pop_underline_noteboard">
+                    <p class="pop_title_noteboard">Unterstreichen</p>
+                    <button type="button" class="pop_btn_noteboard" id="underline_toggle_noteboard"><i class="fas fa-underline"></i> Normal unterstreichen</button>
+                    <p class="pop_sub_noteboard">Farbig unterstreichen</p>
+                    <div class="swatches_noteboard" data-color-target="underline"></div>
+                </div>
+            </div>
+
+            <div class="pop_wrap_noteboard">
+                <button type="button" class="tool_noteboard" data-pop="pop_textcolor_noteboard" data-tip="Textfarbe" data-tip-pos="left">
+                    <i class="fas fa-font"></i>
+                    <span class="tool_swatch_noteboard" id="textcolor_swatch_noteboard"></span>
+                </button>
+                <div class="pop_noteboard pop_left_noteboard" id="pop_textcolor_noteboard">
+                    <p class="pop_title_noteboard">Textfarbe</p>
+                    <div class="swatches_noteboard" data-color-target="foreColor"></div>
+                </div>
+            </div>
+
+            <div class="pop_wrap_noteboard">
+                <button type="button" class="tool_noteboard" data-pop="pop_highlight_noteboard" data-tip="Farbiger Hintergrund" data-tip-pos="left">
+                    <i class="fas fa-highlighter"></i>
+                    <span class="tool_swatch_noteboard" id="highlight_swatch_noteboard"></span>
+                </button>
+                <div class="pop_noteboard pop_left_noteboard" id="pop_highlight_noteboard">
+                    <p class="pop_title_noteboard">Hintergrundfarbe</p>
+                    <button type="button" class="pop_btn_noteboard pop_btn_reset_noteboard" data-highlight="transparent"><i class="fas fa-eraser"></i> Entfernen</button>
+                    <div class="swatches_noteboard" data-color-target="hiliteColor"></div>
+                </div>
+            </div>
+
+            <div class="pop_wrap_noteboard">
+                <button type="button" class="tool_noteboard" data-cmd-state="insertUnorderedList" data-pop="pop_list_noteboard" data-tip="Aufzählung" data-tip-pos="left">
+                    <i class="fas fa-list-ul"></i>
+                </button>
+                <div class="pop_noteboard pop_left_noteboard" id="pop_list_noteboard">
+                    <p class="pop_title_noteboard">Aufzählung</p>
+                    <button type="button" class="pop_btn_noteboard" data-cmd="insertUnorderedList"><i class="fas fa-list-ul"></i> Punkte</button>
+                    <button type="button" class="pop_btn_noteboard" data-cmd="insertOrderedList"><i class="fas fa-list-ol"></i> Nummeriert</button>
+                </div>
+            </div>
+
+            <div class="pop_wrap_noteboard">
+                <button type="button" class="tool_noteboard" id="align_btn_noteboard" data-pop="pop_align_noteboard" data-tip="Links / mittig / rechts" data-tip-pos="left">
+                    <i class="fas fa-align-left"></i>
+                </button>
+                <div class="pop_noteboard pop_left_noteboard" id="pop_align_noteboard">
+                    <p class="pop_title_noteboard">Ausrichtung</p>
+                    <button type="button" class="pop_btn_noteboard" data-cmd="justifyLeft"><i class="fas fa-align-left"></i> Links</button>
+                    <button type="button" class="pop_btn_noteboard" data-cmd="justifyCenter"><i class="fas fa-align-center"></i> Mittig</button>
+                    <button type="button" class="pop_btn_noteboard" data-cmd="justifyRight"><i class="fas fa-align-right"></i> Rechts</button>
+                </div>
+            </div>
+        </aside>
+    </div>
+</div>
+
+
+<!-- ================= MODAL: SPEICHERN UNTER ================= -->
+<div class="modal_overlay_base hidden_base" id="save_as_modal_noteboard">
+    <div class="modal_card_base">
+        <button type="button" class="modal_close_base" data-close-modal title="Schließen"><i class="fas fa-times"></i></button>
+        <h3>Speichern unter</h3>
+        <div class="form_base">
+            <div class="field_base">
+                <label for="folder_select_noteboard">Ordner</label>
+                <select id="folder_select_noteboard" class="input_base select_base"></select>
+            </div>
+            <div class="field_base">
+                <label for="folder_new_noteboard">… oder neuen Ordner anlegen</label>
+                <input type="text" id="folder_new_noteboard" class="input_base" placeholder="Name des neuen Ordners" maxlength="30">
+            </div>
+            <p class="modal_error_base hidden_base" id="save_as_error_noteboard"></p>
+        </div>
+        <div class="modal_buttons_base">
+            <button type="button" class="button_neon_base" data-close-modal>Abbrechen</button>
+            <button type="button" class="button_neon_base" id="save_as_confirm_noteboard">Speichern</button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/notizen_base.js' %}"></script>
+<script src="{% static 'js/noteboard.js' %}"></script>
+{% endblock %}

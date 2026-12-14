@@ -5,51 +5,51 @@
 
 {% block content %}
 
-<div class="fo_page" id="fo_page">
+<div class="page_base" id="page_ordner">
 
     <!-- ================= ORDNER-NAVBAR ================= -->
-    <div class="ui_card fo_toolbar">
-        <button type="button" class="button_nav_sub fo_add_btn" id="fo_add_folder_btn">
+    <div class="card_base toolbar_base">
+        <button type="button" class="button_neon_base" id="add_folder_btn_ordner">
             <i class="fas fa-folder-plus"></i>&nbsp; Ordner hinzufügen
         </button>
 
-        <div class="fo_search_group">
-            <label for="fo_search_filter" class="fo_search_label">Suche nach:</label>
-            <select id="fo_search_filter" class="form_input fo_search_select">
+        <div class="search_group_ordner">
+            <label for="search_filter_ordner" class="search_label_ordner">Suche nach:</label>
+            <select id="search_filter_ordner" class="input_base select_base search_select_ordner">
                 <option value="all">Alles</option>
                 <option value="theme">Thema</option>
                 <option value="tag">Tags</option>
                 <option value="date">Datum</option>
             </select>
-            <div class="fo_search_field">
-                <i class="fas fa-search fo_search_icon"></i>
-                <input type="search" id="fo_searchbar" class="form_input" placeholder="Notizen durchsuchen..." autocomplete="off">
+            <div class="search_field_ordner">
+                <i class="fas fa-search search_icon_ordner"></i>
+                <input type="search" id="searchbar_ordner" class="input_base" placeholder="Notizen durchsuchen..." autocomplete="off">
             </div>
         </div>
     </div>
 
     <!-- ================= 2-SPALTEN-LAYOUT ================= -->
-    <div class="fo_split_layout">
+    <div class="split_layout_ordner">
 
         <!-- LINKS: ORDNER -->
-        <aside class="ui_card fo_sidebar">
-            <p class="fo_sidebar_heading">Meine Ordner</p>
-            <div class="fo_folder_grid" id="fo_folder_grid">
+        <aside class="card_base sidebar_ordner">
+            <p class="sidebar_heading_ordner">Meine Ordner</p>
+            <div class="folder_grid_ordner" id="folder_grid_ordner">
                 <!-- Wird per JS gefüllt (Archiv + eigene Ordner) -->
             </div>
         </aside>
 
         <!-- RECHTS: ANZEIGEFLÄCHE -->
-        <section class="ui_card fo_content">
-            <div class="fo_content_header">
-                <button type="button" class="vz_icon_btn vz_hidden" id="fo_back_btn" title="Zurück">
+        <section class="card_base content_ordner">
+            <div class="content_header_ordner">
+                <button type="button" class="icon_btn_base hidden_base" id="back_btn_ordner" title="Zurück">
                     <i class="fas fa-arrow-left"></i>
                 </button>
-                <nav class="fo_breadcrumb" id="fo_breadcrumb"></nav>
-                <span class="fo_count_badge vz_hidden" id="fo_count_badge"></span>
+                <nav class="breadcrumb_ordner" id="breadcrumb_ordner"></nav>
+                <span class="count_badge_ordner hidden_base" id="count_badge_ordner"></span>
             </div>
 
-            <div class="fo_content_body" id="fo_content_body">
+            <div class="content_body_ordner" id="content_body_ordner">
                 <!-- Wird per JS gefüllt -->
             </div>
         </section>
@@ -58,26 +58,23 @@
 
 
 <!-- ================= MODAL: ORDNER ANLEGEN / UMBENENNEN ================= -->
-<div class="modal_overlay vz_hidden" id="fo_folder_modal">
-    <div class="ui_card modal_card vz_modal_card">
-        <h3 id="fo_folder_modal_title">Ordner hinzufügen</h3>
-        <input type="text" id="fo_folder_name_input" class="form_input" placeholder="Ordnername eingeben..." maxlength="30">
-        <p class="vz_modal_error vz_hidden" id="fo_folder_modal_error"></p>
-        <div class="vz_modal_btn_group">
-            <button type="button" class="button_nav_sub" data-vz-close>Abbrechen</button>
-            <button type="button" class="button_nav_sub" id="fo_folder_modal_confirm">Erstellen</button>
+<div class="modal_overlay_base hidden_base" id="folder_modal_ordner">
+    <div class="modal_card_base">
+        <h3 id="folder_modal_title_ordner">Ordner hinzufügen</h3>
+        <input type="text" id="folder_name_input_ordner" class="input_base" placeholder="Ordnername eingeben..." maxlength="30">
+        <p class="modal_error_base hidden_base" id="folder_modal_error_ordner"></p>
+        <div class="modal_buttons_base">
+            <button type="button" class="button_neon_base" data-close-modal>Abbrechen</button>
+            <button type="button" class="button_neon_base" id="folder_modal_confirm_ordner">Erstellen</button>
         </div>
     </div>
 </div>
 
-<!-- Gemeinsame Notiz-Modals (Vorschau, Teilen, Download, Löschen) -->
-{% include 'partials/ui_common.html' %}
-{% include 'partials/note_modals.html' %}
+{% include 'partials/notiz_modals_base.html' %}
 
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/ui_common.js' %}"></script>
-<script src="{% static 'js/notes_common.js' %}"></script>
+<script src="{% static 'js/notizen_base.js' %}"></script>
 <script src="{% static 'js/ordner.js' %}"></script>
 {% endblock %}

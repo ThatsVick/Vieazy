@@ -1,19 +1,17 @@
 /* =======================================================================================================
                                     Kalender-Seite (kalender.html)
    -------------------------------------------------------------------------------------------------------
-   Nutzt window.VZ aus notes_common.js (Notizen, Modals, Notiz-Zeilen).
-   Termine/Aufgaben liegen vorerst im localStorage unter "ka_entries":
-     [{ id, type: "task" | "event", title, date: "YYYY-MM-DD", allDay: bool,
-        start: "HH:MM", end: "HH:MM", important: bool, info: "", done: bool }]
+   Nutzt window.VZ aus notizen_base.js (Notizen, Notiz-Zeilen) und aufgaben_base.js (Einträge + Kanban).
+   Aufgaben, die hier angelegt werden, erscheinen automatisch als Karte im Kanban.
 ======================================================================================================= */
 
 (function () {
     "use strict";
 
-    const page = document.getElementById("ka_page");
+    const page = document.getElementById("page_kalender");
     if (!page || !window.VZ) return; // Nur auf der Kalender-Seite ausführen
 
-    const { MONTHS, store, el, iconEl, parseDate, toIso, formatLongDate,
+    const { MONTHS, store, el, iconEl, parseDate, toIso, formatDate, formatLongDate,
             showToast, openModal, closeModal, openConfirm, createNoteRow } = window.VZ;
 
     const TYPE_INFO = {
@@ -24,8 +22,8 @@
     const MAX_MARKERS = 4; // Maximale Anzahl Buchstaben-Punkte pro Tag, danach "+n"
 
     const $ = (id) => document.getElementById(id);
-    const grid = $("ka_grid");
-    const dayBody = $("ka_day_body");
+    const grid = $("grid_kalender");
+    const dayBody = $("day_body_kalender");
 
     const today = new Date();
     const todayIso = toIso(today);
@@ -34,37 +32,10 @@
     let shownMonth = today.getMonth();
     let selectedIso = todayIso;
 
-    let entries = loadEntries();
+    const tasks = window.VZ.tasks;
+    let entries = tasks.loadEntries();
 
-    // =====================================================================================================
-    //                                      Speicher
-    // =====================================================================================================
-
-    function loadEntries() {
-        const stored = localStorage.getItem("ka_entries");
-        if (stored) {
-            try { return JSON.parse(stored); } catch { return []; }
-        }
-        return demoEntries();
-    }
-
-    function saveEntries() { localStorage.setItem("ka_entries", JSON.stringify(entries)); }
-
-    // Beispiel-Einträge rund um den heutigen Tag (werden erst bei einer Änderung gespeichert)
-    function demoEntries() {
-        const day = (offset) => {
-            const d = new Date(today);
-            d.setDate(d.getDate() + offset);
-            return toIso(d);
-        };
-        return [
-            { id: 1, type: "event", title: "Team-Meeting", date: day(0), allDay: false, start: "10:00", end: "11:00", important: false, info: "Wochenplanung besprechen", done: false },
-            { id: 2, type: "task", title: "Kalender-Frontend fertigstellen", date: day(0), allDay: true, start: "", end: "", important: true, info: "", done: false },
-            { id: 3, type: "task", title: "Hausaufgaben Mathe", date: day(2), allDay: true, start: "", end: "", important: false, info: "Seite 42, Nr. 1–5", done: false },
-            { id: 4, type: "event", title: "Abgabe Projekt", date: day(5), allDay: false, start: "09:00", end: "", important: true, info: "", done: false },
-            { id: 5, type: "event", title: "Geburtstag Max", date: day(-3), allDay: true, start: "", end: "", important: false, info: "", done: false },
-        ];
-    }
+    function saveEntries() { tasks.saveEntries(entries); }
 
     // =====================================================================================================
     //                                      Daten pro Tag
@@ -73,7 +44,8 @@
     function notesOn(iso) { return store.notes.filter(n => n.date === iso); }
 
     function entriesOn(iso) {
-        return entries.filter(e => e.date === iso).sort((a, b) => {
+        // Mehrtägige Einträge erscheinen an jedem Tag von "date" bis "dateEnd"
+        return entries.filter(e => e.date <= iso && iso <= (e.dateEnd || e.date)).sort((a, b) => {
             if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;   // Ganztägig zuerst
             return (a.start || "").localeCompare(b.start || "");
         });
@@ -90,8 +62,10 @@
     }
 
     function timeLabel(entry) {
-        if (entry.allDay || !entry.start) return "Ganztägig";
-        return entry.end ? `${entry.start} – ${entry.end} Uhr` : `${entry.start} Uhr`;
+        const time = (entry.allDay || !entry.start) ? "Ganztägig"
+            : entry.end ? `${entry.start} – ${entry.end} Uhr` : `${entry.start} Uhr`;
+        if (!entry.dateEnd || entry.dateEnd === entry.date) return time;
+        return `${formatDate(entry.date)} – ${formatDate(entry.dateEnd)} · ${time}`;
     }
 
     // =====================================================================================================
@@ -99,9 +73,9 @@
     // =====================================================================================================
 
     function renderCalendar() {
-        $("ka_month_title").textContent = `${MONTHS[shownMonth]} ${shownYear}`;
+        $("month_title_kalender").textContent = `${MONTHS[shownMonth]} ${shownYear}`;
         const isCurrentMonth = shownYear === today.getFullYear() && shownMonth === today.getMonth();
-        $("ka_today_btn").classList.toggle("ka_today_btn_hidden", isCurrentMonth && selectedIso === todayIso);
+        $("today_btn_kalender").classList.toggle("today_btn_hidden_kalender", isCurrentMonth && selectedIso === todayIso);
 
         grid.innerHTML = "";
 
@@ -120,24 +94,24 @@
         const iso = toIso(date);
         const markers = markersOn(iso);
 
-        const cell = el("button", "ka_day");
+        const cell = el("button", "day_kalender");
         cell.type = "button";
-        if (!inMonth) cell.classList.add("ka_day_outside");
-        if (iso === todayIso) cell.classList.add("ka_day_today");
-        if (iso === selectedIso) cell.classList.add("ka_day_selected");
-        if (markers.some(m => m.important)) cell.classList.add("ka_day_has_important");
-        if (date.getDay() === 0 || date.getDay() === 6) cell.classList.add("ka_day_weekend");
+        if (!inMonth) cell.classList.add("day_outside_kalender");
+        if (iso === todayIso) cell.classList.add("day_today_kalender");
+        if (iso === selectedIso) cell.classList.add("day_selected_kalender");
+        if (markers.some(m => m.important)) cell.classList.add("day_has_important_kalender");
+        if (date.getDay() === 0 || date.getDay() === 6) cell.classList.add("day_weekend_kalender");
 
-        cell.appendChild(el("span", "ka_day_number", String(date.getDate())));
+        cell.appendChild(el("span", "day_number_kalender", String(date.getDate())));
 
         if (markers.length) {
-            const markerBox = el("span", "ka_markers");
+            const markerBox = el("span", "markers_kalender");
             markers.slice(0, MAX_MARKERS).forEach(m => {
-                const dot = el("span", `ka_marker ka_marker_${m.type}` + (m.important ? " ka_marker_important" : "") + (m.done ? " ka_marker_done" : ""),
+                const dot = el("span", `marker_kalender marker_${m.type}_kalender` + (m.important ? " marker_important_kalender" : "") + (m.done ? " marker_done_kalender" : ""),
                                TYPE_INFO[m.type].letter);
                 markerBox.appendChild(dot);
             });
-            if (markers.length > MAX_MARKERS) markerBox.appendChild(el("span", "ka_marker_more", `+${markers.length - MAX_MARKERS}`));
+            if (markers.length > MAX_MARKERS) markerBox.appendChild(el("span", "marker_more_kalender", `+${markers.length - MAX_MARKERS}`));
             cell.appendChild(markerBox);
         }
 
@@ -174,11 +148,11 @@
     // =====================================================================================================
 
     function renderDayPanel() {
-        $("ka_day_title").textContent = formatLongDate(selectedIso);
+        $("day_title_kalender").textContent = formatLongDate(selectedIso);
         dayBody.innerHTML = "";
-        dayBody.classList.remove("vz_fade_in");
+        dayBody.classList.remove("fade_in_base");
         void dayBody.offsetWidth;
-        dayBody.classList.add("vz_fade_in");
+        dayBody.classList.add("fade_in_base");
 
         const dayNotes = notesOn(selectedIso);
         const dayEntries = entriesOn(selectedIso);
@@ -186,14 +160,14 @@
         const tasks = dayEntries.filter(e => e.type === "task");
 
         if (!dayNotes.length && !dayEntries.length) {
-            const box = el("div", "vz_empty_state vz_empty_small");
-            const icon = el("div", "vz_empty_icon");
+            const box = el("div", "empty_state_base empty_small_base");
+            const icon = el("div", "empty_icon_base");
             icon.appendChild(iconEl("far fa-calendar"));
-            const btn = el("button", "button_nav_sub vz_empty_btn");
+            const btn = el("button", "button_neon_base empty_btn_base");
             btn.type = "button";
             btn.append(iconEl("fas fa-plus"), document.createTextNode("  Eintrag erstellen"));
             btn.addEventListener("click", () => openEntryModal(null, selectedIso));
-            box.append(icon, el("p", "vz_empty_title", "Nichts geplant"), el("p", "vz_empty_text", "Für diesen Tag gibt es noch keine Einträge."), btn);
+            box.append(icon, el("p", "empty_title_base", "Nichts geplant"), el("p", "empty_text_base", "Für diesen Tag gibt es noch keine Einträge."), btn);
             dayBody.appendChild(box);
             return;
         }
@@ -209,24 +183,24 @@
     }
 
     function addSection(title, type, nodes, meta) {
-        const section = el("div", "ka_section");
-        const head = el("div", "ka_section_head");
-        const label = el("span", "ka_section_title");
-        label.append(el("span", `ka_dot ka_dot_${type}`), document.createTextNode(" " + title));
-        head.append(label, el("span", "ka_section_meta", meta || String(nodes.length)));
-        const list = el("div", "vz_list");
+        const section = el("div", "section_kalender");
+        const head = el("div", "section_head_kalender");
+        const label = el("span", "section_title_kalender");
+        label.append(el("span", `dot_kalender dot_${type}_kalender`), document.createTextNode(" " + title));
+        head.append(label, el("span", "section_meta_kalender", meta || String(nodes.length)));
+        const list = el("div", "list_base");
         nodes.forEach(n => list.appendChild(n));
         section.append(head, list);
         dayBody.appendChild(section);
     }
 
     function createEntryCard(entry) {
-        const card = el("div", `ka_entry ka_entry_${entry.type}` + (entry.important ? " ka_entry_important" : "") + (entry.done ? " ka_entry_done" : ""));
+        const card = el("div", `entry_kalender entry_${entry.type}_kalender` + (entry.important ? " entry_important_kalender" : "") + (entry.done ? " entry_done_kalender" : ""));
         card.tabIndex = 0;
 
         // Aufgaben bekommen eine Checkbox zum Abhaken
         if (entry.type === "task") {
-            const check = el("button", "ka_entry_check");
+            const check = el("button", "entry_check_kalender");
             check.type = "button";
             check.title = entry.done ? "Als offen markieren" : "Als erledigt markieren";
             check.appendChild(iconEl(entry.done ? "fas fa-check" : ""));
@@ -234,30 +208,31 @@
                 e.stopPropagation();
                 entry.done = !entry.done;
                 saveEntries();
+                tasks.syncEntry(entry);
                 render();
             });
             card.appendChild(check);
         } else {
-            card.appendChild(iconEl(TYPE_INFO.event.icon + " ka_entry_icon"));
+            card.appendChild(iconEl(TYPE_INFO.event.icon + " entry_icon_kalender"));
         }
 
-        const main = el("div", "ka_entry_main");
-        const titleRow = el("div", "ka_entry_title_row");
-        titleRow.appendChild(el("span", "ka_entry_title", entry.title));
+        const main = el("div", "entry_main_kalender");
+        const titleRow = el("div", "entry_title_row_kalender");
+        titleRow.appendChild(el("span", "entry_title_kalender", entry.title));
         if (entry.important) {
-            const badge = el("span", "ka_badge_important");
+            const badge = el("span", "badge_important_kalender");
             badge.append(iconEl("fas fa-circle-exclamation"), document.createTextNode(" Wichtig"));
             titleRow.appendChild(badge);
         }
         main.appendChild(titleRow);
 
-        const time = el("span", "ka_entry_time");
+        const time = el("span", "entry_time_kalender");
         time.append(iconEl("far fa-clock"), document.createTextNode(" " + timeLabel(entry)));
         main.appendChild(time);
-        if (entry.info) main.appendChild(el("span", "ka_entry_info", entry.info));
+        if (entry.info) main.appendChild(el("span", "entry_info_kalender", entry.info));
         card.appendChild(main);
 
-        const editIcon = iconEl("fas fa-pen ka_entry_edit");
+        const editIcon = iconEl("fas fa-pen entry_edit_kalender");
         card.appendChild(editIcon);
 
         card.addEventListener("click", () => openEntryModal(entry));
@@ -279,88 +254,97 @@
 
     function setFormType(type) {
         formType = type;
-        document.querySelectorAll(".ka_type_btn").forEach(btn => {
-            btn.classList.toggle("ka_type_active", btn.dataset.type === type);
+        $("kanban_hint_kalender").classList.toggle("hidden_base", type !== "task");
+        document.querySelectorAll(".type_btn_kalender").forEach(btn => {
+            btn.classList.toggle("type_active_kalender", btn.dataset.type === type);
             btn.setAttribute("aria-selected", btn.dataset.type === type);
         });
     }
 
     function updateTimeInputs() {
-        const allDay = $("ka_allday_input").checked;
-        $("ka_start_input").disabled = allDay;
-        $("ka_end_input").disabled = allDay;
-        $("ka_start_input").closest(".ka_time_row").classList.toggle("ka_time_disabled", allDay);
+        const allDay = $("allday_input_kalender").checked;
+        $("start_input_kalender").disabled = allDay;
+        $("end_input_kalender").disabled = allDay;
+        $("time_row_kalender").classList.toggle("range_disabled_kalender", allDay);
     }
 
     function openEntryModal(entry, iso) {
         editingEntry = entry || null;
-        $("ka_modal_title").textContent = entry ? "Eintrag bearbeiten" : "Eintrag erstellen";
-        $("ka_delete_btn").classList.toggle("vz_hidden", !entry);
-        $("ka_form_error").classList.add("vz_hidden");
+        $("modal_title_kalender").textContent = entry ? "Eintrag bearbeiten" : "Eintrag erstellen";
+        $("delete_btn_kalender").classList.toggle("hidden_base", !entry);
+        $("form_error_kalender").classList.add("hidden_base");
 
         setFormType(entry ? entry.type : "task");
-        $("ka_title_input").value = entry ? entry.title : "";
-        $("ka_date_input").value = entry ? entry.date : (iso || selectedIso);
-        $("ka_allday_input").checked = entry ? entry.allDay : false;
-        $("ka_start_input").value = entry ? entry.start : "";
-        $("ka_end_input").value = entry ? entry.end : "";
-        $("ka_important_input").checked = entry ? entry.important : false;
-        $("ka_info_input").value = entry ? entry.info : "";
+        $("title_input_kalender").value = entry ? entry.title : "";
+        $("date_input_kalender").value = entry ? entry.date : (iso || selectedIso);
+        $("date_end_input_kalender").value = entry ? (entry.dateEnd || entry.date) : (iso || selectedIso);
+        $("allday_input_kalender").checked = entry ? entry.allDay : false;
+        $("start_input_kalender").value = entry ? entry.start : "";
+        $("end_input_kalender").value = entry ? entry.end : "";
+        $("important_input_kalender").checked = entry ? entry.important : false;
+        $("info_input_kalender").value = entry ? entry.info : "";
         updateTimeInputs();
 
-        openModal("ka_entry_modal");
+        openModal("entry_modal_kalender");
     }
 
     function saveEntryForm() {
-        const error = $("ka_form_error");
+        const error = $("form_error_kalender");
         const showError = (msg, field) => {
             error.textContent = msg;
-            error.classList.remove("vz_hidden");
+            error.classList.remove("hidden_base");
             if (field) field.focus();
         };
 
-        const title = $("ka_title_input").value.trim();
-        const date = $("ka_date_input").value;
-        const start = $("ka_start_input").value;
-        const end = $("ka_end_input").value;
+        const title = $("title_input_kalender").value.trim();
+        const date = $("date_input_kalender").value;
+        const dateEnd = $("date_end_input_kalender").value || date;
+        const start = $("start_input_kalender").value;
+        const end = $("end_input_kalender").value;
         // Ohne Startzeit gilt der Eintrag automatisch als ganztägig
-        const allDay = $("ka_allday_input").checked || !start;
+        const allDay = $("allday_input_kalender").checked || !start;
 
-        if (!title) return showError("Bitte gib einen Titel ein.", $("ka_title_input"));
-        if (!date) return showError("Bitte wähle ein Datum.", $("ka_date_input"));
-        if (!allDay && end && end < start) return showError("Das Ende muss nach dem Beginn liegen.", $("ka_end_input"));
+        if (!title) return showError("Bitte gib einen Titel ein.", $("title_input_kalender"));
+        if (!date) return showError("Bitte wähle ein Datum.", $("date_input_kalender"));
+        if (dateEnd < date) return showError("Das End-Datum darf nicht vor dem Start-Datum liegen.", $("date_end_input_kalender"));
+        if (!allDay && end && dateEnd === date && end < start) return showError("Das Ende muss nach dem Beginn liegen.", $("end_input_kalender"));
 
         const data = {
             type: formType,
             title,
             date,
+            dateEnd,
             allDay,
             start: allDay ? "" : start,
             end: allDay ? "" : end,
-            important: $("ka_important_input").checked,
-            info: $("ka_info_input").value.trim(),
+            important: $("important_input_kalender").checked,
+            info: $("info_input_kalender").value.trim(),
         };
 
+        let saved;
         if (editingEntry) {
-            Object.assign(editingEntry, data);
+            saved = Object.assign(editingEntry, data);
             showToast("Eintrag gespeichert.", "success");
         } else {
-            entries.push({ id: Date.now(), done: false, ...data });
-            showToast(`${TYPE_INFO[formType].label} erstellt.`, "success");
+            saved = { id: Date.now(), done: false, ...data };
+            entries.push(saved);
+            showToast(formType === "task" ? "Aufgabe erstellt – auch im Kanban." : "Ereignis erstellt.", "success");
         }
 
         saveEntries();
-        closeModal("ka_entry_modal");
+        tasks.syncEntry(saved); // Aufgabe -> Kanban-Karte anlegen/aktualisieren (Ereignis -> Karte entfernen)
+        closeModal("entry_modal_kalender");
         selectDay(date); // Zum Tag des Eintrags springen
     }
 
     function deleteEditingEntry() {
         const entry = editingEntry;
         if (!entry) return;
-        closeModal("ka_entry_modal");
+        closeModal("entry_modal_kalender");
         openConfirm(`${TYPE_INFO[entry.type].label} löschen?`, `„${entry.title}“ wird endgültig gelöscht.`, "Löschen", () => {
             entries = entries.filter(e => e !== entry);
             saveEntries();
+            tasks.removeEntry(entry.id);
             showToast(`${TYPE_INFO[entry.type].label} gelöscht.`, "success");
             render();
         });
@@ -370,22 +354,29 @@
     //                                      Events
     // =====================================================================================================
 
-    $("ka_prev_btn").addEventListener("click", () => changeMonth(-1));
-    $("ka_next_btn").addEventListener("click", () => changeMonth(1));
-    $("ka_today_btn").addEventListener("click", () => selectDay(todayIso));
+    $("prev_btn_kalender").addEventListener("click", () => changeMonth(-1));
+    $("next_btn_kalender").addEventListener("click", () => changeMonth(1));
+    $("today_btn_kalender").addEventListener("click", () => selectDay(todayIso));
 
-    $("ka_add_btn").addEventListener("click", () => openEntryModal(null, selectedIso));
-    $("ka_day_add_btn").addEventListener("click", () => openEntryModal(null, selectedIso));
+    $("add_btn_kalender").addEventListener("click", () => openEntryModal(null, selectedIso));
+    $("day_add_btn_kalender").addEventListener("click", () => openEntryModal(null, selectedIso));
 
-    document.querySelectorAll(".ka_type_btn").forEach(btn => btn.addEventListener("click", () => setFormType(btn.dataset.type)));
-    $("ka_allday_input").addEventListener("change", updateTimeInputs);
-    $("ka_save_btn").addEventListener("click", saveEntryForm);
-    $("ka_title_input").addEventListener("keydown", (e) => { if (e.key === "Enter") saveEntryForm(); });
-    $("ka_delete_btn").addEventListener("click", deleteEditingEntry);
+    document.querySelectorAll(".type_btn_kalender").forEach(btn => btn.addEventListener("click", () => setFormType(btn.dataset.type)));
+    $("allday_input_kalender").addEventListener("change", updateTimeInputs);
+    $("save_btn_kalender").addEventListener("click", saveEntryForm);
+    $("title_input_kalender").addEventListener("keydown", (e) => { if (e.key === "Enter") saveEntryForm(); });
+    // End-Datum folgt dem Start-Datum, solange es davor liegen würde
+    $("date_input_kalender").addEventListener("change", () => {
+        const startDate = $("date_input_kalender").value;
+        if (!$("date_end_input_kalender").value || $("date_end_input_kalender").value < startDate) {
+            $("date_end_input_kalender").value = startDate;
+        }
+    });
+    $("delete_btn_kalender").addEventListener("click", deleteEditingEntry);
 
     // Pfeiltasten wechseln den Monat (nur wenn kein Modal offen ist und kein Feld fokussiert ist)
     document.addEventListener("keydown", (e) => {
-        const modalOpen = document.querySelector(".modal_overlay:not(.vz_hidden):not(#logoutModal)");
+        const modalOpen = window.VZ.isModalOpen();
         const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
         if (modalOpen || typing) return;
         if (e.key === "ArrowLeft") changeMonth(-1);

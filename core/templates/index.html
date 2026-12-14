@@ -1,90 +1,57 @@
 {% extends 'base.html' %}
-
 {% load static %}
 
 {% block title %}Startseite - vieazy{% endblock %}
 
 {% block content %}
 
+<div class="page_base page_narrow_base" id="page_index">
 
+    <!-- ================= KARUSSELL ================= -->
+    <div class="carousel_index">
+        <button type="button" class="button_neon_base button_square_base" id="prev_btn_index" aria-label="Vorheriges Bild">&#10094;</button>
 
-<div class="carousel_wrapper">
-    <!-- Pfeil Links (außerhalb) -->
-    <button class="carousel_btn prev_btn" id="prevBtn">&#10094;</button>
-
-    <!-- Das eigentliche Carousel mit Bildern -->
-    <div class="carousel_container">
-        <div class="carousel_track">
-            <div class="carousel_slide">
-                <img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Feature Vorschau 1" class="carousel_img">
-            </div>
-            <div class="carousel_slide">
-                <img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Feature Vorschau 2" class="carousel_img">
-            </div>
-            <div class="carousel_slide">
-                <img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Feature Vorschau 3" class="carousel_img">
-            </div>
-            <div class="carousel_slide">
-                <img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Feature Vorschau 4" class="carousel_img">
+        <div class="carousel_window_index">
+            <div class="carousel_track_index" id="carousel_track_index">
+                <div class="carousel_slide_index"><img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Feature Vorschau 1" class="carousel_img_index"></div>
+                <div class="carousel_slide_index"><img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Feature Vorschau 2" class="carousel_img_index"></div>
+                <div class="carousel_slide_index"><img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Feature Vorschau 3" class="carousel_img_index"></div>
+                <div class="carousel_slide_index"><img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Feature Vorschau 4" class="carousel_img_index"></div>
             </div>
         </div>
+
+        <button type="button" class="button_neon_base button_square_base" id="next_btn_index" aria-label="Nächstes Bild">&#10095;</button>
     </div>
 
-    <!-- Pfeil Rechts (außerhalb) -->
-    <button class="carousel_btn next_btn" id="nextBtn">&#10095;</button>
-</div>
-
-
-
-
-
-
-<div class="box_container">
-<div class="cards_grid">
-    <!-- Erste Karte -->
-    <div class="ui_card">
-        <p class="card_heading">Was ist Vieazy?</p>
+    <!-- ================= INTRO ================= -->
+    <section class="card_base intro_index">
+        <h2 class="card_title_base">Was ist Vieazy?</h2>
         <p>
-            Vieazy ist mein erstes Projekt. Es ist eine all-in-one Web-Anwendung, die dir dabei hilft, deine alltäglichen Notizen, Aufgaben und Termine an einem zentralen Ort zu bündeln. Egal ob strukturierte Mitschriften aus Unterricht und Schulungen, visuelle Kanban-Boards für deine Projekte oder ein integrierter Kalender – Vieazy vereint die wichtigsten Produktivitäts-Tools unter einer übersichtlichen, benutzerfreundlichen Oberfläche.
+            Vieazy ist mein erstes Projekt. Es ist eine All-in-one-Web-Anwendung, die dir dabei hilft, deine alltäglichen Notizen,
+            Aufgaben und Termine an einem zentralen Ort zu bündeln. Egal ob strukturierte Mitschriften aus Unterricht und Schulungen,
+            visuelle Kanban-Boards für deine Projekte oder ein integrierter Kalender – Vieazy vereint die wichtigsten
+            Produktivitäts-Tools unter einer übersichtlichen, benutzerfreundlichen Oberfläche.
         </p>
-        <br>
-    </div>
-
-</div>
+        <a href="{% url 'tools' %}" class="button_neon_base intro_btn_index"><i class="fas fa-flask"></i>&nbsp; Tools ausprobieren</a>
+    </section>
 </div>
 
+{% endblock %}
 
-
-
+{% block extra_js %}
 <script>
-    let currentIndex = 0;
-    const slides = document.querySelectorAll('.carousel_slide');
-    const track = document.querySelector('.carousel_track');
-
-    function updateCarousel() {
-        track.style.transform = `translateX(-${currentIndex * 100}%)`;
-    }
-
-    document.getElementById('nextBtn').addEventListener('click', () => {
-        currentIndex = (currentIndex + 1) % slides.length;
-        updateCarousel();
-    });
-
-    document.getElementById('prevBtn').addEventListener('click', () => {
-        currentIndex = (currentIndex - 1 + slides.length) % slides.length;
-        updateCarousel();
-    });
-
-    // Automatisches Weiterschalten (z. B. alle 5 Sekunden)
-    setInterval(() => {
-        currentIndex = (currentIndex + 1) % slides.length;
-        updateCarousel();
-    }, 15000);
+    // Karussell: Pfeile + automatisches Weiterschalten alle 15 Sekunden
+    (function () {
+        const track = document.getElementById("carousel_track_index");
+        const count = track.children.length;
+        let current = 0;
+        const show = (index) => {
+            current = (index + count) % count;
+            track.style.transform = `translateX(-${current * 100}%)`;
+        };
+        document.getElementById("next_btn_index").addEventListener("click", () => show(current + 1));
+        document.getElementById("prev_btn_index").addEventListener("click", () => show(current - 1));
+        setInterval(() => show(current + 1), 15000);
+    })();
 </script>
-
-
-
-
-
-
 {% endblock %}

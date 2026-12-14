@@ -1,9 +1,9 @@
 /* =======================================================================================================
                         Gemeinsame Notiz-Funktionen (Ordner + Kalender)
    -------------------------------------------------------------------------------------------------------
-   Ergänzt window.VZ (aus ui_common.js) um: Notiz-Speicher, Datums-Helfer und die Notiz-Zeile mit den
+   Ergänzt window.VZ (aus base.js) um: Notiz-Speicher, Datums-Helfer und die Notiz-Zeile mit den
    Aktionen Vorschau / Bearbeiten / Teilen / Download / Löschen.
-   Benötigt ui_common.js + die Partials ui_common.html und note_modals.html auf der Seite.
+   Benötigt base.js + die Partials ui_common.html und note_modals.html auf der Seite.
 
    Notizen liegen vorerst im localStorage unter "fo_saved_notes" (bis das Backend steht):
      [{ id, date: "YYYY-MM-DD", theme, tags: [], folder: "Archiv" | Ordnername,
@@ -13,8 +13,8 @@
 (function () {
     "use strict";
 
-    if (!window.VZ) return; // ui_common.js fehlt -> nichts tun
-    const root = document.getElementById("vz_note_modals"); // Partial mit den Notiz-Modals (optional)
+    if (!window.VZ) return; // base.js fehlt -> nichts tun
+    const root = document.getElementById("note_modals_base"); // Partial mit den Notiz-Modals (optional)
 
     const { $, el, iconEl, showToast, openModal, closeModal, openConfirm } = window.VZ;
 
@@ -22,7 +22,7 @@
     const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni",
                     "Juli", "August", "September", "Oktober", "November", "Dezember"];
     const WEEKDAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
-    const WHITEBOARD_URL = (root && root.dataset.whiteboardUrl) || "/notizen/";
+    const NOTEBOARD_URL = (root && root.dataset.noteboardUrl) || "/notizen/";
 
     // Beispiel-Notizen, solange noch nichts gespeichert wurde (werden erst bei einer Änderung gespeichert)
     const DEMO_NOTES = [
@@ -41,7 +41,7 @@
     // =====================================================================================================
 
     function loadNotes() {
-        const stored = localStorage.getItem("fo_saved_notes");
+        const stored = localStorage.getItem(window.VZ.STORAGE.notes);
         let list;
         try { list = stored ? JSON.parse(stored) : DEMO_NOTES.map(n => ({ ...n })); } catch { list = []; }
         return list.map(n => ({ ...n, folder: n.folder || ARCHIVE, tags: n.tags || [] }));
@@ -51,7 +51,7 @@
 
     const store = {
         get notes() { return notes; },
-        save() { localStorage.setItem("fo_saved_notes", JSON.stringify(notes)); },
+        save() { return window.VZ.saveJson(window.VZ.STORAGE.notes, notes); },
         remove(id) { notes = notes.filter(n => n.id !== id); this.save(); },
     };
 
@@ -110,7 +110,7 @@
 
     // Speicher & Helfer stehen immer zur Verfügung (z. B. für das Noteboard)
     Object.assign(window.VZ, {
-        ARCHIVE, MONTHS, WEEKDAYS, WHITEBOARD_URL,
+        ARCHIVE, MONTHS, WEEKDAYS, NOTEBOARD_URL,
         store,
         parseDate, toIso, formatDate, formatLongDate, byDateDesc, plural, sanitizeHtml,
     });
@@ -127,47 +127,47 @@
 
     function openPreview(note) {
         previewNote = note;
-        $("vz_preview_title").textContent = note.theme || "Ohne Thema";
+        $("preview_title_base").textContent = note.theme || "Ohne Thema";
 
-        const meta = $("vz_preview_meta");
+        const meta = $("preview_meta_base");
         meta.innerHTML = "";
-        meta.append(el("span", "vz_preview_date", formatDate(note.date)));
-        note.tags.forEach(tag => meta.appendChild(el("span", "vz_tag", "#" + tag)));
+        meta.append(el("span", "preview_date_base", formatDate(note.date)));
+        note.tags.forEach(tag => meta.appendChild(el("span", "tag_base", "#" + tag)));
 
-        const frame = $("vz_preview_frame");
+        const frame = $("preview_frame_base");
         frame.innerHTML = "";
         if (note.thumbnail) {
-            const img = el("img", "vz_preview_img");
+            const img = el("img", "preview_img_base");
             img.src = note.thumbnail;
             img.alt = "Vorschau: " + (note.theme || "Notiz");
             frame.appendChild(img);
         } else if (note.content) {
-            const paper = el("div", "vz_preview_paper");
+            const paper = el("div", "preview_paper_base");
             paper.innerHTML = sanitizeHtml(note.content);
             frame.appendChild(paper);
         } else {
-            frame.appendChild(el("p", "vz_empty_text", "Für diese Notiz gibt es noch keine Vorschau."));
+            frame.appendChild(el("p", "empty_text_base", "Für diese Notiz gibt es noch keine Vorschau."));
         }
-        openModal("vz_preview_modal");
+        openModal("preview_modal_base");
     }
 
-    $("vz_preview_edit_btn").addEventListener("click", () => { if (previewNote) editNote(previewNote); });
+    $("preview_edit_btn_base").addEventListener("click", () => { if (previewNote) editNote(previewNote); });
 
     // ---------------------------------------------------------------- Bearbeiten
     function editNote(note) {
-        window.location.href = `${WHITEBOARD_URL}?note=${encodeURIComponent(note.id)}`;
+        window.location.href = `${NOTEBOARD_URL}?note=${encodeURIComponent(note.id)}`;
     }
 
     // ---------------------------------------------------------------- Teilen
     function openShare(note) {
-        $("vz_share_text").textContent = noteLabel(note);
-        $("vz_share_link").value = `${window.location.origin}${WHITEBOARD_URL}?note=${encodeURIComponent(note.id)}`;
-        $("vz_share_friend_input").value = "";
-        openModal("vz_share_modal");
+        $("share_text_base").textContent = noteLabel(note);
+        $("share_link_base").value = `${window.location.origin}${NOTEBOARD_URL}?note=${encodeURIComponent(note.id)}`;
+        $("share_friend_input_base").value = "";
+        openModal("share_modal_base");
     }
 
     async function copyShareLink() {
-        const input = $("vz_share_link");
+        const input = $("share_link_base");
         try {
             await navigator.clipboard.writeText(input.value);
         } catch {
@@ -178,28 +178,28 @@
     }
 
     function sendShare() {
-        const input = $("vz_share_friend_input");
+        const input = $("share_friend_input_base");
         const friend = input.value.trim();
         if (!friend) {
             input.focus();
             return showToast("Bitte gib einen Benutzernamen ein.", "error");
         }
-        closeModal("vz_share_modal");
+        closeModal("share_modal_base");
         // TODO Backend: Notiz serverseitig für den Benutzer freigeben
         showToast(`Teilen mit „${friend}“ ist verfügbar, sobald das Backend steht.`, "info");
     }
 
-    $("vz_share_copy_btn").addEventListener("click", copyShareLink);
-    $("vz_share_send_btn").addEventListener("click", sendShare);
-    $("vz_share_friend_input").addEventListener("keydown", (e) => { if (e.key === "Enter") sendShare(); });
+    $("share_copy_btn_base").addEventListener("click", copyShareLink);
+    $("share_send_btn_base").addEventListener("click", sendShare);
+    $("share_friend_input_base").addEventListener("keydown", (e) => { if (e.key === "Enter") sendShare(); });
 
     // ---------------------------------------------------------------- Download
     let downloadNote = null;
 
     function openDownload(note) {
         downloadNote = note;
-        $("vz_download_text").textContent = noteLabel(note);
-        openModal("vz_download_modal");
+        $("download_text_base").textContent = noteLabel(note);
+        openModal("download_modal_base");
     }
 
     function fileName(note, ext) {
@@ -291,10 +291,10 @@
         a.click();
     }
 
-    document.querySelectorAll(".vz_download_option").forEach(btn => {
+    document.querySelectorAll(".download_option_base").forEach(btn => {
         btn.addEventListener("click", () => {
             if (!downloadNote) return;
-            closeModal("vz_download_modal");
+            closeModal("download_modal_base");
             if (btn.dataset.format === "pdf") downloadAsPdf(downloadNote);
             else downloadAsImage(downloadNote);
         });
@@ -304,7 +304,7 @@
     function confirmDeleteNote(note, onDeleted) {
         openConfirm("Notiz löschen?", `${noteLabel(note)} wird endgültig gelöscht.`, "Löschen", () => {
             store.remove(note.id);
-            closeModal("vz_preview_modal");
+            closeModal("preview_modal_base");
             showToast("Notiz gelöscht.", "success");
             if (onDeleted) onDeleted(note);
         });
@@ -318,31 +318,31 @@
     // options: { showFolder: bool, onDeleted: function(note) }
     function createNoteRow(note, options = {}) {
         const { showFolder = false, onDeleted } = options;
-        const row = el("div", "vz_row vz_note_row" + (showFolder ? " vz_with_folder" : ""));
+        const row = el("div", "row_base note_row_base" + (showFolder ? " with_folder_base" : ""));
 
-        row.appendChild(el("span", "vz_note_date", formatDate(note.date)));
-        row.appendChild(el("span", "vz_note_theme", note.theme || "Ohne Thema"));
+        row.appendChild(el("span", "note_date_base", formatDate(note.date)));
+        row.appendChild(el("span", "note_theme_base", note.theme || "Ohne Thema"));
 
         if (showFolder) {
-            const folderCell = el("span", "vz_note_folder");
+            const folderCell = el("span", "note_folder_base");
             folderCell.append(iconEl(note.folder === ARCHIVE ? "fas fa-box-archive" : "fas fa-folder"),
                               document.createTextNode(" " + note.folder));
             row.appendChild(folderCell);
         }
 
-        const tagCell = el("span", "vz_note_tags");
-        note.tags.forEach(tag => tagCell.appendChild(el("span", "vz_tag", "#" + tag)));
+        const tagCell = el("span", "note_tags_base");
+        note.tags.forEach(tag => tagCell.appendChild(el("span", "tag_base", "#" + tag)));
         row.appendChild(tagCell);
 
-        const actions = el("span", "vz_note_actions");
+        const actions = el("span", "note_actions_base");
         [
             ["fas fa-eye", "Vorschau", () => openPreview(note)],
             ["fas fa-pen", "Bearbeiten", () => editNote(note)],
             ["fas fa-share-nodes", "Teilen", () => openShare(note)],
             ["fas fa-download", "Herunterladen", () => openDownload(note)],
-            ["fas fa-trash", "Löschen", () => confirmDeleteNote(note, onDeleted), "vz_action_delete"],
+            ["fas fa-trash", "Löschen", () => confirmDeleteNote(note, onDeleted), "icon_btn_danger_base"],
         ].forEach(([icon, title, handler, extra]) => {
-            const btn = el("button", "vz_icon_btn vz_action_btn" + (extra ? " " + extra : ""));
+            const btn = el("button", "icon_btn_base action_btn_base" + (extra ? " " + extra : ""));
             btn.type = "button";
             btn.title = title;
             btn.setAttribute("aria-label", title);

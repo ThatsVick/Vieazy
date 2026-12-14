@@ -1,14 +1,14 @@
 /* =======================================================================================================
                                     Ordner-Seite (ordner.html)
    -------------------------------------------------------------------------------------------------------
-   Nutzt window.VZ aus notes_common.js (Notiz-Speicher, Modals, Notiz-Zeilen).
+   Nutzt window.VZ aus notizen_base.js (Notiz-Speicher, Modals, Notiz-Zeilen).
    Eigene Ordner liegen vorerst im localStorage unter "fo_custom_folders": [{ id, name }]
 ======================================================================================================= */
 
 (function () {
     "use strict";
 
-    const page = document.getElementById("fo_page");
+    const page = document.getElementById("page_ordner");
     if (!page || !window.VZ) return; // Nur auf der Ordner-Seite ausführen
 
     const { ARCHIVE, MONTHS, store, el, iconEl, parseDate, formatDate, byDateDesc, plural,
@@ -21,13 +21,13 @@
     let viewBeforeSearch = null;
 
     const $ = (id) => document.getElementById(id);
-    const folderGrid = $("fo_folder_grid");
-    const contentBody = $("fo_content_body");
-    const breadcrumb = $("fo_breadcrumb");
-    const backBtn = $("fo_back_btn");
-    const countBadge = $("fo_count_badge");
-    const searchInput = $("fo_searchbar");
-    const searchFilter = $("fo_search_filter");
+    const folderGrid = $("folder_grid_ordner");
+    const contentBody = $("content_body_ordner");
+    const breadcrumb = $("breadcrumb_ordner");
+    const backBtn = $("back_btn_ordner");
+    const countBadge = $("count_badge_ordner");
+    const searchInput = $("searchbar_ordner");
+    const searchFilter = $("search_filter_ordner");
 
     // =====================================================================================================
     //                                      Ordner-Speicher
@@ -35,12 +35,12 @@
 
     function loadFolders() {
         let raw;
-        try { raw = JSON.parse(localStorage.getItem("fo_custom_folders")) || []; } catch { raw = []; }
+        try { raw = JSON.parse(localStorage.getItem(window.VZ.STORAGE.folders)) || []; } catch { raw = []; }
         // Altes Format (Array aus Strings) in Objekte umwandeln
         return raw.map((f, i) => (typeof f === "string" ? { id: Date.now() + i, name: f } : f));
     }
 
-    function saveFolders() { localStorage.setItem("fo_custom_folders", JSON.stringify(folders)); }
+    function saveFolders() { window.VZ.saveJson(window.VZ.STORAGE.folders, folders); }
 
     function notesInFolder(name) { return store.notes.filter(n => n.folder === name); }
 
@@ -83,33 +83,33 @@
         });
 
         // "Neuer Ordner"-Kachel
-        const addCard = el("button", "fo_folder_card fo_folder_card_add");
+        const addCard = el("button", "folder_card_ordner folder_card_add_ordner");
         addCard.type = "button";
         addCard.title = "Ordner hinzufügen";
-        const addIcon = el("div", "fo_folder_icon");
+        const addIcon = el("div", "folder_icon_ordner");
         addIcon.appendChild(iconEl("fas fa-plus"));
-        addCard.append(addIcon, el("span", "fo_folder_label", "Neuer Ordner"));
+        addCard.append(addIcon, el("span", "folder_label_ordner", "Neuer Ordner"));
         addCard.addEventListener("click", () => openFolderModal());
         folderGrid.appendChild(addCard);
     }
 
     function createFolderCard({ name, icon, count, isArchive, onOpen, onRename, onDelete }) {
-        const card = el("div", "fo_folder_card" + (isArchive ? " fo_folder_card_archive" : ""));
+        const card = el("div", "folder_card_ordner" + (isArchive ? " folder_card_archive_ordner" : ""));
         card.tabIndex = 0;
         card.title = name;
-        if (view.folder === name && view.type !== "search") card.classList.add("fo_active");
+        if (view.folder === name && view.type !== "search") card.classList.add("active_ordner");
 
-        const iconBox = el("div", "fo_folder_icon");
+        const iconBox = el("div", "folder_icon_ordner");
         iconBox.appendChild(iconEl(icon));
-        if (count > 0) iconBox.appendChild(el("span", "fo_folder_count", String(count)));
+        if (count > 0) iconBox.appendChild(el("span", "folder_count_ordner", String(count)));
 
-        card.append(iconBox, el("span", "fo_folder_label", name));
+        card.append(iconBox, el("span", "folder_label_ordner", name));
 
         if (!isArchive) {
-            const actions = el("div", "fo_folder_actions");
-            [["fas fa-pen", "Umbenennen", onRename, ""], ["fas fa-trash", "Löschen", onDelete, " fo_folder_action_delete"]]
+            const actions = el("div", "folder_actions_ordner");
+            [["fas fa-pen", "Umbenennen", onRename, ""], ["fas fa-trash", "Löschen", onDelete, " folder_action_delete_ordner"]]
                 .forEach(([icon, title, handler, extra]) => {
-                    const btn = el("button", "fo_folder_action_btn" + extra);
+                    const btn = el("button", "folder_action_btn_ordner" + extra);
                     btn.type = "button";
                     btn.title = title;
                     btn.appendChild(iconEl(icon));
@@ -118,7 +118,7 @@
                 });
             card.appendChild(actions);
         } else {
-            const lock = el("span", "fo_folder_lock");
+            const lock = el("span", "folder_lock_ordner");
             lock.title = "Fester Ordner";
             lock.appendChild(iconEl("fas fa-lock"));
             card.appendChild(lock);
@@ -137,9 +137,9 @@
         renderSidebar();
         renderHeader();
         contentBody.innerHTML = "";
-        contentBody.classList.remove("vz_fade_in");
+        contentBody.classList.remove("fade_in_base");
         void contentBody.offsetWidth; // Animation neu starten
-        contentBody.classList.add("vz_fade_in");
+        contentBody.classList.add("fade_in_base");
 
         switch (view.type) {
             case "years": renderYears(); break;
@@ -166,8 +166,8 @@
 
         crumbs.forEach((crumb, index) => {
             const isLast = index === crumbs.length - 1;
-            if (index > 0) breadcrumb.appendChild(iconEl("fas fa-chevron-right fo_crumb_sep"));
-            const node = el(isLast || !crumb.go ? "span" : "button", isLast ? "fo_crumb fo_crumb_current" : "fo_crumb", crumb.label);
+            if (index > 0) breadcrumb.appendChild(iconEl("fas fa-chevron-right crumb_sep_ordner"));
+            const node = el(isLast || !crumb.go ? "span" : "button", isLast ? "crumb_ordner crumb_current_ordner" : "crumb_ordner", crumb.label);
             if (!isLast && crumb.go) {
                 node.type = "button";
                 node.addEventListener("click", crumb.go);
@@ -175,13 +175,13 @@
             breadcrumb.appendChild(node);
         });
 
-        backBtn.classList.toggle("vz_hidden", view.type === "home");
-        countBadge.classList.add("vz_hidden");
+        backBtn.classList.toggle("hidden_base", view.type === "home");
+        countBadge.classList.add("hidden_base");
     }
 
     function setCount(text) {
         countBadge.textContent = text;
-        countBadge.classList.remove("vz_hidden");
+        countBadge.classList.remove("hidden_base");
     }
 
     function setView(newView) {
@@ -195,18 +195,18 @@
 
     // ---------------------------------------------------------------- Startansicht
     function renderHome() {
-        const box = el("div", "vz_empty_state");
-        const icon = el("div", "vz_empty_icon");
+        const box = el("div", "empty_state_base");
+        const icon = el("div", "empty_icon_base");
         icon.appendChild(iconEl("fas fa-folder-open"));
         box.append(icon,
-            el("p", "vz_empty_title", "Wähle einen Ordner aus"),
-            el("p", "vz_empty_text", "Im Archiv findest du alle gespeicherten Notizen sortiert nach Jahr und Monat. Eigene Ordner kannst du links anlegen, umbenennen und löschen."));
+            el("p", "empty_title_base", "Wähle einen Ordner aus"),
+            el("p", "empty_text_base", "Im Archiv findest du alle gespeicherten Notizen sortiert nach Jahr und Monat. Eigene Ordner kannst du links anlegen, umbenennen und löschen."));
         contentBody.appendChild(box);
 
         const recent = [...store.notes].sort(byDateDesc).slice(0, 3);
         if (recent.length) {
-            contentBody.appendChild(el("p", "vz_section_title", "Zuletzt gespeichert"));
-            const list = el("div", "vz_list");
+            contentBody.appendChild(el("p", "section_title_base", "Zuletzt gespeichert"));
+            const list = el("div", "list_base");
             recent.forEach(note => list.appendChild(createNoteRow(note, { showFolder: true, onDeleted: afterNoteDeleted })));
             contentBody.appendChild(list);
         }
@@ -222,7 +222,7 @@
 
         if (!years.length) return renderEmpty("Das Archiv ist noch leer.", "Gespeicherte Notizen landen automatisch hier.");
 
-        const list = el("div", "vz_list");
+        const list = el("div", "list_base");
         years.forEach(year => {
             const count = archiveNotes.filter(n => parseDate(n.date).year === year).length;
             list.appendChild(createNavRow("fas fa-calendar", String(year), plural(count, "Notiz", "Notizen"), () => openArchiveMonths(year)));
@@ -240,7 +240,7 @@
 
         if (!months.length) return renderEmpty("Keine Notizen in diesem Jahr.");
 
-        const list = el("div", "vz_list");
+        const list = el("div", "list_base");
         months.forEach(month => {
             const count = yearNotes.filter(n => parseDate(n.date).month === month).length;
             list.appendChild(createNavRow("fas fa-calendar-day", MONTHS[month], plural(count, "Notiz", "Notizen"),
@@ -275,12 +275,12 @@
     }
 
     function renderNoteTable(list, showFolder) {
-        const head = el("div", "vz_note_head" + (showFolder ? " vz_with_folder" : ""));
+        const head = el("div", "note_head_base" + (showFolder ? " with_folder_base" : ""));
         head.append(el("span", "", "Datum"), el("span", "", "Thema"));
         if (showFolder) head.appendChild(el("span", "", "Ordner"));
-        head.append(el("span", "", "Tags"), el("span", "vz_note_head_actions", "Aktionen"));
+        head.append(el("span", "", "Tags"), el("span", "note_head_actions_base", "Aktionen"));
 
-        const wrap = el("div", "vz_list");
+        const wrap = el("div", "list_base");
         list.forEach(note => wrap.appendChild(createNoteRow(note, { showFolder, onDeleted: afterNoteDeleted })));
         contentBody.append(head, wrap);
     }
@@ -323,14 +323,14 @@
 
     // ---------------------------------------------------------------- Bausteine
     function renderEmpty(title, text, withButton) {
-        const box = el("div", "vz_empty_state vz_empty_small");
-        const icon = el("div", "vz_empty_icon");
+        const box = el("div", "empty_state_base empty_small_base");
+        const icon = el("div", "empty_icon_base");
         icon.appendChild(iconEl("far fa-folder-open"));
-        box.append(icon, el("p", "vz_empty_title", title));
-        if (text) box.appendChild(el("p", "vz_empty_text", text));
+        box.append(icon, el("p", "empty_title_base", title));
+        if (text) box.appendChild(el("p", "empty_text_base", text));
         if (withButton) {
-            const btn = el("a", "button_nav_sub vz_empty_btn");
-            btn.href = window.VZ.WHITEBOARD_URL;
+            const btn = el("a", "button_neon_base empty_btn_base");
+            btn.href = window.VZ.NOTEBOARD_URL;
             btn.append(iconEl("fas fa-pen"), document.createTextNode("  Neue Notiz"));
             box.appendChild(btn);
         }
@@ -338,12 +338,12 @@
     }
 
     function createNavRow(icon, title, meta, onClick) {
-        const row = el("button", "vz_row vz_nav_row");
+        const row = el("button", "row_base nav_row_base");
         row.type = "button";
-        const left = el("span", "vz_row_left");
-        left.append(iconEl(icon + " vz_row_icon"), el("span", "vz_row_title", title));
-        const right = el("span", "vz_row_right");
-        right.append(el("span", "vz_row_meta", meta), iconEl("fas fa-chevron-right vz_row_arrow"));
+        const left = el("span", "row_left_base");
+        left.append(iconEl(icon + " row_icon_base"), el("span", "row_title_base", title));
+        const right = el("span", "row_right_base");
+        right.append(el("span", "row_meta_base", meta), iconEl("fas fa-chevron-right row_arrow_base"));
         row.append(left, right);
         row.addEventListener("click", onClick);
         return row;
@@ -367,18 +367,18 @@
 
     function openFolderModal(folder) {
         folderBeingRenamed = folder || null;
-        $("fo_folder_modal_title").textContent = folder ? "Ordner umbenennen" : "Ordner hinzufügen";
-        $("fo_folder_modal_confirm").textContent = folder ? "Speichern" : "Erstellen";
-        $("fo_folder_name_input").value = folder ? folder.name : "";
-        $("fo_folder_modal_error").classList.add("vz_hidden");
-        openModal("fo_folder_modal");
+        $("folder_modal_title_ordner").textContent = folder ? "Ordner umbenennen" : "Ordner hinzufügen";
+        $("folder_modal_confirm_ordner").textContent = folder ? "Speichern" : "Erstellen";
+        $("folder_name_input_ordner").value = folder ? folder.name : "";
+        $("folder_modal_error_ordner").classList.add("hidden_base");
+        openModal("folder_modal_ordner");
     }
 
     function confirmFolderModal() {
-        const input = $("fo_folder_name_input");
+        const input = $("folder_name_input_ordner");
         const name = input.value.trim().replace(/\s+/g, " ");
-        const error = $("fo_folder_modal_error");
-        const showError = (msg) => { error.textContent = msg; error.classList.remove("vz_hidden"); input.focus(); };
+        const error = $("folder_modal_error_ordner");
+        const showError = (msg) => { error.textContent = msg; error.classList.remove("hidden_base"); input.focus(); };
 
         if (!name) return showError("Bitte gib einen Namen ein.");
         const taken = name.toLowerCase() === ARCHIVE.toLowerCase() ||
@@ -398,7 +398,7 @@
         }
 
         saveFolders();
-        closeModal("fo_folder_modal");
+        closeModal("folder_modal_ordner");
         render();
     }
 
@@ -422,14 +422,14 @@
     //                                      Events
     // =====================================================================================================
 
-    $("fo_add_folder_btn").addEventListener("click", () => openFolderModal());
+    $("add_folder_btn_ordner").addEventListener("click", () => openFolderModal());
     backBtn.addEventListener("click", goBack);
 
     searchInput.addEventListener("input", handleSearch);
     searchFilter.addEventListener("change", () => { if (searchInput.value.trim()) handleSearch(); });
 
-    $("fo_folder_modal_confirm").addEventListener("click", confirmFolderModal);
-    $("fo_folder_name_input").addEventListener("keydown", (e) => { if (e.key === "Enter") confirmFolderModal(); });
+    $("folder_modal_confirm_ordner").addEventListener("click", confirmFolderModal);
+    $("folder_name_input_ordner").addEventListener("keydown", (e) => { if (e.key === "Enter") confirmFolderModal(); });
 
     render();
 })();

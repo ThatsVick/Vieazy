@@ -22,8 +22,8 @@ def dashboard_view(request):
     return render(request, 'dashboard.html')
 
 @login_required
-def notiz_whiteboard_view(request):
-    return render(request, 'notiz_whiteboard.html')
+def noteboard_view(request):
+    return render(request, 'noteboard.html')
 
 @login_required
 def kanban_view(request):

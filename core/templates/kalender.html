@@ -5,144 +5,151 @@
 
 {% block content %}
 
-<div class="ka_page" id="ka_page">
-    <div class="ka_layout">
+<div class="page_base" id="page_kalender">
+    <div class="layout_kalender">
 
         <!-- ================= LINKS: KALENDER ================= -->
-        <section class="ui_card ka_calendar">
+        <section class="card_base calendar_kalender">
 
             <!-- Toolbar: Eintrag erstellen + Legende -->
-            <div class="ka_toolbar">
-                <button type="button" class="button_nav_sub" id="ka_add_btn">
+            <div class="toolbar_kalender">
+                <button type="button" class="button_neon_base" id="add_btn_kalender">
                     <i class="fas fa-plus"></i>&nbsp; Eintrag erstellen
                 </button>
 
-                <ul class="ka_legend">
-                    <li><span class="ka_dot ka_dot_event"></span> Ereignis</li>
-                    <li><span class="ka_dot ka_dot_task"></span> Aufgabe</li>
-                    <li><span class="ka_dot ka_dot_note"></span> Notiz</li>
-                    <li><span class="ka_dot ka_dot_important"></span> Wichtig</li>
+                <ul class="legend_kalender">
+                    <li><span class="dot_kalender dot_event_kalender"></span> Ereignis</li>
+                    <li><span class="dot_kalender dot_task_kalender"></span> Aufgabe</li>
+                    <li><span class="dot_kalender dot_note_kalender"></span> Notiz</li>
+                    <li><span class="dot_kalender dot_important_kalender"></span> Wichtig</li>
                 </ul>
             </div>
 
             <!-- Monats-Navigation -->
-            <div class="ka_month_nav">
-                <button type="button" class="button_nav_sub ka_nav_btn" id="ka_prev_btn">
+            <div class="month_nav_kalender">
+                <button type="button" class="button_neon_base nav_btn_kalender" id="prev_btn_kalender">
                     <i class="fas fa-chevron-left"></i>&nbsp; Vorheriger Monat
                 </button>
 
-                <div class="ka_month_center">
-                    <h2 class="ka_month_title" id="ka_month_title">Monat / Jahr</h2>
-                    <button type="button" class="ka_today_btn" id="ka_today_btn">Heute</button>
+                <div class="month_center_kalender">
+                    <h2 class="month_title_kalender" id="month_title_kalender">Monat / Jahr</h2>
+                    <button type="button" class="today_btn_kalender" id="today_btn_kalender">Heute</button>
                 </div>
 
-                <button type="button" class="button_nav_sub ka_nav_btn" id="ka_next_btn">
+                <button type="button" class="button_neon_base nav_btn_kalender" id="next_btn_kalender">
                     Nächster Monat &nbsp;<i class="fas fa-chevron-right"></i>
                 </button>
             </div>
 
             <!-- Wochentage -->
-            <div class="ka_weekdays">
+            <div class="weekdays_kalender">
                 <span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span>
-                <span class="ka_weekend">Sa</span><span class="ka_weekend">So</span>
+                <span class="weekend_kalender">Sa</span><span class="weekend_kalender">So</span>
             </div>
 
             <!-- Tage (per JS) -->
-            <div class="ka_grid" id="ka_grid"></div>
+            <div class="grid_kalender" id="grid_kalender"></div>
         </section>
 
         <!-- ================= RECHTS: TAGESÜBERSICHT ================= -->
-        <aside class="ui_card ka_day_panel">
-            <div class="ka_day_header">
+        <aside class="card_base day_panel_kalender">
+            <div class="day_header_kalender">
                 <div>
-                    <p class="ka_day_label">Tagesübersicht</p>
-                    <h3 class="ka_day_title" id="ka_day_title">–</h3>
+                    <p class="day_label_kalender">Tagesübersicht</p>
+                    <h3 class="day_title_kalender" id="day_title_kalender">–</h3>
                 </div>
-                <button type="button" class="vz_icon_btn" id="ka_day_add_btn" title="Eintrag für diesen Tag erstellen">
+                <button type="button" class="icon_btn_base" id="day_add_btn_kalender" title="Eintrag für diesen Tag erstellen">
                     <i class="fas fa-plus"></i>
                 </button>
             </div>
-            <div class="ka_day_body" id="ka_day_body"></div>
+            <div class="day_body_kalender" id="day_body_kalender"></div>
         </aside>
     </div>
 </div>
 
 
 <!-- ================= MODAL: EINTRAG ERSTELLEN / BEARBEITEN ================= -->
-<div class="modal_overlay vz_hidden" id="ka_entry_modal">
-    <div class="ui_card modal_card vz_modal_card ka_entry_card_modal">
-        <button type="button" class="vz_modal_close" data-vz-close title="Schließen"><i class="fas fa-times"></i></button>
-        <h3 id="ka_modal_title">Eintrag erstellen</h3>
+<div class="modal_overlay_base hidden_base" id="entry_modal_kalender">
+    <div class="modal_card_base modal_wide_base">
+        <button type="button" class="modal_close_base" data-close-modal title="Schließen"><i class="fas fa-times"></i></button>
+        <h3 id="modal_title_kalender">Eintrag erstellen</h3>
 
         <!-- Typ-Auswahl -->
-        <div class="ka_type_switch" role="tablist">
-            <button type="button" class="ka_type_btn ka_type_btn_task" data-type="task" role="tab">
+        <div class="type_switch_kalender" role="tablist">
+            <button type="button" class="type_btn_kalender type_btn_task_kalender" data-type="task" role="tab">
                 <i class="fas fa-list-check"></i> Aufgabe
             </button>
-            <button type="button" class="ka_type_btn ka_type_btn_event" data-type="event" role="tab">
+            <button type="button" class="type_btn_kalender type_btn_event_kalender" data-type="event" role="tab">
                 <i class="fas fa-calendar-day"></i> Ereignis
             </button>
         </div>
 
-        <div class="ka_form">
-            <div class="ka_field">
-                <label for="ka_title_input">Titel / Name</label>
-                <input type="text" id="ka_title_input" class="form_input" placeholder="z. B. Hausaufgabe oder Meeting" maxlength="80">
+        <div class="form_base">
+            <div class="field_base">
+                <label for="title_input_kalender">Titel / Name</label>
+                <input type="text" id="title_input_kalender" class="input_base" placeholder="z. B. Hausaufgabe oder Meeting" maxlength="80">
             </div>
 
-            <div class="ka_field_row">
-                <div class="ka_field">
-                    <label for="ka_date_input">Datum</label>
-                    <input type="date" id="ka_date_input" class="form_input">
-                </div>
-                <div class="ka_field">
-                    <div class="ka_label_row">
-                        <label for="ka_start_input">Uhrzeit</label>
-                        <label class="ka_check ka_check_small">
-                            <input type="checkbox" id="ka_allday_input"> Ganztägig
-                        </label>
-                    </div>
-                    <div class="ka_time_row">
-                        <input type="time" id="ka_start_input" class="form_input" aria-label="Beginn">
-                        <span class="ka_time_sep">–</span>
-                        <input type="time" id="ka_end_input" class="form_input" aria-label="Ende">
-                    </div>
+            <!-- Datum von – bis -->
+            <div class="field_base">
+                <label for="date_input_kalender">Datum (von – bis)</label>
+                <div class="range_row_kalender">
+                    <input type="date" id="date_input_kalender" class="input_base" aria-label="Datum von">
+                    <span class="range_sep_kalender">–</span>
+                    <input type="date" id="date_end_input_kalender" class="input_base" aria-label="Datum bis">
                 </div>
             </div>
 
-            <label class="ka_check ka_check_important">
-                <input type="checkbox" id="ka_important_input">
+            <!-- Uhrzeit von – bis -->
+            <div class="field_base">
+                <div class="label_row_kalender">
+                    <label for="start_input_kalender">Uhrzeit (von – bis)</label>
+                    <label class="check_base check_small_base">
+                        <input type="checkbox" id="allday_input_kalender"> Ganztägig
+                    </label>
+                </div>
+                <div class="range_row_kalender" id="time_row_kalender">
+                    <input type="time" id="start_input_kalender" class="input_base" aria-label="Uhrzeit von">
+                    <span class="range_sep_kalender">–</span>
+                    <input type="time" id="end_input_kalender" class="input_base" aria-label="Uhrzeit bis">
+                </div>
+            </div>
+
+            <label class="check_base check_important_kalender">
+                <input type="checkbox" id="important_input_kalender">
                 <span>Als „Wichtig“ markieren</span>
             </label>
 
-            <div class="ka_field">
-                <label for="ka_info_input">Notizen / Infos</label>
-                <textarea id="ka_info_input" class="form_input form_textarea ka_textarea" placeholder="Zusätzliche Informationen eingeben..."></textarea>
+            <p class="hint_kalender" id="kanban_hint_kalender">
+                <i class="fas fa-table-columns"></i> Aufgaben erscheinen automatisch auch im Kanban.
+            </p>
+
+            <div class="field_base">
+                <label for="info_input_kalender">Notizen / Infos</label>
+                <textarea id="info_input_kalender" class="input_base textarea_base" placeholder="Zusätzliche Informationen eingeben..."></textarea>
             </div>
 
-            <p class="vz_modal_error vz_hidden" id="ka_form_error"></p>
+            <p class="modal_error_base hidden_base" id="form_error_kalender"></p>
         </div>
 
-        <div class="ka_modal_footer">
-            <button type="button" class="vz_icon_btn vz_action_delete vz_hidden" id="ka_delete_btn" title="Eintrag löschen">
+        <div class="modal_footer_base">
+            <button type="button" class="icon_btn_base icon_btn_danger_base hidden_base" id="delete_btn_kalender" title="Eintrag löschen">
                 <i class="fas fa-trash"></i>
             </button>
-            <div class="vz_modal_btn_group">
-                <button type="button" class="button_nav_sub" data-vz-close>Abbrechen</button>
-                <button type="button" class="button_nav_sub" id="ka_save_btn">Speichern</button>
+            <div class="modal_buttons_base">
+                <button type="button" class="button_neon_base" data-close-modal>Abbrechen</button>
+                <button type="button" class="button_neon_base" id="save_btn_kalender">Speichern</button>
             </div>
         </div>
     </div>
 </div>
 
-<!-- Gemeinsame Notiz-Modals (Vorschau, Teilen, Download, Löschen) -->
-{% include 'partials/ui_common.html' %}
-{% include 'partials/note_modals.html' %}
+{% include 'partials/notiz_modals_base.html' %}
 
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/ui_common.js' %}"></script>
-<script src="{% static 'js/notes_common.js' %}"></script>
+<script src="{% static 'js/notizen_base.js' %}"></script>
+<script src="{% static 'js/aufgaben_base.js' %}"></script>
 <script src="{% static 'js/kalender.js' %}"></script>
 {% endblock %}

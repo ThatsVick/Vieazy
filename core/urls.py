@@ -14,7 +14,7 @@ urlpatterns = [
 
     # Geschützter VIP-Bereich (Deutsche URLs & Namen)
     path('dashboard/', views.dashboard_view, name='dashboard'),
-    path('notizen/', views.notiz_whiteboard_view, name='notiz_whiteboard'),
+    path('notizen/', views.noteboard_view, name='noteboard'),
     path('kanban/', views.kanban_view, name='kanban'),
     path('ordner/', views.ordner_view, name='ordner'),
     path('kalender/', views.kalender_view, name='kalender'),

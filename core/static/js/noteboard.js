@@ -1,11 +1,15 @@
 /* =======================================================================================================
-                                    Noteboard (notiz_whiteboard.html)
+                                    Noteboard (noteboard.html)
    -------------------------------------------------------------------------------------------------------
-   Dokument-Modus: Der Nutzer schreibt ganz normal von oben nach unten (#wb_document, contenteditable).
-   Whiteboard-Elemente (Notizblatt, Textfeld, Form, Bild) liegen frei platzierbar darüber (#wb_layer),
+   Dokument-Modus: Der Nutzer schreibt ganz normal von oben nach unten (#document_noteboard, contenteditable).
+   Whiteboard-Elemente (Notizblatt, Textfeld, Form, Bild) liegen frei platzierbar darüber (#layer_noteboard),
    lassen sich verschieben, skalieren, drehen und einfärben.
 
-   Zustand eines Elements (für das spätere Speichern, siehe window.WB.getState()):
+   Speichern: "Speichern" legt die Notiz im Archiv (bzw. ihrem Ordner) ab, "Speichern unter" fragt nach dem
+   Ordner. Ungespeicherte Änderungen werden laufend als Entwurf im localStorage gesichert (STORAGE.noteDraft)
+   und beim nächsten Öffnen wiederhergestellt – beim Verlassen der Seite geht also nichts verloren.
+
+   Zustand eines Elements (siehe snapshot()):
      { id, type: "sticky" | "text" | "shape" | "image", x, y, w, h, rot, z,
        color, shape, html, src, iw, ih }
 ======================================================================================================= */
@@ -13,10 +17,10 @@
 (function () {
     "use strict";
 
-    const page = document.getElementById("wb_page");
+    const page = document.getElementById("page_noteboard");
     if (!page || !window.VZ) return; // Nur auf dem Noteboard ausführen
 
-    const { $, el, iconEl, showToast } = window.VZ;
+    const { $, el, iconEl, showToast, openModal, closeModal, openConfirm, STORAGE, loadJson, saveJson } = window.VZ;
 
     // =====================================================================================================
     //                                      Konstanten
@@ -54,12 +58,12 @@
     //                                      DOM & Zustand
     // =====================================================================================================
 
-    const scroll = $("wb_scroll");
-    const board = $("wb_board");
-    const doc = $("wb_document");
-    const layer = $("wb_layer");
-    const toolbar = $("wb_el_toolbar");
-    const statusBar = $("wb_status");
+    const scroll = $("scroll_noteboard");
+    const board = $("board_noteboard");
+    const doc = $("document_noteboard");
+    const layer = $("layer_noteboard");
+    const toolbar = $("el_toolbar_noteboard");
+    const statusBar = $("status_noteboard");
 
     let elements = [];               // Datenmodell aller Elemente
     const nodes = new Map();         // id -> DOM-Knoten
@@ -70,6 +74,10 @@
     let stickyColor = STICKY_COLORS[5];
     let tags = [];
     let dirty = false;
+    let currentNoteId = null;        // ID der gespeicherten Notiz, die gerade bearbeitet wird
+    let currentFolder = null;        // Ordner dieser Notiz
+    let draftOk = true;              // false, wenn der Entwurf nicht gesichert werden konnte (Speicher voll)
+    let draftTimer = null;
     let savedRange = null;           // Letzte Textauswahl (für die Formatierungs-Buttons)
 
     const byId = (id) => elements.find(e => e.id === id);
@@ -77,7 +85,11 @@
     const isHexColor = (c) => /^#[0-9a-f]{3,8}$/i.test(c || "");
     const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
 
-    function markDirty() { dirty = true; }
+    function markDirty() {
+        dirty = true;
+        clearTimeout(draftTimer);
+        draftTimer = setTimeout(saveDraft, 600); // Entwurf kurz nach der letzten Änderung sichern
+    }
 
     // =====================================================================================================
     //                                      Hilfsfunktionen
@@ -92,7 +104,7 @@
     function renderSwatches(container, colors, onPick) {
         container.innerHTML = "";
         colors.forEach(color => {
-            const sw = el("button", "wb_swatch");
+            const sw = el("button", "swatch_noteboard");
             sw.type = "button";
             sw.style.background = color;
             sw.title = color;
@@ -105,7 +117,7 @@
 
     function setStatus(text) {
         statusBar.textContent = text || "";
-        statusBar.classList.toggle("vz_hidden", !text);
+        statusBar.classList.toggle("hidden_base", !text);
     }
 
     // =====================================================================================================
@@ -174,10 +186,10 @@
     }
 
     function buildNode(data) {
-        const node = el("div", `wb_el wb_type_${data.type}`);
+        const node = el("div", `el_noteboard type_${data.type}_noteboard`);
         node.dataset.id = data.id;
 
-        const body = el("div", "wb_el_body");
+        const body = el("div", "el_body_noteboard");
         node.appendChild(body);
 
         if (data.type === "image") {
@@ -187,9 +199,9 @@
             img.draggable = false;
             body.appendChild(img);
         } else {
-            if (data.type === "shape") body.appendChild(el("div", "wb_el_svg"));
+            if (data.type === "shape") body.appendChild(el("div", "el_svg_noteboard"));
             if (hasText(data)) {
-                const text = el("div", "wb_el_text" + (data.type === "shape" ? " wb_el_label" : ""));
+                const text = el("div", "el_text_noteboard" + (data.type === "shape" ? " el_label_noteboard" : ""));
                 text.dataset.placeholder = data.type === "sticky" ? "Notiz …" : data.type === "text" ? "Text eingeben …" : "";
                 text.innerHTML = window.VZ.sanitizeHtml ? window.VZ.sanitizeHtml(data.html) : "";
                 text.addEventListener("input", () => {
@@ -203,11 +215,11 @@
 
         // Griffe: 4 Ecken zum Skalieren + 1 zum Drehen
         ["nw", "ne", "sw", "se"].forEach(pos => {
-            const handle = el("span", `wb_handle wb_handle_${pos}`);
+            const handle = el("span", `handle_noteboard handle_${pos}_noteboard`);
             handle.dataset.handle = pos;
             node.appendChild(handle);
         });
-        const rotate = el("span", "wb_handle_rotate");
+        const rotate = el("span", "handle_rotate_noteboard");
         rotate.dataset.handle = "rotate";
         rotate.title = "Drehen (Shift = 15°-Schritte)";
         rotate.appendChild(iconEl("fas fa-rotate-right"));
@@ -232,15 +244,15 @@
         node.style.zIndex = 10 + data.z;
 
         const color = isHexColor(data.color) ? data.color : "#ffffff";
-        const body = node.querySelector(".wb_el_body");
+        const body = node.querySelector(".el_body_noteboard");
         if (data.type === "sticky") body.style.background = color;
         if (data.type === "text") node.style.color = color;
-        if (data.type === "shape") node.querySelector(".wb_el_svg").innerHTML = shapeSvg(data.shape, data.w, data.h, color);
+        if (data.type === "shape") node.querySelector(".el_svg_noteboard").innerHTML = shapeSvg(data.shape, data.w, data.h, color);
     }
 
     // Textfelder wachsen mit ihrem Inhalt nach unten
     function autoGrow(data) {
-        const text = nodes.get(data.id).querySelector(".wb_el_text");
+        const text = nodes.get(data.id).querySelector(".el_text_noteboard");
         const needed = Math.ceil(text.scrollHeight) + 4;
         if (needed > data.h) {
             data.h = needed;
@@ -275,18 +287,18 @@
     function select(id) {
         if (selectedId === id) return updateToolbar();
         if (editingId && editingId !== id) stopEdit();
-        nodes.get(selectedId)?.classList.remove("wb_selected");
+        nodes.get(selectedId)?.classList.remove("selected_noteboard");
         selectedId = id;
-        nodes.get(id)?.classList.add("wb_selected");
+        nodes.get(id)?.classList.add("selected_noteboard");
         renderToolbarColors();
         updateToolbar();
     }
 
     function deselect() {
         stopEdit();
-        nodes.get(selectedId)?.classList.remove("wb_selected");
+        nodes.get(selectedId)?.classList.remove("selected_noteboard");
         selectedId = null;
-        toolbar.classList.add("vz_hidden");
+        toolbar.classList.add("hidden_base");
     }
 
     function startEdit(id) {
@@ -297,8 +309,8 @@
         stopEdit();
         editingId = id;
         const node = nodes.get(id);
-        const text = node.querySelector(".wb_el_text");
-        node.classList.add("wb_editing");
+        const text = node.querySelector(".el_text_noteboard");
+        node.classList.add("editing_noteboard");
         text.contentEditable = "true";
         text.focus({ preventScroll: true });
         // Cursor ans Ende setzen
@@ -316,8 +328,8 @@
         const data = byId(editingId);
         editingId = null;
         if (!node) return;
-        const text = node.querySelector(".wb_el_text");
-        node.classList.remove("wb_editing");
+        const text = node.querySelector(".el_text_noteboard");
+        node.classList.remove("editing_noteboard");
         text.contentEditable = "false";
         if (data) data.html = text.innerHTML;
         const sel = window.getSelection();
@@ -335,7 +347,7 @@
         const handle = e.target.closest("[data-handle]");
 
         // Im Bearbeitungsmodus: Klicks in den Text normal durchlassen (Text markieren)
-        if (!handle && editingId === data.id && e.target.closest(".wb_el_text")) return;
+        if (!handle && editingId === data.id && e.target.closest(".el_text_noteboard")) return;
 
         e.preventDefault();
         e.stopPropagation();
@@ -356,7 +368,7 @@
             const pos = handle.dataset.handle;
             gesture = { kind: "resize", data, start, sx: pos.includes("e") ? 1 : -1, sy: pos.includes("s") ? 1 : -1 };
         }
-        node.classList.add("wb_dragging");
+        node.classList.add("dragging_noteboard");
     }
 
     function onPointerMove(e) {
@@ -419,7 +431,7 @@
     function onPointerUp() {
         if (!gesture) return;
         const { data, kind, moved } = gesture;
-        nodes.get(data.id)?.classList.remove("wb_dragging");
+        nodes.get(data.id)?.classList.remove("dragging_noteboard");
         if (data.x < 0) data.x = 0;
         if (data.y < 0) data.y = 0;
         updateNode(data);
@@ -451,22 +463,22 @@
         const data = byId(selectedId);
         if (!data) return;
         const isImage = data.type === "image";
-        $("wb_el_colors").classList.toggle("vz_hidden", isImage);
-        $("wb_el_custom_color").closest("label").classList.toggle("vz_hidden", isImage);
-        $("wb_el_color_sep").classList.toggle("vz_hidden", isImage);
+        $("el_colors_noteboard").classList.toggle("hidden_base", isImage);
+        $("el_custom_color_noteboard").closest("label").classList.toggle("hidden_base", isImage);
+        $("el_color_sep_noteboard").classList.toggle("hidden_base", isImage);
         if (isImage) return;
 
         const colors = data.type === "sticky" ? STICKY_COLORS : ELEMENT_COLORS;
-        renderSwatches($("wb_el_colors"), colors, (color) => setElementColor(data, color));
-        $("wb_el_custom_color").value = toSixDigitHex(data.color);
+        renderSwatches($("el_colors_noteboard"), colors, (color) => setElementColor(data, color));
+        $("el_custom_color_noteboard").value = toSixDigitHex(data.color);
         markActiveSwatch();
     }
 
     function markActiveSwatch() {
         const data = byId(selectedId);
         if (!data) return;
-        $("wb_el_colors").querySelectorAll(".wb_swatch").forEach(sw => {
-            sw.classList.toggle("wb_swatch_active", sw.dataset.color.toLowerCase() === (data.color || "").toLowerCase());
+        $("el_colors_noteboard").querySelectorAll(".swatch_noteboard").forEach(sw => {
+            sw.classList.toggle("swatch_active_noteboard", sw.dataset.color.toLowerCase() === (data.color || "").toLowerCase());
         });
     }
 
@@ -486,8 +498,8 @@
 
     function updateToolbar() {
         const node = nodes.get(selectedId);
-        if (!node) return toolbar.classList.add("vz_hidden");
-        toolbar.classList.remove("vz_hidden");
+        if (!node) return toolbar.classList.add("hidden_base");
+        toolbar.classList.remove("hidden_base");
 
         const boardRect = board.getBoundingClientRect();
         const rect = node.getBoundingClientRect();
@@ -521,7 +533,7 @@
             markDirty();
         });
     });
-    $("wb_el_custom_color").addEventListener("input", (e) => {
+    $("el_custom_color_noteboard").addEventListener("input", (e) => {
         const data = byId(selectedId);
         if (data) setElementColor(data, e.target.value);
     });
@@ -539,10 +551,10 @@
     function setTool(name, options = {}) {
         tool = { name, ...options };
         if (name !== "select") deselect();
-        board.classList.toggle("wb_placing", name !== "select");
-        document.querySelectorAll("[data-tool]").forEach(btn => btn.classList.toggle("wb_tool_on", btn.dataset.tool === name));
+        board.classList.toggle("placing_noteboard", name !== "select");
+        document.querySelectorAll("[data-tool]").forEach(btn => btn.classList.toggle("tool_on_noteboard", btn.dataset.tool === name));
         setStatus(name === "shape" ? STATUS_TEXT.shape.replace("die Form", `„${SHAPES[options.shape].label}“`) : STATUS_TEXT[name]);
-        $("wb_sticky_swatch").style.background = stickyColor;
+        $("sticky_swatch_noteboard").style.background = stickyColor;
     }
 
     // Klick auf das Board, während ein Werkzeug aktiv ist -> Element platzieren
@@ -572,19 +584,19 @@
     });
 
     // Sticky-Farben & Formen-Liste aufbauen
-    renderSwatches($("wb_sticky_colors"), STICKY_COLORS, (color) => {
+    renderSwatches($("sticky_colors_noteboard"), STICKY_COLORS, (color) => {
         stickyColor = color;
         closePopovers();
         setTool("sticky", { color });
     });
-    $("wb_sticky_custom").addEventListener("change", (e) => {
+    $("sticky_custom_noteboard").addEventListener("change", (e) => {
         stickyColor = e.target.value;
         closePopovers();
         setTool("sticky", { color: stickyColor });
     });
 
     Object.entries(SHAPES).forEach(([key, def]) => {
-        const btn = el("button", "wb_pop_btn");
+        const btn = el("button", "pop_btn_noteboard");
         btn.type = "button";
         btn.append(iconEl(def.icon), document.createTextNode(" " + def.label));
         btn.addEventListener("mousedown", (e) => e.preventDefault());
@@ -592,7 +604,7 @@
             closePopovers();
             setTool("shape", { shape: key });
         });
-        $("wb_shape_list").appendChild(btn);
+        $("shape_list_noteboard").appendChild(btn);
     });
 
     document.querySelector('[data-tool="select"]').addEventListener("click", () => setTool("select"));
@@ -685,11 +697,11 @@
         }
     }
 
-    $("wb_image_btn").addEventListener("click", () => {
+    $("image_btn_noteboard").addEventListener("click", () => {
         closePopovers();
-        $("wb_image_input").click();
+        $("image_input_noteboard").click();
     });
-    $("wb_image_input").addEventListener("change", (e) => {
+    $("image_input_noteboard").addEventListener("change", (e) => {
         insertImage(e.target.files[0]);
         e.target.value = "";
     });
@@ -698,14 +710,14 @@
     board.addEventListener("dragover", (e) => {
         if ([...e.dataTransfer.types].includes("Files")) {
             e.preventDefault();
-            board.classList.add("wb_drop_target");
+            board.classList.add("drop_target_noteboard");
         }
     });
     board.addEventListener("dragleave", (e) => {
-        if (!board.contains(e.relatedTarget)) board.classList.remove("wb_drop_target");
+        if (!board.contains(e.relatedTarget)) board.classList.remove("drop_target_noteboard");
     });
     board.addEventListener("drop", (e) => {
-        board.classList.remove("wb_drop_target");
+        board.classList.remove("drop_target_noteboard");
         const file = [...e.dataTransfer.files].find(f => f.type.startsWith("image/"));
         if (!file) return;
         e.preventDefault();
@@ -715,7 +727,7 @@
     // Bild aus der Zwischenablage (Strg+V) als Whiteboard-Element einfügen
     document.addEventListener("paste", (e) => {
         if (!page.contains(e.target) && e.target !== document.body) return;
-        if (e.target.closest && e.target.closest(".wb_header")) return;
+        if (e.target.closest && e.target.closest(".header_noteboard")) return;
         const file = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith("image/"));
         if (!file) return;
         e.preventDefault();
@@ -731,7 +743,7 @@
     // Bearbeitbarer Bereich, in dem ein Knoten liegt (Dokument oder Element-Text)
     function editableHost(node) {
         const elNode = node && (node.nodeType === 3 ? node.parentElement : node);
-        return elNode ? elNode.closest("#wb_document, .wb_el_text[contenteditable='true']") : null;
+        return elNode ? elNode.closest("#document_noteboard, .el_text_noteboard[contenteditable='true']") : null;
     }
 
     document.addEventListener("selectionchange", () => {
@@ -748,7 +760,7 @@
         const rangeHost = savedRange && editableHost(savedRange.startContainer);
         if (data && hasText(data) && (!rangeHost || !nodes.get(data.id).contains(rangeHost))) {
             startEdit(data.id);
-            const text = nodes.get(data.id).querySelector(".wb_el_text");
+            const text = nodes.get(data.id).querySelector(".el_text_noteboard");
             const range = document.createRange();
             range.selectNodeContents(text);
             const sel = window.getSelection();
@@ -771,7 +783,7 @@
     function afterFormat() {
         const sel = window.getSelection();
         const host = sel.rangeCount ? editableHost(sel.anchorNode) : null;
-        const elNode = host && host.closest(".wb_el");
+        const elNode = host && host.closest(".el_noteboard");
         if (elNode) {
             const data = byId(Number(elNode.dataset.id));
             if (data) {
@@ -815,25 +827,25 @@
 
     function updateFormatState() {
         const query = (cmd) => { try { return document.queryCommandState(cmd); } catch { return false; } };
-        document.querySelectorAll(".wb_sidebar_right .wb_tool[data-cmd]").forEach(btn => {
-            btn.classList.toggle("wb_tool_on", query(btn.dataset.cmd));
+        document.querySelectorAll(".sidebar_right_noteboard .tool_noteboard[data-cmd]").forEach(btn => {
+            btn.classList.toggle("tool_on_noteboard", query(btn.dataset.cmd));
         });
-        document.querySelectorAll(".wb_sidebar_right .wb_tool[data-cmd-state]").forEach(btn => {
-            btn.classList.toggle("wb_tool_on", query(btn.dataset.cmdState));
+        document.querySelectorAll(".sidebar_right_noteboard .tool_noteboard[data-cmd-state]").forEach(btn => {
+            btn.classList.toggle("tool_on_noteboard", query(btn.dataset.cmdState));
         });
-        const alignIcon = $("wb_align_btn").querySelector("i");
+        const alignIcon = $("align_btn_noteboard").querySelector("i");
         alignIcon.className = query("justifyCenter") ? "fas fa-align-center" : query("justifyRight") ? "fas fa-align-right" : "fas fa-align-left";
     }
 
     // Buttons der rechten Leiste dürfen den Fokus nicht aus dem Text nehmen
-    document.querySelectorAll(".wb_sidebar_right button").forEach(btn => {
+    document.querySelectorAll(".sidebar_right_noteboard button").forEach(btn => {
         btn.addEventListener("mousedown", (e) => e.preventDefault());
     });
 
-    document.querySelectorAll(".wb_sidebar_right [data-cmd]").forEach(btn => {
+    document.querySelectorAll(".sidebar_right_noteboard [data-cmd]").forEach(btn => {
         btn.addEventListener("click", () => {
             exec(btn.dataset.cmd);
-            if (btn.closest(".wb_pop")) closePopovers();
+            if (btn.closest(".pop_noteboard")) closePopovers();
         });
     });
     document.querySelectorAll("[data-size]").forEach(btn => {
@@ -842,13 +854,13 @@
             closePopovers();
         });
     });
-    $("wb_underline_toggle").addEventListener("click", () => {
+    $("underline_toggle_noteboard").addEventListener("click", () => {
         exec("underline");
         closePopovers();
     });
     document.querySelector('[data-highlight="transparent"]').addEventListener("click", () => {
         exec("hiliteColor", "transparent");
-        $("wb_highlight_swatch").style.background = "";
+        $("highlight_swatch_noteboard").style.background = "";
         closePopovers();
     });
 
@@ -858,12 +870,12 @@
     });
     renderSwatches(document.querySelector('[data-color-target="foreColor"]'), TEXT_COLORS, (color) => {
         exec("foreColor", color);
-        $("wb_textcolor_swatch").style.background = color;
+        $("textcolor_swatch_noteboard").style.background = color;
         closePopovers();
     });
     renderSwatches(document.querySelector('[data-color-target="hiliteColor"]'), HIGHLIGHT_COLORS, (color) => {
         exec("hiliteColor", color);
-        $("wb_highlight_swatch").style.background = color;
+        $("highlight_swatch_noteboard").style.background = color;
         closePopovers();
     });
 
@@ -872,11 +884,11 @@
     // =====================================================================================================
 
     function closePopovers(except) {
-        document.querySelectorAll(".wb_pop.wb_pop_open").forEach(p => {
-            if (p !== except) p.classList.remove("wb_pop_open");
+        document.querySelectorAll(".pop_noteboard.pop_open_noteboard").forEach(p => {
+            if (p !== except) p.classList.remove("pop_open_noteboard");
         });
-        document.querySelectorAll("[data-pop].wb_pop_trigger_open").forEach(b => {
-            if (!except || b.dataset.pop !== except.id) b.classList.remove("wb_pop_trigger_open");
+        document.querySelectorAll("[data-pop].pop_trigger_open_noteboard").forEach(b => {
+            if (!except || b.dataset.pop !== except.id) b.classList.remove("pop_trigger_open_noteboard");
         });
     }
 
@@ -885,8 +897,8 @@
             e.stopPropagation();
             const pop = $(btn.dataset.pop);
             closePopovers(pop);
-            const open = pop.classList.toggle("wb_pop_open");
-            btn.classList.toggle("wb_pop_trigger_open", open);
+            const open = pop.classList.toggle("pop_open_noteboard");
+            btn.classList.toggle("pop_trigger_open_noteboard", open);
         });
     });
 
@@ -894,16 +906,16 @@
     //                                      Kopfzeile: Datum, Thema, Tags, Info
     // =====================================================================================================
 
-    $("wb_date").value = window.VZ.toIso ? window.VZ.toIso(new Date()) : new Date().toISOString().slice(0, 10);
-    ["wb_date", "wb_theme"].forEach(id => $(id).addEventListener("input", markDirty));
+    $("date_noteboard").value = window.VZ.toIso ? window.VZ.toIso(new Date()) : new Date().toISOString().slice(0, 10);
+    ["date_noteboard", "theme_noteboard"].forEach(id => $(id).addEventListener("input", markDirty));
 
     function renderTags() {
-        const box = $("wb_tags");
-        box.querySelectorAll(".wb_tag_chip").forEach(c => c.remove());
-        const input = $("wb_tag_input");
+        const box = $("tags_noteboard");
+        box.querySelectorAll(".tag_chip_noteboard").forEach(c => c.remove());
+        const input = $("tag_input_noteboard");
         tags.forEach((tag, i) => {
-            const chip = el("span", "vz_tag wb_tag_chip", "#" + tag);
-            const remove = el("button", "wb_tag_remove");
+            const chip = el("span", "tag_base tag_chip_noteboard", "#" + tag);
+            const remove = el("button", "tag_remove_noteboard");
             remove.type = "button";
             remove.title = "Tag entfernen";
             remove.appendChild(iconEl("fas fa-xmark"));
@@ -919,7 +931,7 @@
     }
 
     function addTagFromInput() {
-        const input = $("wb_tag_input");
+        const input = $("tag_input_noteboard");
         const parts = input.value.split(",").map(t => t.trim().replace(/^#+/, "")).filter(Boolean);
         input.value = "";
         let added = false;
@@ -936,7 +948,7 @@
         }
     }
 
-    $("wb_tag_input").addEventListener("keydown", (e) => {
+    $("tag_input_noteboard").addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === ",") {
             e.preventDefault();
             addTagFromInput();
@@ -946,20 +958,178 @@
             markDirty();
         }
     });
-    $("wb_tag_input").addEventListener("blur", addTagFromInput);
-    $("wb_tags").addEventListener("click", (e) => { if (e.target === e.currentTarget) $("wb_tag_input").focus(); });
+    $("tag_input_noteboard").addEventListener("blur", addTagFromInput);
+    $("tags_noteboard").addEventListener("click", (e) => { if (e.target === e.currentTarget) $("tag_input_noteboard").focus(); });
 
     // Info-Anzeige: alle Erklärungen auf einmal einblenden
-    $("wb_info_btn").addEventListener("click", () => {
-        const on = page.classList.toggle("wb_info_mode");
-        $("wb_info_btn").classList.toggle("wb_tool_on", on);
-        $("wb_info_btn").setAttribute("aria-pressed", on);
+    $("info_btn_noteboard").addEventListener("click", () => {
+        const on = page.classList.toggle("info_mode_noteboard");
+        $("info_btn_noteboard").classList.toggle("tool_on_noteboard", on);
+        $("info_btn_noteboard").setAttribute("aria-pressed", on);
     });
 
-    // Speichern folgt in einem späteren Schritt
-    ["wb_save_btn", "wb_save_as_btn"].forEach(id => {
-        $(id).addEventListener("click", () => showToast("Speichern wird im nächsten Schritt eingebaut.", "info"));
-    });
+    // =====================================================================================================
+    //                                      Entwurf (automatisch) & Speichern
+    // =====================================================================================================
+
+    const ARCHIVE = window.VZ.ARCHIVE || "Archiv";
+    const timeNow = () => new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+
+    function setDraftStatus(text, warn = false) {
+        $("draft_text_noteboard").textContent = text;
+        $("draft_status_noteboard").classList.toggle("draft_warn_noteboard", warn);
+    }
+
+    // Aktueller Inhalt, ohne einen laufenden Textbearbeitungs-Modus zu beenden
+    function snapshot() {
+        return {
+            date: $("date_noteboard").value,
+            theme: $("theme_noteboard").value.trim(),
+            tags: [...tags],
+            content: doc.innerHTML,
+            board: { elements: elements.map(e => ({ ...e })) },
+        };
+    }
+
+    function saveDraft() {
+        if (!dirty) return;
+        draftOk = saveJson(STORAGE.noteDraft, { state: snapshot(), noteId: currentNoteId, folder: currentFolder, savedAt: Date.now() });
+        if (draftOk) setDraftStatus(`Entwurf gesichert ${timeNow()}`);
+        else setDraftStatus("Entwurf zu groß – bitte speichern!", true);
+    }
+
+    function clearDraft() {
+        clearTimeout(draftTimer);
+        localStorage.removeItem(STORAGE.noteDraft);
+        draftOk = true;
+    }
+
+    // Leert das Board (Dokument, Elemente, Kopfzeile)
+    function clearBoard() {
+        stopEdit();
+        deselect();
+        [...nodes.keys()].forEach(id => nodes.get(id).remove());
+        nodes.clear();
+        elements = [];
+        doc.innerHTML = "";
+        $("theme_noteboard").value = "";
+        $("date_noteboard").value = window.VZ.toIso(new Date());
+        tags = [];
+        renderTags();
+        updateBoardSize();
+    }
+
+    // Lädt einen gespeicherten Zustand (Notiz oder Entwurf) auf das Board
+    function applyState(state) {
+        clearBoard();
+        if (state.date) $("date_noteboard").value = state.date;
+        $("theme_noteboard").value = state.theme || "";
+        tags = [...(state.tags || [])];
+        renderTags();
+        doc.innerHTML = window.VZ.sanitizeHtml(state.content || "");
+        (state.board?.elements || []).forEach(saved => {
+            if (saved.type === "image" && !/^data:image\//.test(saved.src || "")) return;
+            if (saved.type === "shape" && !SHAPES[saved.shape]) return;
+            addElement(saved);
+        });
+        deselect();
+    }
+
+    function setCurrentNote(id, folder) {
+        currentNoteId = id;
+        currentFolder = folder;
+        const url = new URL(window.location.href);
+        if (id) url.searchParams.set("note", id);
+        else url.searchParams.delete("note");
+        history.replaceState(null, "", url);
+    }
+
+    function saveNote(folder) {
+        stopEdit();
+        const state = snapshot();
+        if (!state.theme) {
+            showToast("Bitte gib ein Thema ein, bevor du speicherst.", "error");
+            $("theme_noteboard").focus();
+            return false;
+        }
+        if (!state.date) state.date = window.VZ.toIso(new Date());
+
+        const notes = window.VZ.store.notes;
+        let note = currentNoteId ? notes.find(n => String(n.id) === String(currentNoteId)) : null;
+        if (!note) {
+            note = { id: Date.now(), thumbnail: "" };
+            notes.push(note);
+        }
+        Object.assign(note, state, { folder: folder || note.folder || currentFolder || ARCHIVE });
+
+        if (!window.VZ.store.save()) {
+            showToast("Speicher voll – bitte Bilder verkleinern oder entfernen.", "error");
+            return false;
+        }
+        setCurrentNote(note.id, note.folder);
+        dirty = false;
+        clearDraft();
+        setDraftStatus(`Gespeichert ${timeNow()}`);
+        showToast(`Notiz in „${note.folder}“ gespeichert.`, "success");
+        return true;
+    }
+
+    // ---------------------------------------------------------------- Speichern unter
+    function openSaveAs() {
+        const folders = loadJson(STORAGE.folders, []).map(f => (typeof f === "string" ? f : f.name));
+        const select = $("folder_select_noteboard");
+        select.innerHTML = "";
+        [ARCHIVE, ...folders].forEach(name => {
+            const option = el("option", "", name);
+            option.value = name;
+            select.appendChild(option);
+        });
+        select.value = currentFolder && [ARCHIVE, ...folders].includes(currentFolder) ? currentFolder : ARCHIVE;
+        $("folder_new_noteboard").value = "";
+        $("save_as_error_noteboard").classList.add("hidden_base");
+        openModal("save_as_modal_noteboard");
+    }
+
+    function confirmSaveAs() {
+        const error = $("save_as_error_noteboard");
+        const newName = $("folder_new_noteboard").value.trim().replace(/\s+/g, " ");
+        let folder = $("folder_select_noteboard").value;
+
+        if (newName) {
+            const folders = loadJson(STORAGE.folders, []).map(f => (typeof f === "string" ? { id: Date.now(), name: f } : f));
+            const exists = newName.toLowerCase() === ARCHIVE.toLowerCase() || folders.some(f => f.name.toLowerCase() === newName.toLowerCase());
+            if (exists) {
+                error.textContent = "Diesen Ordner gibt es schon – wähle ihn oben aus.";
+                error.classList.remove("hidden_base");
+                return;
+            }
+            folders.push({ id: Date.now(), name: newName });
+            saveJson(STORAGE.folders, folders);
+            folder = newName;
+        }
+        closeModal("save_as_modal_noteboard");
+        saveNote(folder);
+    }
+
+    // ---------------------------------------------------------------- Neue Notiz
+    function newNote() {
+        const start = () => {
+            clearBoard();
+            setCurrentNote(null, null);
+            dirty = false;
+            clearDraft();
+            setDraftStatus("Kein Entwurf");
+            doc.focus();
+        };
+        if (!dirty) return start();
+        openConfirm("Neue Notiz beginnen?", "Die aktuellen, nicht gespeicherten Änderungen werden verworfen.", "Verwerfen", start);
+    }
+
+    $("save_btn_noteboard").addEventListener("click", () => saveNote());
+    $("save_as_btn_noteboard").addEventListener("click", openSaveAs);
+    $("save_as_confirm_noteboard").addEventListener("click", confirmSaveAs);
+    $("folder_new_noteboard").addEventListener("keydown", (e) => { if (e.key === "Enter") confirmSaveAs(); });
+    $("new_btn_noteboard").addEventListener("click", newNote);
 
     // =====================================================================================================
     //                                      Globale Events
@@ -972,8 +1142,8 @@
     // Klick außerhalb eines Elements -> Auswahl aufheben (Leisten & Pop-ups ausgenommen)
     document.addEventListener("pointerdown", (e) => {
         const t = e.target;
-        if (!t.closest(".wb_pop_wrap")) closePopovers();
-        if (t.closest(".wb_el, .wb_el_toolbar, .wb_sidebar, .modal_overlay")) return;
+        if (!t.closest(".pop_wrap_noteboard")) closePopovers();
+        if (t.closest(".el_noteboard, .el_toolbar_noteboard, .sidebar_noteboard, .modal_overlay_base")) return;
         deselect();
     });
 
@@ -987,6 +1157,15 @@
     document.addEventListener("keydown", (e) => {
         const target = e.target;
         const typing = target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+
+        // Strg+S = Speichern
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+            e.preventDefault();
+            saveNote();
+            return;
+        }
+
+        if (window.VZ.isModalOpen()) return;
 
         if (e.key === "Escape") {
             if (editingId) { stopEdit(); return; }
@@ -1025,9 +1204,11 @@
         }
     });
 
-    // Warnung beim Verlassen, solange noch nicht gespeichert werden kann
+    // Beim Verlassen: Entwurf sofort sichern. Nur wenn das nicht klappt (Speicher voll), warnt der Browser.
     window.addEventListener("beforeunload", (e) => {
         if (!dirty) return;
+        saveDraft();
+        if (draftOk) return;
         e.preventDefault();
         e.returnValue = "";
     });
@@ -1036,47 +1217,50 @@
     //                                      Notiz laden (?note=<id>) & Zustand
     // =====================================================================================================
 
-    function loadNoteFromUrl() {
+    function loadInitialState() {
         const id = new URLSearchParams(window.location.search).get("note");
-        if (!id || !window.VZ.store) return;
-        const note = window.VZ.store.notes.find(n => String(n.id) === id);
-        if (!note) return showToast("Die Notiz wurde nicht gefunden.", "error");
+        const draft = loadJson(STORAGE.noteDraft, null);
+        const draftMatches = draft && draft.state && String(draft.noteId || "") === String(id || "");
 
-        if (note.date) $("wb_date").value = note.date;
-        $("wb_theme").value = note.theme || "";
-        tags = [...(note.tags || [])];
-        renderTags();
-        doc.innerHTML = window.VZ.sanitizeHtml(note.content || "");
-        (note.board?.elements || []).forEach(saved => {
-            if (saved.type === "image" && !/^data:image\//.test(saved.src || "")) return;
-            if (saved.type === "shape" && !SHAPES[saved.shape]) return;
-            addElement(saved);
-        });
-        dirty = false;
-        showToast(`Notiz „${note.theme || "Ohne Thema"}“ geladen.`, "success");
+        if (id) {
+            const note = window.VZ.store.notes.find(n => String(n.id) === id);
+            if (!note) {
+                setCurrentNote(null, null);
+                return showToast("Die Notiz wurde nicht gefunden.", "error");
+            }
+            currentNoteId = note.id;
+            currentFolder = note.folder;
+            if (draftMatches) {
+                applyState(draft.state);
+                dirty = true;
+                setDraftStatus("Entwurf wiederhergestellt");
+                return showToast(`Ungespeicherte Änderungen an „${note.theme || "Ohne Thema"}“ wiederhergestellt.`, "info");
+            }
+            applyState(note);
+            dirty = false;
+            setDraftStatus("Gespeichert");
+            return showToast(`Notiz „${note.theme || "Ohne Thema"}“ geladen.`, "success");
+        }
+
+        if (draftMatches) {
+            currentFolder = draft.folder || null;
+            applyState(draft.state);
+            dirty = true;
+            setDraftStatus("Entwurf wiederhergestellt");
+            showToast("Dein letzter Entwurf wurde wiederhergestellt.", "info");
+        }
     }
 
-    // Für das spätere Speichern
-    window.WB = {
-        getState() {
-            stopEdit();
-            return {
-                date: $("wb_date").value,
-                theme: $("wb_theme").value.trim(),
-                tags: [...tags],
-                content: doc.innerHTML,
-                board: { elements: elements.map(e => ({ ...e })) },
-            };
-        },
-    };
+    // Für andere Skripte / spätere Backend-Anbindung
+    window.WB = { getState() { stopEdit(); return snapshot(); } };
 
     // =====================================================================================================
     //                                      Start
     // =====================================================================================================
 
-    $("wb_sticky_swatch").style.background = stickyColor;
+    $("sticky_swatch_noteboard").style.background = stickyColor;
     setTool("select");
     renderTags();
     updateBoardSize();
-    loadNoteFromUrl();
+    loadInitialState();
 })();

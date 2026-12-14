@@ -1,21 +1,22 @@
 /* =======================================================================================================
                                     Einstellungen (einstellungen.html)
    -------------------------------------------------------------------------------------------------------
-   Nutzt window.VZ aus ui_common.js (Modals, Bestätigung, Toast).
-   Vorerst im localStorage (bis das Backend steht):
-     es_friends   : [{ id: "sarah#1024", status: "online" | "offline" }]
-     es_requests  : { incoming: ["lena#4410"], outgoing: ["tom#0815"] }
-     es_avatar    : DataURL des Profilbilds (verkleinert)
-     es_abo_cancelled : "1", wenn das Abo gekündigt wurde
+   Nutzt window.VZ aus base.js (Modals, Bestätigung, Toast, Speicher).
+   Vorerst im localStorage (bis das Backend steht), Schlüssel siehe VZ.STORAGE:
+     friends      : [{ id: "sarah#1024", status: "online" | "offline" }]
+     requests     : { incoming: ["lena#4410"], outgoing: ["tom#0815"] }
+     avatar       : DataURL des Profilbilds (verkleinert)
+     aboCancelled : "1", wenn das Abo gekündigt wurde
+     city         : Stadt für das Wetter im Dashboard
 ======================================================================================================= */
 
 (function () {
     "use strict";
 
-    const page = document.getElementById("es_page");
+    const page = document.getElementById("page_einstellungen");
     if (!page || !window.VZ) return; // Nur auf der Einstellungsseite ausführen
 
-    const { $, el, iconEl, showToast, openModal, closeModal, openConfirm } = window.VZ;
+    const { $, el, iconEl, showToast, openModal, closeModal, openConfirm, STORAGE, loadJson, saveJson } = window.VZ;
 
     const OWN_ID = (page.dataset.userId || "").toLowerCase();
     const USER_ID_PATTERN = /^[a-z0-9_.-]{2,20}#\d{1,6}$/i;
@@ -26,23 +27,17 @@
     //                                      Speicher
     // =====================================================================================================
 
-    function load(key, fallback) {
-        const stored = localStorage.getItem(key);
-        if (stored === null) return fallback;
-        try { return JSON.parse(stored); } catch { return fallback; }
-    }
-
     // Beispiel-Daten, solange noch nichts gespeichert wurde
-    let friends = load("es_friends", [
+    let friends = loadJson(STORAGE.friends, [
         { id: "sarah#1024", status: "online" },
         { id: "alex#2193", status: "offline" },
         { id: "marc#3057", status: "online" },
     ]);
-    let requests = load("es_requests", { incoming: ["lena#4410"], outgoing: [] });
+    let requests = loadJson(STORAGE.requests, { incoming: ["lena#4410"], outgoing: [] });
 
     function saveFriends() {
-        localStorage.setItem("es_friends", JSON.stringify(friends));
-        localStorage.setItem("es_requests", JSON.stringify(requests));
+        saveJson(STORAGE.friends, friends);
+        saveJson(STORAGE.requests, requests);
     }
 
     // =====================================================================================================
@@ -62,7 +57,7 @@
     }
 
     function createAvatar(id, sizeClass = "") {
-        const avatar = el("span", "es_avatar " + sizeClass, displayName(id).name.charAt(0));
+        const avatar = el("span", "avatar_einstellungen " + sizeClass, displayName(id).name.charAt(0));
         const hue = hueFor(id);
         avatar.style.background = `linear-gradient(-45deg, hsl(${hue}, 70%, 40%), hsl(${(hue + 60) % 360}, 75%, 50%))`;
         return avatar;
@@ -92,27 +87,27 @@
 
     function renderFriends() {
         // Zähler & Badge
-        $("es_friend_count").textContent = friends.length === 1 ? "1 Freund" : `${friends.length} Freunde`;
-        const badge = $("es_request_badge");
+        $("friend_count_einstellungen").textContent = friends.length === 1 ? "1 Freund" : `${friends.length} Freunde`;
+        const badge = $("request_badge_einstellungen");
         badge.textContent = String(requests.incoming.length);
-        badge.classList.toggle("vz_hidden", !requests.incoming.length);
+        badge.classList.toggle("hidden_base", !requests.incoming.length);
 
         // Eingehende Anfragen
-        const requestList = $("es_requests_list");
+        const requestList = $("requests_list_einstellungen");
         requestList.innerHTML = "";
-        $("es_requests_section").classList.toggle("vz_hidden", !requests.incoming.length);
+        $("requests_section_einstellungen").classList.toggle("hidden_base", !requests.incoming.length);
         requests.incoming.forEach(id => {
-            requestList.appendChild(createPersonRow(id, "Möchte mit dir befreundet sein", "es_status_request", [
-                ["fas fa-check", "Annehmen", () => acceptRequest(id), "es_accept_btn"],
-                ["fas fa-xmark", "Ablehnen", () => declineRequest(id), "vz_action_delete"],
+            requestList.appendChild(createPersonRow(id, "Möchte mit dir befreundet sein", "status_request_einstellungen", [
+                ["fas fa-check", "Annehmen", () => acceptRequest(id), "accept_btn_einstellungen"],
+                ["fas fa-xmark", "Ablehnen", () => declineRequest(id), "icon_btn_danger_base"],
             ], true));
         });
 
         // Freundesliste
-        const friendList = $("es_friends_list");
+        const friendList = $("friends_list_einstellungen");
         friendList.innerHTML = "";
         if (!friends.length) {
-            friendList.appendChild(el("p", "es_empty", "Noch keine Freunde – füge jemanden über seine UserID hinzu."));
+            friendList.appendChild(el("p", "empty_einstellungen", "Noch keine Freunde – füge jemanden über seine UserID hinzu."));
         }
         // Online zuerst, dann alphabetisch
         [...friends]
@@ -120,37 +115,37 @@
             .forEach(friend => {
                 const online = friend.status === "online";
                 friendList.appendChild(createPersonRow(friend.id, online ? "online" : "offline",
-                    online ? "es_status_online" : "es_status_offline", [
-                        ["fas fa-trash", "Löschen", () => confirmRemoveFriend(friend), "vz_action_delete", true],
+                    online ? "status_online_einstellungen" : "status_offline_einstellungen", [
+                        ["fas fa-trash", "Löschen", () => confirmRemoveFriend(friend), "icon_btn_danger_base", true],
                     ]));
             });
 
         // Gesendete Anfragen
-        const outgoingList = $("es_outgoing_list");
+        const outgoingList = $("outgoing_list_einstellungen");
         outgoingList.innerHTML = "";
-        $("es_outgoing_section").classList.toggle("vz_hidden", !requests.outgoing.length);
+        $("outgoing_section_einstellungen").classList.toggle("hidden_base", !requests.outgoing.length);
         requests.outgoing.forEach(id => {
-            outgoingList.appendChild(createPersonRow(id, "Anfrage gesendet – wartet auf Antwort", "es_status_pending", [
-                ["fas fa-xmark", "Zurückziehen", () => cancelRequest(id), "vz_action_delete"],
+            outgoingList.appendChild(createPersonRow(id, "Anfrage gesendet – wartet auf Antwort", "status_pending_einstellungen", [
+                ["fas fa-xmark", "Zurückziehen", () => cancelRequest(id), "icon_btn_danger_base"],
             ]));
         });
     }
 
     // actions: [[icon, title, handler, extraClass, withLabel]]
     function createPersonRow(id, statusText, statusClass, actions, highlight) {
-        const row = el("div", "es_person" + (highlight ? " es_person_request" : ""));
+        const row = el("div", "person_einstellungen" + (highlight ? " person_request_einstellungen" : ""));
         const { name, number } = displayName(id);
 
-        const info = el("div", "es_person_info");
-        const nameEl = el("span", "es_person_name", name);
-        nameEl.appendChild(el("span", "es_person_number", "#" + number));
-        const status = el("span", "es_person_status " + statusClass);
-        status.append(el("span", "es_status_dot"), document.createTextNode(statusText));
+        const info = el("div", "person_info_einstellungen");
+        const nameEl = el("span", "person_name_einstellungen", name);
+        nameEl.appendChild(el("span", "person_number_einstellungen", "#" + number));
+        const status = el("span", "person_status_einstellungen " + statusClass);
+        status.append(el("span", "status_dot_einstellungen"), document.createTextNode(statusText));
         info.append(nameEl, status);
 
-        const actionBox = el("div", "es_person_actions");
+        const actionBox = el("div", "person_actions_einstellungen");
         actions.forEach(([icon, title, handler, extra, withLabel]) => {
-            const btn = el("button", (withLabel ? "es_text_btn " : "vz_icon_btn vz_action_btn ") + (extra || ""));
+            const btn = el("button", (withLabel ? "text_btn_einstellungen " : "icon_btn_base action_btn_base ") + (extra || ""));
             btn.type = "button";
             btn.title = title;
             btn.setAttribute("aria-label", title);
@@ -165,11 +160,11 @@
     }
 
     function addFriend() {
-        const input = $("es_friend_input");
-        const error = $("es_friend_error");
+        const input = $("friend_input_einstellungen");
+        const error = $("friend_error_einstellungen");
         const id = input.value.trim().toLowerCase();
-        const showError = (msg) => { error.textContent = msg; error.classList.remove("vz_hidden"); input.focus(); };
-        error.classList.add("vz_hidden");
+        const showError = (msg) => { error.textContent = msg; error.classList.remove("hidden_base"); input.focus(); };
+        error.classList.add("hidden_base");
 
         if (!id) return showError("Bitte gib eine UserID ein.");
         if (!USER_ID_PATTERN.test(id)) return showError("Ungültige UserID. Format: name#1234");
@@ -223,22 +218,14 @@
         });
     }
 
-    function scrollToFriends() {
-        const card = $("es_friends_card");
-        card.scrollIntoView({ behavior: "smooth", block: "start" });
-        card.classList.remove("es_highlight");
-        void card.offsetWidth;
-        card.classList.add("es_highlight");
-        setTimeout(() => $("es_friend_input").focus({ preventScroll: true }), 500);
-    }
 
     // =====================================================================================================
     //                                      Profilbild
     // =====================================================================================================
 
     function renderAvatar() {
-        const preview = $("es_avatar_preview");
-        const stored = localStorage.getItem("es_avatar");
+        const preview = $("avatar_preview_einstellungen");
+        const stored = localStorage.getItem(STORAGE.avatar);
         preview.innerHTML = "";
         preview.style.background = "";
         if (stored) {
@@ -251,7 +238,7 @@
             preview.textContent = fallback.textContent;
             preview.style.background = fallback.style.background;
         }
-        $("es_avatar_remove_btn").classList.toggle("vz_hidden", !stored);
+        $("avatar_remove_btn_einstellungen").classList.toggle("hidden_base", !stored);
     }
 
     // Bild auf max. 256px verkleinern, damit es in den localStorage passt
@@ -272,7 +259,7 @@
                 const side = Math.min(img.width, img.height);
                 ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
                 try {
-                    localStorage.setItem("es_avatar", canvas.toDataURL("image/jpeg", 0.85));
+                    localStorage.setItem(STORAGE.avatar, canvas.toDataURL("image/jpeg", 0.85));
                     renderAvatar();
                     showToast("Profilbild aktualisiert.", "success");
                 } catch {
@@ -290,17 +277,17 @@
     // =====================================================================================================
 
     function saveProfile() {
-        const error = $("es_profile_error");
-        const username = $("es_username_input").value.trim();
-        const email = $("es_email_input").value.trim();
-        const showError = (msg, field) => { error.textContent = msg; error.classList.remove("vz_hidden"); field.focus(); };
-        error.classList.add("vz_hidden");
+        const error = $("profile_error_einstellungen");
+        const username = $("username_input_einstellungen").value.trim();
+        const email = $("email_input_einstellungen").value.trim();
+        const showError = (msg, field) => { error.textContent = msg; error.classList.remove("hidden_base"); field.focus(); };
+        error.classList.add("hidden_base");
 
         if (!USERNAME_PATTERN.test(username)) {
-            return showError("Username: 3–20 Zeichen, nur Buchstaben, Zahlen, _ . -", $("es_username_input"));
+            return showError("Username: 3–20 Zeichen, nur Buchstaben, Zahlen, _ . -", $("username_input_einstellungen"));
         }
         if (email && !EMAIL_PATTERN.test(email)) {
-            return showError("Bitte gib eine gültige E-Mail-Adresse ein.", $("es_email_input"));
+            return showError("Bitte gib eine gültige E-Mail-Adresse ein.", $("email_input_einstellungen"));
         }
         // TODO Backend: Username & E-Mail speichern
         showToast("Änderungen werden gespeichert, sobald das Backend steht.", "info");
@@ -321,7 +308,7 @@
     }
 
     function updateStrength() {
-        const pw = $("es_pw_new").value;
+        const pw = $("pw_new_einstellungen").value;
         const score = passwordStrength(pw);
         const levels = [
             ["Mindestens 8 Zeichen", "#5a5f70"],
@@ -332,34 +319,34 @@
             ["Sehr stark", "#40c9ff"],
         ];
         const [label, color] = pw ? levels[Math.max(1, score)] : levels[0];
-        const bar = $("es_strength_bar");
+        const bar = $("strength_bar_einstellungen");
         bar.style.width = pw ? `${Math.max(1, score) * 20}%` : "0";
         bar.style.background = color;
-        $("es_strength_text").textContent = label;
-        $("es_strength_text").style.color = color;
+        $("strength_text_einstellungen").textContent = label;
+        $("strength_text_einstellungen").style.color = color;
     }
 
     function openPasswordModal() {
-        ["es_pw_old", "es_pw_new", "es_pw_repeat"].forEach(id => { $(id).value = ""; });
-        $("es_pw_error").classList.add("vz_hidden");
+        ["pw_old_einstellungen", "pw_new_einstellungen", "pw_repeat_einstellungen"].forEach(id => { $(id).value = ""; });
+        $("pw_error_einstellungen").classList.add("hidden_base");
         updateStrength();
-        openModal("es_password_modal");
+        openModal("password_modal_einstellungen");
     }
 
     function savePassword() {
-        const error = $("es_pw_error");
-        const oldPw = $("es_pw_old").value;
-        const newPw = $("es_pw_new").value;
-        const repeat = $("es_pw_repeat").value;
-        const showError = (msg, field) => { error.textContent = msg; error.classList.remove("vz_hidden"); field.focus(); };
+        const error = $("pw_error_einstellungen");
+        const oldPw = $("pw_old_einstellungen").value;
+        const newPw = $("pw_new_einstellungen").value;
+        const repeat = $("pw_repeat_einstellungen").value;
+        const showError = (msg, field) => { error.textContent = msg; error.classList.remove("hidden_base"); field.focus(); };
 
-        if (!oldPw) return showError("Bitte gib dein aktuelles Passwort ein.", $("es_pw_old"));
-        if (newPw.length < 8) return showError("Das neue Passwort braucht mindestens 8 Zeichen.", $("es_pw_new"));
-        if (newPw === oldPw) return showError("Das neue Passwort muss sich vom alten unterscheiden.", $("es_pw_new"));
-        if (newPw !== repeat) return showError("Die Passwörter stimmen nicht überein.", $("es_pw_repeat"));
+        if (!oldPw) return showError("Bitte gib dein aktuelles Passwort ein.", $("pw_old_einstellungen"));
+        if (newPw.length < 8) return showError("Das neue Passwort braucht mindestens 8 Zeichen.", $("pw_new_einstellungen"));
+        if (newPw === oldPw) return showError("Das neue Passwort muss sich vom alten unterscheiden.", $("pw_new_einstellungen"));
+        if (newPw !== repeat) return showError("Die Passwörter stimmen nicht überein.", $("pw_repeat_einstellungen"));
 
         // TODO Backend: Passwort über Django ändern (PasswordChangeView)
-        closeModal("es_password_modal");
+        closeModal("password_modal_einstellungen");
         showToast("Passwort-Änderung folgt, sobald das Backend steht.", "info");
     }
 
@@ -368,62 +355,107 @@
     // =====================================================================================================
 
     function renderAbo() {
-        const cancelled = localStorage.getItem("es_abo_cancelled") === "1";
-        $("es_abo_dot").classList.toggle("es_status_dot_off", cancelled);
-        $("es_abo_title").textContent = cancelled ? "Mitgliedschaft gekündigt" : "Vieazy – aktuell kostenlos";
-        const btn = $("es_abo_cancel_btn");
+        const cancelled = localStorage.getItem(STORAGE.aboCancelled) === "1";
+        $("abo_dot_einstellungen").classList.toggle("status_dot_off_einstellungen", cancelled);
+        $("abo_title_einstellungen").textContent = cancelled ? "Mitgliedschaft gekündigt" : "Vieazy – aktuell kostenlos";
+        const btn = $("abo_cancel_btn_einstellungen");
         btn.innerHTML = "";
         btn.append(iconEl(cancelled ? "fas fa-rotate-left" : "fas fa-ban"),
                    document.createTextNode(cancelled ? " Kündigung zurücknehmen" : " Abo kündigen"));
-        btn.classList.toggle("es_restore_btn", cancelled);
+        btn.classList.toggle("restore_btn_einstellungen", cancelled);
     }
 
     function toggleAbo() {
-        if (localStorage.getItem("es_abo_cancelled") === "1") {
-            localStorage.removeItem("es_abo_cancelled");
+        if (localStorage.getItem(STORAGE.aboCancelled) === "1") {
+            localStorage.removeItem(STORAGE.aboCancelled);
             renderAbo();
             return showToast("Kündigung zurückgenommen – schön, dass du bleibst!", "success");
         }
         openConfirm("Abo wirklich kündigen?", "Deine Mitgliedschaft endet zum Ende des Abrechnungszeitraums. Deine Notizen bleiben bis dahin erhalten.", "Kündigen", () => {
             // TODO Backend: Kündigung speichern
-            localStorage.setItem("es_abo_cancelled", "1");
+            localStorage.setItem(STORAGE.aboCancelled, "1");
             renderAbo();
             showToast("Abo gekündigt.", "success");
         });
     }
 
     // =====================================================================================================
+    //                                      Wetter-Stadt (fürs Dashboard)
+    // =====================================================================================================
+
+    function renderCity() {
+        const city = localStorage.getItem(STORAGE.city) || "Berlin";
+        $("city_input_einstellungen").value = city;
+        $("city_current_einstellungen").textContent = city;
+    }
+
+    // Prüft die Stadt über die Open-Meteo-Geocoding-API und speichert den gefundenen Namen
+    async function saveCity() {
+        const input = $("city_input_einstellungen");
+        const error = $("city_error_einstellungen");
+        const btn = $("city_save_btn_einstellungen");
+        const query = input.value.trim();
+        const showError = (msg) => { error.textContent = msg; error.classList.remove("hidden_base"); input.focus(); };
+        error.classList.add("hidden_base");
+
+        if (query.length < 2) return showError("Bitte gib eine Stadt ein.");
+
+        btn.disabled = true;
+        try {
+            const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=1&language=de&format=json`);
+            const data = await res.json();
+            if (!data.results || !data.results.length) return showError(`„${query}“ wurde nicht gefunden.`);
+            const { name, country } = data.results[0];
+            localStorage.setItem(STORAGE.city, name);
+            renderCity();
+            showToast(`Wetter-Stadt: ${name}${country ? " (" + country + ")" : ""}`, "success");
+        } catch {
+            showError("Die Stadt konnte gerade nicht geprüft werden. Bitte später erneut versuchen.");
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    // =====================================================================================================
     //                                      Events
     // =====================================================================================================
 
-    $("es_copy_id_btn").addEventListener("click", () => copyText($("es_userid").textContent.trim(), "UserID kopiert."));
+    $("copy_id_btn_einstellungen").addEventListener("click", () => copyText($("userid_einstellungen").textContent.trim(), "UserID kopiert."));
 
-    $("es_friend_add_btn").addEventListener("click", addFriend);
-    $("es_friend_input").addEventListener("keydown", (e) => { if (e.key === "Enter") addFriend(); });
-    $("es_friend_input").addEventListener("input", () => $("es_friend_error").classList.add("vz_hidden"));
-    $("es_manage_friends_btn").addEventListener("click", scrollToFriends);
+    $("friend_add_btn_einstellungen").addEventListener("click", addFriend);
+    $("friend_input_einstellungen").addEventListener("keydown", (e) => { if (e.key === "Enter") addFriend(); });
+    $("friend_input_einstellungen").addEventListener("input", () => $("friend_error_einstellungen").classList.add("hidden_base"));
 
-    $("es_avatar_btn").addEventListener("click", () => $("es_avatar_input").click());
-    $("es_avatar_input").addEventListener("change", (e) => {
+    $("avatar_btn_einstellungen").addEventListener("click", () => $("avatar_input_einstellungen").click());
+    $("avatar_input_einstellungen").addEventListener("change", (e) => {
         handleAvatarFile(e.target.files[0]);
         e.target.value = ""; // Gleiche Datei erneut wählbar machen
     });
-    $("es_avatar_remove_btn").addEventListener("click", () => {
-        localStorage.removeItem("es_avatar");
+    $("avatar_remove_btn_einstellungen").addEventListener("click", () => {
+        localStorage.removeItem(STORAGE.avatar);
         renderAvatar();
         showToast("Profilbild entfernt.", "info");
     });
 
-    $("es_profile_save_btn").addEventListener("click", saveProfile);
+    $("profile_save_btn_einstellungen").addEventListener("click", saveProfile);
 
-    $("es_password_btn").addEventListener("click", openPasswordModal);
-    $("es_pw_new").addEventListener("input", updateStrength);
-    $("es_pw_save_btn").addEventListener("click", savePassword);
-    $("es_pw_repeat").addEventListener("keydown", (e) => { if (e.key === "Enter") savePassword(); });
+    $("password_btn_einstellungen").addEventListener("click", openPasswordModal);
+    $("pw_new_einstellungen").addEventListener("input", updateStrength);
+    $("pw_save_btn_einstellungen").addEventListener("click", savePassword);
+    $("pw_repeat_einstellungen").addEventListener("keydown", (e) => { if (e.key === "Enter") savePassword(); });
 
-    $("es_abo_cancel_btn").addEventListener("click", toggleAbo);
+    $("abo_cancel_btn_einstellungen").addEventListener("click", toggleAbo);
+
+    $("city_save_btn_einstellungen").addEventListener("click", saveCity);
+    $("city_input_einstellungen").addEventListener("keydown", (e) => { if (e.key === "Enter") saveCity(); });
 
     renderFriends();
     renderAvatar();
     renderAbo();
+    renderCity();
+
+    // Direkt zur Wetter-Karte springen (Link aus dem Dashboard)
+    if (window.location.hash === "#weather_card_einstellungen") {
+        setTimeout(() => $("city_input_einstellungen").focus(), 300);
+    }
 })();
