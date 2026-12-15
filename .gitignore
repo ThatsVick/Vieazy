@@ -1,15 +1,26 @@
-# Python
-__pycache__/
-*.pyc
+# Virtuelle Umgebung
 venv/
 .venv/
+env/
 
-# Echte Daten – gehören nicht ins Repository (Datenbank wird beim Notebook-Umzug ausgetragen)
-db.sqlite3
-media/
+# Python Cache
+__pycache__/
+*.pyc
+
+# Datenbank & Bilder werden BEWUSST mitversioniert (Sync PC <-> Notebook über sicher.bat / start.bat):
+#   db.sqlite3  – alle Notizen, Ordner, Aufgaben, Profile
+#   media/      – Bilder aus Notizen und Profilbilder (gehören zur Datenbank!)
+# Regel: immer nur auf EINEM Gerät arbeiten, vor dem Wechsel sicher.bat ausführen.
 *.sqlite3-journal
+staticfiles/
 
-# Lokale Einstellungen (Geheimnisse, Pfade) – siehe Notebook-Einrichtung
+# Lokale Einstellungen (Geheimnisse)
 config/settings_local.py
 .env
-staticfiles/
+
+# Systemdateien
+.DS_Store
+Thumbs.db
+
+# Claude
+.claude/
