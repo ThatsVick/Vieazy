@@ -19,6 +19,7 @@
     const { $, el, iconEl, showToast, openModal, closeModal, openConfirm } = window.VZ;
 
     const ARCHIVE = "Archiv";
+    const QUICK_FOLDER = "Schnellnotizen";   // Fester Ordner für abgelegte Schnellnotizen (liegen auf dem Server)
     const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni",
                     "Juli", "August", "September", "Oktober", "November", "Dezember"];
     const WEEKDAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -108,11 +109,82 @@
         return (doc.body.textContent || "").replace(/\n{3,}/g, "\n\n").trim();
     }
 
+    // Ungefähre Größe einer Notiz in Bytes (Text, Whiteboard-Elemente und Bilder)
+    function noteSize(note) {
+        return new Blob([JSON.stringify(note)]).size;
+    }
+
+    function formatSize(bytes) {
+        const mb = bytes / (1024 * 1024);
+        if (mb > 0 && mb < 0.01) return "< 0,01 MB";
+        return mb.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " MB";
+    }
+
+    // =====================================================================================================
+    //                                      Formen (SVG) – Noteboard + Vorschau
+    // =====================================================================================================
+
+    const SHAPES = {
+        line:       { label: "Linie",             icon: "fas fa-minus",             w: 220, h: 40,  closed: false },
+        arrow:      { label: "Pfeil",             icon: "fas fa-arrow-right-long",  w: 220, h: 40,  closed: false },
+        elbow:      { label: "Gewinkelter Pfeil", icon: "fas fa-arrow-turn-down",   w: 200, h: 120, closed: false },
+        blockarrow: { label: "Blockpfeil",        icon: "fas fa-play",              w: 200, h: 100, closed: true },
+        rect:       { label: "Rechteck",          icon: "far fa-square",            w: 200, h: 120, closed: true },
+        oval:       { label: "Oval",              icon: "far fa-circle",            w: 180, h: 120, closed: true },
+        diamond:    { label: "Raute",             icon: "fas fa-diamond",           w: 160, h: 140, closed: true },
+        triangle:   { label: "Dreieck",           icon: "fas fa-caret-up",          w: 160, h: 140, closed: true },
+    };
+
+
+    // Zeichnet die Form in echten Pixel-Koordinaten, damit Pfeilspitzen beim Skalieren nicht verzerren
+    function shapeSvg(shape, w, h, color) {
+        const sw = 3;                     // Strichstärke
+        const p = sw + 1;                 // Innenabstand
+        const a = Math.min(16, w / 3, h); // Größe der Pfeilspitze
+        const head = (x, y) => `<polygon points="${x},${y} ${x - a},${y - a * 0.6} ${x - a},${y + a * 0.6}" fill="${color}" />`;
+        const common = `stroke="${color}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"`;
+        const filled = `${common} fill="${color}" fill-opacity="0.18"`;
+        let inner = "";
+
+        switch (shape) {
+            case "line":
+                inner = `<line x1="${p}" y1="${h / 2}" x2="${w - p}" y2="${h / 2}" ${common} />`;
+                break;
+            case "arrow":
+                inner = `<line x1="${p}" y1="${h / 2}" x2="${w - p - a + 2}" y2="${h / 2}" ${common} />${head(w - p, h / 2)}`;
+                break;
+            case "elbow": {
+                const y1 = p + 6, y2 = h - p - a * 0.6;
+                inner = `<path d="M ${p} ${y1} H ${w / 2} V ${y2} H ${w - p - a + 2}" fill="none" ${common} />${head(w - p, y2)}`;
+                break;
+            }
+            case "blockarrow": {
+                const tip = w - Math.min(w * 0.4, h * 0.7);
+                inner = `<polygon points="${p},${h * 0.3} ${tip},${h * 0.3} ${tip},${p} ${w - p},${h / 2} ${tip},${h - p} ${tip},${h * 0.7} ${p},${h * 0.7}" ${filled} />`;
+                break;
+            }
+            case "rect":
+                inner = `<rect x="${p}" y="${p}" width="${w - 2 * p}" height="${h - 2 * p}" rx="8" ${filled} />`;
+                break;
+            case "oval":
+                inner = `<ellipse cx="${w / 2}" cy="${h / 2}" rx="${w / 2 - p}" ry="${h / 2 - p}" ${filled} />`;
+                break;
+            case "diamond":
+                inner = `<polygon points="${w / 2},${p} ${w - p},${h / 2} ${w / 2},${h - p} ${p},${h / 2}" ${filled} />`;
+                break;
+            case "triangle":
+                inner = `<polygon points="${w / 2},${p} ${w - p},${h - p} ${p},${h - p}" ${filled} />`;
+                break;
+        }
+        return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+    }
+
     // Speicher & Helfer stehen immer zur Verfügung (z. B. für das Noteboard)
     Object.assign(window.VZ, {
-        ARCHIVE, MONTHS, WEEKDAYS, NOTEBOARD_URL,
+        ARCHIVE, QUICK_FOLDER, MONTHS, WEEKDAYS, NOTEBOARD_URL,
         store,
-        parseDate, toIso, formatDate, formatLongDate, byDateDesc, plural, sanitizeHtml,
+        parseDate, toIso, formatDate, formatLongDate, byDateDesc, plural, sanitizeHtml, plainText, noteSize, formatSize,
+        SHAPES, shapeSvg,
     });
 
     // Ohne das Partial note_modals.html keine Notiz-Aktionen
@@ -136,19 +208,101 @@
 
         const frame = $("preview_frame_base");
         frame.innerHTML = "";
+        const elements = (note.board && note.board.elements) || [];
+        let board = null;
         if (note.thumbnail) {
             const img = el("img", "preview_img_base");
             img.src = note.thumbnail;
             img.alt = "Vorschau: " + (note.theme || "Notiz");
             frame.appendChild(img);
-        } else if (note.content) {
-            const paper = el("div", "preview_paper_base");
-            paper.innerHTML = sanitizeHtml(note.content);
-            frame.appendChild(paper);
+        } else if (note.content || elements.length) {
+            board = createBoardPreview(note);
+            frame.appendChild(board);
         } else {
             frame.appendChild(el("p", "empty_text_base", "Für diese Notiz gibt es noch keine Vorschau."));
         }
         openModal("preview_modal_base");
+        if (board) fitBoardPreview(board);
+    }
+
+    // Baut das Noteboard (Dokument + Whiteboard-Elemente) in Originalgröße nach – nur zum Ansehen
+    function createBoardPreview(note) {
+        const elements = (note.board && note.board.elements) || [];
+        const rightEdge = elements.reduce((max, e) => Math.max(max, e.x + e.w), 0);
+        const width = (note.board && note.board.width) || Math.max(900, rightEdge + 40);
+        const bottom = elements.reduce((max, e) => Math.max(max, e.y + Math.max(e.w, e.h)), 0);
+
+        const wrap = el("div", "preview_board_base");
+        const canvas = el("div", "preview_canvas_base");
+        canvas.style.width = width + "px";
+        canvas.style.minHeight = (bottom + 30) + "px";
+
+        const doc = el("div", "preview_doc_base");
+        doc.innerHTML = sanitizeHtml(note.content);
+        canvas.appendChild(doc);
+
+        [...elements].sort((a, b) => a.z - b.z).forEach(data => {
+            const node = createPreviewElement(data);
+            if (node) canvas.appendChild(node);
+        });
+
+        wrap.appendChild(canvas);
+        return wrap;
+    }
+
+    function createPreviewElement(data) {
+        const color = /^#[0-9a-f]{3,8}$/i.test(data.color || "") ? data.color : "#ffffff";
+        const node = el("div", `preview_el_base preview_${data.type}_base`);
+        node.style.left = data.x + "px";
+        node.style.top = data.y + "px";
+        node.style.width = data.w + "px";
+        node.style.height = data.h + "px";
+        if (data.rot) node.style.transform = `rotate(${data.rot}deg)`;
+
+        const addText = (className) => {
+            const text = el("div", className);
+            text.innerHTML = sanitizeHtml(data.html);
+            node.appendChild(text);
+        };
+
+        switch (data.type) {
+            case "sticky":
+                node.style.background = color;
+                addText("preview_text_inner_base");
+                break;
+            case "text":
+                node.style.color = color;
+                addText("preview_text_inner_base");
+                break;
+            case "shape": {
+                const def = SHAPES[data.shape];
+                if (!def) return null;
+                const svg = el("div", "preview_svg_base");
+                svg.innerHTML = shapeSvg(data.shape, data.w, data.h, color);
+                node.appendChild(svg);
+                if (def.closed) addText("preview_label_base");
+                break;
+            }
+            case "image": {
+                if (!/^data:image\//.test(data.src || "")) return null;
+                const img = el("img");
+                img.src = data.src;
+                img.alt = "Bild";
+                node.appendChild(img);
+                break;
+            }
+            default:
+                return null;
+        }
+        return node;
+    }
+
+    // Verkleinert das nachgebaute Board auf die Breite des Vorschau-Fensters
+    function fitBoardPreview(wrap) {
+        const canvas = wrap.firstElementChild;
+        const scale = Math.min(1, wrap.clientWidth / canvas.offsetWidth);
+        canvas.style.transform = `scale(${scale})`;
+        wrap.style.height = Math.ceil(canvas.offsetHeight * scale) + "px";
     }
 
     $("preview_edit_btn_base").addEventListener("click", () => { if (previewNote) editNote(previewNote); });
@@ -314,11 +468,11 @@
     //                                      Notiz-Zeile
     // =====================================================================================================
 
-    // Erzeugt eine Zeile: Datum | Thema | (Ordner) | Tags | Aktionen
-    // options: { showFolder: bool, onDeleted: function(note) }
+    // Erzeugt eine Zeile: Datum | Thema | (Ordner) | Tags | (Größe) | Aktionen
+    // options: { showFolder: bool, showSize: bool, onDeleted: function(note) }
     function createNoteRow(note, options = {}) {
-        const { showFolder = false, onDeleted } = options;
-        const row = el("div", "row_base note_row_base" + (showFolder ? " with_folder_base" : ""));
+        const { showFolder = false, showSize = false, onDeleted } = options;
+        const row = el("div", "row_base note_row_base" + (showFolder ? " with_folder_base" : "") + (showSize ? " with_size_base" : ""));
 
         row.appendChild(el("span", "note_date_base", formatDate(note.date)));
         row.appendChild(el("span", "note_theme_base", note.theme || "Ohne Thema"));
@@ -333,6 +487,12 @@
         const tagCell = el("span", "note_tags_base");
         note.tags.forEach(tag => tagCell.appendChild(el("span", "tag_base", "#" + tag)));
         row.appendChild(tagCell);
+
+        if (showSize) {
+            const size = el("span", "note_size_base", formatSize(noteSize(note)));
+            size.title = "Speichergröße der Notiz";
+            row.appendChild(size);
+        }
 
         const actions = el("span", "note_actions_base");
         [

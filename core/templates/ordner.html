@@ -5,7 +5,7 @@
 
 {% block content %}
 
-<div class="page_base" id="page_ordner">
+<div class="page_base" id="page_ordner" data-quick-url="{% url 'schnellnotizen_api' %}">
 
     <!-- ================= ORDNER-NAVBAR ================= -->
     <div class="card_base toolbar_base">
@@ -20,6 +20,7 @@
                 <option value="theme">Thema</option>
                 <option value="tag">Tags</option>
                 <option value="date">Datum</option>
+                <option value="text">Text im Inhalt</option>
             </select>
             <div class="search_field_ordner">
                 <i class="fas fa-search search_icon_ordner"></i>
@@ -75,6 +76,6 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/notizen_base.js' %}"></script>
-<script src="{% static 'js/ordner.js' %}"></script>
+<script src="{% static 'js/notizen_base.js' %}?v={{ static_version }}"></script>
+<script src="{% static 'js/ordner.js' %}?v={{ static_version }}"></script>
 {% endblock %}

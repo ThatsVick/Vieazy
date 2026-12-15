@@ -1,8 +1,9 @@
 /* =======================================================================================================
                                     Tools-Seite (tools.html)
    -------------------------------------------------------------------------------------------------------
-   Vier kleine Demos zum Ausprobieren (Noteboard, Kanban, Ordner, Kalender).
+   Vier Demos zum Ausprobieren (Noteboard, Kanban, Ordner, Kalender).
    Alles läuft nur im Arbeitsspeicher – es wird bewusst NICHTS gespeichert (kein localStorage).
+   Die Noteboard-Demo ist das echte Noteboard im Demo-Modus (iframe auf tools/noteboard-demo/).
 ======================================================================================================= */
 
 (function () {
@@ -46,64 +47,11 @@
     //                                      Demo: Noteboard
     // =====================================================================================================
 
-    const NOTE_TEXT = "<h2>Meine erste Notiz ✍️</h2><p>Markiere Text und nutze die Leiste oben: <b>fett</b>, <i>kursiv</i>, <u>unterstrichen</u> oder farbig.</p>" +
-        "<ul><li>Einfach drauflos schreiben</li><li>Notizblätter hinzufügen und verschieben</li></ul>";
-    const NOTE_COLORS = ["#ffffff", "#40c9ff", "#2ee59d", "#fff59d", "#ffb347", "#ff4d6d", "#e6b3ff"];
-    const STICKY_COLORS = ["#fff59d", "#f78fe0", "#8ab4f8", "#5ee08f"];
-    let stickyCount = 0;
-
+    // Eingebettetes echtes Noteboard im Demo-Modus (tools/noteboard-demo/) – Zurücksetzen = neu laden
     function resetNoteboard() {
-        $("note_paper_tools").innerHTML = NOTE_TEXT;
-        $("note_board_tools").querySelectorAll(".sticky_tools").forEach(s => s.remove());
-        stickyCount = 0;
+        const frame = $("note_frame_tools");
+        frame.src = frame.src;
     }
-
-    function addSticky() {
-        const board = $("note_board_tools");
-        const sticky = el("div", "sticky_tools");
-        sticky.contentEditable = "true";
-        sticky.textContent = "Notiz …";
-        sticky.style.background = STICKY_COLORS[stickyCount % STICKY_COLORS.length];
-        sticky.style.left = `${Math.max(20, board.clientWidth - 240 - (stickyCount % 4) * 30)}px`;
-        sticky.style.top = `${20 + (stickyCount % 4) * 30}px`;
-        stickyCount++;
-        makeDraggable(sticky, board);
-        board.appendChild(sticky);
-    }
-
-    // Notizblatt am Rand verschieben (Klick in den Text bleibt Textbearbeitung)
-    function makeDraggable(node, container) {
-        node.addEventListener("pointerdown", (e) => {
-            const rect = node.getBoundingClientRect();
-            const nearEdge = e.clientY - rect.top < 18; // Obere Leiste = Griff
-            if (!nearEdge) return;
-            e.preventDefault();
-            const box = container.getBoundingClientRect();
-            const offX = e.clientX - rect.left, offY = e.clientY - rect.top;
-            const move = (ev) => {
-                node.style.left = `${Math.min(Math.max(0, ev.clientX - box.left - offX), container.clientWidth - node.offsetWidth)}px`;
-                node.style.top = `${Math.min(Math.max(0, ev.clientY - box.top - offY), container.clientHeight - node.offsetHeight)}px`;
-            };
-            const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
-            window.addEventListener("pointermove", move);
-            window.addEventListener("pointerup", up);
-        });
-    }
-
-    document.querySelectorAll("#demo_noteboard_tools [data-cmd]").forEach(btn => {
-        btn.addEventListener("mousedown", (e) => e.preventDefault()); // Textauswahl behalten
-        btn.addEventListener("click", () => document.execCommand(btn.dataset.cmd));
-    });
-    NOTE_COLORS.forEach(color => {
-        const sw = el("button", "swatch_tools");
-        sw.type = "button";
-        sw.title = "Textfarbe";
-        sw.style.background = color;
-        sw.addEventListener("mousedown", (e) => e.preventDefault());
-        sw.addEventListener("click", () => document.execCommand("foreColor", false, color));
-        $("note_colors_tools").appendChild(sw);
-    });
-    $("note_sticky_tools").addEventListener("click", addSticky);
 
     // =====================================================================================================
     //                                      Demo: Kanban
@@ -168,22 +116,42 @@
     //                                      Demo: Ordner
     // =====================================================================================================
 
+    // Archiv: Jede gespeicherte Notiz wird automatisch nach ihrem Datum einsortiert (Jahr -> Monat)
+    const ARCHIVE = "Archiv";
+    const MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
     let folders = [];
     let demoNotes = [];
-    let activeFolder = "Archiv";
+    let activeFolder = ARCHIVE;
+    let lastAddedId = null;
+
+    const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const showDate = (isoDate) => isoDate.split("-").reverse().join(".");
 
     function resetOrdner() {
-        folders = ["Archiv", "Schule", "Projekte"];
+        folders = [ARCHIVE, "Schule", "Projekte"];
         demoNotes = [
-            { date: "12.12.2026", theme: "Mathe – Integralrechnung", tags: ["Schule"], folder: "Schule" },
-            { date: "08.12.2026", theme: "Vokabeln Englisch", tags: ["Schule", "Lernen"], folder: "Schule" },
-            { date: "03.12.2026", theme: "Website-Relaunch", tags: ["Arbeit"], folder: "Projekte" },
-            { date: "28.11.2026", theme: "Rezept Lasagne", tags: ["Kochen"], folder: "Archiv" },
-            { date: "14.11.2026", theme: "Urlaubsplanung", tags: ["Reisen"], folder: "Archiv" },
+            { id: 1, date: "2026-12-12", theme: "Mathe – Integralrechnung", tags: ["Schule"], folder: "Schule" },
+            { id: 2, date: "2026-12-08", theme: "Vokabeln Englisch", tags: ["Schule", "Lernen"], folder: "Schule" },
+            { id: 3, date: "2026-12-03", theme: "Website-Relaunch", tags: ["Arbeit"], folder: "Projekte" },
+            { id: 4, date: "2026-11-28", theme: "Rezept Lasagne", tags: ["Kochen"], folder: ARCHIVE },
+            { id: 5, date: "2026-11-14", theme: "Urlaubsplanung", tags: ["Reisen"], folder: ARCHIVE },
+            { id: 6, date: "2025-06-03", theme: "Prüfungsvorbereitung", tags: ["Lernen"], folder: ARCHIVE },
         ];
-        activeFolder = "Archiv";
+        activeFolder = ARCHIVE;
+        lastAddedId = null;
         $("folder_search_tools").value = "";
+        $("archive_date_tools").value = isoToday();
+        $("archive_theme_tools").value = "";
         renderOrdner();
+    }
+
+    function createNoteRowDemo(note, showFolder) {
+        const row = el("div", "row_base folder_row_tools" + (note.id === lastAddedId ? " folder_row_new_tools" : ""));
+        const tagBox = el("span", "folder_tags_tools");
+        note.tags.forEach(t => tagBox.appendChild(el("span", "tag_base", "#" + t)));
+        row.append(el("span", "folder_date_tools", showDate(note.date)), el("span", "folder_theme_tools", note.theme), tagBox);
+        if (showFolder) row.appendChild(el("span", "folder_where_tools", note.folder));
+        return row;
     }
 
     function renderOrdner() {
@@ -193,9 +161,10 @@
             const btn = el("button", "folder_item_tools" + (name === activeFolder ? " folder_item_active_tools" : ""));
             btn.type = "button";
             const count = demoNotes.filter(n => n.folder === name).length;
-            btn.append(iconEl(name === "Archiv" ? "fas fa-box-archive" : "fas fa-folder"), el("span", "", name), el("span", "badge_base", String(count)));
+            btn.append(iconEl(name === ARCHIVE ? "fas fa-box-archive" : "fas fa-folder"), el("span", "", name), el("span", "badge_base", String(count)));
             btn.addEventListener("click", () => {
                 activeFolder = name;
+                lastAddedId = null;
                 $("folder_search_tools").value = "";
                 renderOrdner();
             });
@@ -203,24 +172,48 @@
         });
 
         const query = $("folder_search_tools").value.trim().toLowerCase();
-        const notes = query
-            ? demoNotes.filter(n => n.theme.toLowerCase().includes(query) || n.tags.some(t => t.toLowerCase().includes(query)) || n.date.includes(query))
-            : demoNotes.filter(n => n.folder === activeFolder);
+        $("archive_box_tools").classList.toggle("hidden_base", activeFolder !== ARCHIVE || !!query);
 
         const box = $("folder_notes_tools");
         box.innerHTML = "";
-        if (!notes.length) {
-            box.appendChild(el("p", "empty_text_base", query ? "Keine Treffer." : "Dieser Ordner ist noch leer."));
-            return;
+
+        if (query) {
+            const hits = demoNotes.filter(n => n.theme.toLowerCase().includes(query) || n.tags.some(t => t.toLowerCase().includes(query)) || showDate(n.date).includes(query));
+            if (!hits.length) return box.appendChild(el("p", "empty_text_base", "Keine Treffer."));
+            return hits.forEach(note => box.appendChild(createNoteRowDemo(note, true)));
         }
+
+        const notes = demoNotes.filter(n => n.folder === activeFolder).sort((a, b) => b.date.localeCompare(a.date));
+        if (!notes.length) return box.appendChild(el("p", "empty_text_base", "Dieser Ordner ist noch leer."));
+        if (activeFolder !== ARCHIVE) return notes.forEach(note => box.appendChild(createNoteRowDemo(note, false)));
+
+        // Archiv: gruppiert nach Jahr und Monat – genau so sortiert es das echte Archiv automatisch
+        let group = "";
         notes.forEach(note => {
-            const row = el("div", "row_base folder_row_tools");
-            const tagBox = el("span", "folder_tags_tools");
-            note.tags.forEach(t => tagBox.appendChild(el("span", "tag_base", "#" + t)));
-            row.append(el("span", "folder_date_tools", note.date), el("span", "folder_theme_tools", note.theme), tagBox);
-            if (query) row.appendChild(el("span", "folder_where_tools", note.folder));
-            box.appendChild(row);
+            const [year, month] = note.date.split("-").map(Number);
+            const key = `${year}-${month}`;
+            if (key !== group) {
+                group = key;
+                const head = el("p", "archive_group_tools");
+                head.append(iconEl("fas fa-calendar"), document.createTextNode(` ${year}`),
+                            iconEl("fas fa-chevron-right archive_sep_tools"), document.createTextNode(MONTH_NAMES[month - 1]));
+                box.appendChild(head);
+            }
+            box.appendChild(createNoteRowDemo(note, false));
         });
+    }
+
+    function saveToArchive() {
+        const theme = $("archive_theme_tools").value.trim();
+        const date = $("archive_date_tools").value || isoToday();
+        if (!theme) return $("archive_theme_tools").focus();
+        const note = { id: Date.now(), date, theme, tags: ["Neu"], folder: ARCHIVE };
+        demoNotes.push(note);
+        lastAddedId = note.id;
+        $("archive_theme_tools").value = "";
+        renderOrdner();
+        const [year, month] = date.split("-").map(Number);
+        $("archive_result_tools").textContent = `Automatisch einsortiert unter Archiv › ${year} › ${MONTH_NAMES[month - 1]}.`;
     }
 
     function addFolder() {
@@ -236,6 +229,8 @@
     $("folder_add_tools").addEventListener("click", addFolder);
     $("folder_input_tools").addEventListener("keydown", (e) => { if (e.key === "Enter") addFolder(); });
     $("folder_search_tools").addEventListener("input", renderOrdner);
+    $("archive_save_tools").addEventListener("click", saveToArchive);
+    $("archive_theme_tools").addEventListener("keydown", (e) => { if (e.key === "Enter") saveToArchive(); });
 
     // =====================================================================================================
     //                                      Demo: Kalender

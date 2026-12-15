@@ -5,9 +5,13 @@
 
 {% block body_class %}body_fill_base{% endblock %}
 
+{# Demo-Modus (eingebettet auf der Tools-Seite): ohne Navigation und Footer #}
+{% block nav %}{% if not demo_noteboard %}{{ block.super }}{% endif %}{% endblock %}
+{% block footer %}{% if not demo_noteboard %}{{ block.super }}{% endif %}{% endblock %}
+
 {% block content %}
 
-<div class="page_full_base layout_noteboard" id="page_noteboard">
+<div class="page_full_base layout_noteboard" id="page_noteboard" data-demo="{% if demo_noteboard %}true{% else %}false{% endif %}">
 
     <!-- ================================ KOPFZEILE ================================ -->
     <header class="card_base header_noteboard">
@@ -42,9 +46,6 @@
             <span data-tip="Zielordner auswählen oder neu anlegen" data-tip-pos="bottom">
                 <button type="button" class="button_neon_base" id="save_as_btn_noteboard">Speichern unter</button>
             </span>
-            <button type="button" class="tool_noteboard info_btn_noteboard" id="info_btn_noteboard" title="Alle Infos anzeigen" aria-pressed="false">
-                <i class="fas fa-info"></i>
-            </button>
         </div>
     </header>
 
@@ -52,7 +53,7 @@
     <div class="workspace_noteboard">
 
         <!-- ---------- LINKS: WHITEBOARD-ELEMENTE ---------- -->
-        <aside class="card_base sidebar_noteboard sidebar_left_noteboard" aria-label="Whiteboard-Elemente">
+        <aside class="card_base sidebar_noteboard sidebar_left_noteboard sidebar_center_noteboard" aria-label="Whiteboard-Elemente">
             <button type="button" class="tool_noteboard" data-tool="select" data-tip="Sachen bewegen (V)" data-tip-pos="right">
                 <i class="fas fa-arrow-pointer"></i>
             </button>
@@ -96,7 +97,7 @@
         <main class="card_base board_card_noteboard">
             <div class="scroll_noteboard" id="scroll_noteboard">
                 <div class="board_noteboard" id="board_noteboard">
-                    <div class="document_noteboard" id="document_noteboard" contenteditable="true" spellcheck="true"
+                    <div class="document_noteboard" id="document_noteboard" contenteditable="true"
                          data-placeholder="Schreib einfach los … Whiteboard-Elemente fügst du über die linke Leiste hinzu."></div>
                     <div class="layer_noteboard" id="layer_noteboard"></div>
 
@@ -194,6 +195,20 @@
                     <button type="button" class="pop_btn_noteboard" data-cmd="justifyRight"><i class="fas fa-align-right"></i> Rechts</button>
                 </div>
             </div>
+
+            <div class="pop_wrap_noteboard">
+                <button type="button" class="tool_noteboard" id="spell_btn_noteboard" data-pop="pop_spell_noteboard" data-tip="Rechtschreibprüfung" data-tip-pos="left">
+                    <i class="fas fa-spell-check"></i>
+                    <span class="tool_lang_noteboard" id="spell_lang_noteboard">DE</span>
+                </button>
+                <div class="pop_noteboard pop_left_noteboard" id="pop_spell_noteboard">
+                    <p class="pop_title_noteboard">Rechtschreibprüfung</p>
+                    <button type="button" class="pop_btn_noteboard" data-spell="de"><span class="flag_noteboard">DE</span> Deutsch</button>
+                    <button type="button" class="pop_btn_noteboard" data-spell="en"><span class="flag_noteboard">EN</span> Englisch</button>
+                    <button type="button" class="pop_btn_noteboard" data-spell="off"><i class="fas fa-ban"></i> Aus</button>
+                    <p class="pop_sub_noteboard pop_note_noteboard">Fehler werden rot unterstrichen – Rechtsklick zeigt Vorschläge.</p>
+                </div>
+            </div>
         </aside>
     </div>
 </div>
@@ -225,6 +240,6 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/notizen_base.js' %}"></script>
-<script src="{% static 'js/noteboard.js' %}"></script>
+<script src="{% static 'js/notizen_base.js' %}?v={{ static_version }}"></script>
+<script src="{% static 'js/noteboard.js' %}?v={{ static_version }}"></script>
 {% endblock %}

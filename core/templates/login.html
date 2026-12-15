@@ -1,38 +1,8 @@
-{% extends 'base.html' %}
-{% load static %}
+{% extends 'index.html' %}
 
-{% block title %}Login - vieazy{% endblock %}
+{% comment %}
+    /login/ und /registrieren/: Startseite im Hintergrund, das Anmelde-Fenster (partials/anmelden_login.html)
+    ist direkt geöffnet – z. B. bei Fehlern oder wenn ein geschützter Bereich aufgerufen wurde.
+{% endcomment %}
 
-{% block content %}
-
-<div class="page_base page_narrow_base" id="page_login">
-    <section class="card_base card_login">
-        <h1 class="title_login">Anmelden</h1>
-
-        <form method="POST" action="{% url 'login' %}" class="form_base">
-            {% csrf_token %}
-
-            {% if form.errors %}
-                <p class="modal_error_base error_login">Benutzername oder Passwort falsch!</p>
-            {% endif %}
-
-            <div class="field_base">
-                <label for="id_username">Benutzername</label>
-                <input type="text" name="username" id="id_username" class="input_base" placeholder="Dein Benutzername" autocomplete="username" required>
-            </div>
-
-            <div class="field_base">
-                <label for="id_password">Passwort</label>
-                <input type="password" name="password" id="id_password" class="input_base" placeholder="Dein Passwort" autocomplete="current-password" required>
-            </div>
-
-            <button type="submit" class="button_neon_base button_wide_base">Anmelden</button>
-        </form>
-
-        <div class="footer_login">
-            <a href="#">Passwort vergessen?</a>
-        </div>
-    </section>
-</div>
-
-{% endblock %}
+{% block title %}{% if auth_tab_login == 'register' %}Registrieren{% else %}Anmelden{% endif %} - vieazy{% endblock %}

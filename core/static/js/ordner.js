@@ -3,6 +3,8 @@
    -------------------------------------------------------------------------------------------------------
    Nutzt window.VZ aus notizen_base.js (Notiz-Speicher, Modals, Notiz-Zeilen).
    Eigene Ordner liegen vorerst im localStorage unter "fo_custom_folders": [{ id, name }]
+   Feste Ordner: "Archiv" (Jahr -> Monat -> Notizen) und "Schnellnotizen" (eine Ebene, Notizblätter,
+   kommen pro Benutzer vom Server: api/schnellnotizen/)
 ======================================================================================================= */
 
 (function () {
@@ -11,12 +13,16 @@
     const page = document.getElementById("page_ordner");
     if (!page || !window.VZ) return; // Nur auf der Ordner-Seite ausführen
 
-    const { ARCHIVE, MONTHS, store, el, iconEl, parseDate, formatDate, byDateDesc, plural,
-            showToast, openModal, closeModal, openConfirm, createNoteRow } = window.VZ;
+    const { ARCHIVE, QUICK_FOLDER, MONTHS, store, el, iconEl, parseDate, formatDate, byDateDesc, plural,
+            showToast, openModal, closeModal, openConfirm, createNoteRow, api } = window.VZ;
+
+    const quickUrl = page.dataset.quickUrl;
+    let quickNotes = null;           // null = noch nicht geladen
+    let quickError = "";
 
     let folders = loadFolders();
 
-    // Aktuelle Ansicht: { type: "home" | "years" | "months" | "notes" | "search", folder, year, month }
+    // Aktuelle Ansicht: { type: "home" | "years" | "months" | "notes" | "quick" | "search", folder, year, month }
     let view = { type: "home" };
     let viewBeforeSearch = null;
 
@@ -66,8 +72,17 @@
             name: ARCHIVE,
             icon: "fas fa-box-archive",
             count: notesInFolder(ARCHIVE).length,
-            isArchive: true,
+            fixed: true,
             onOpen: () => openArchiveYears(),
+        }));
+
+        // Fester Schnellnotizen-Ordner
+        folderGrid.appendChild(createFolderCard({
+            name: QUICK_FOLDER,
+            icon: "fas fa-note-sticky",
+            count: quickNotes ? quickNotes.length : 0,
+            fixed: true,
+            onOpen: () => openQuick(),
         }));
 
         // Eigene Ordner
@@ -93,8 +108,8 @@
         folderGrid.appendChild(addCard);
     }
 
-    function createFolderCard({ name, icon, count, isArchive, onOpen, onRename, onDelete }) {
-        const card = el("div", "folder_card_ordner" + (isArchive ? " folder_card_archive_ordner" : ""));
+    function createFolderCard({ name, icon, count, fixed, onOpen, onRename, onDelete }) {
+        const card = el("div", "folder_card_ordner" + (fixed ? " folder_card_fixed_ordner" : ""));
         card.tabIndex = 0;
         card.title = name;
         if (view.folder === name && view.type !== "search") card.classList.add("active_ordner");
@@ -105,7 +120,7 @@
 
         card.append(iconBox, el("span", "folder_label_ordner", name));
 
-        if (!isArchive) {
+        if (!fixed) {
             const actions = el("div", "folder_actions_ordner");
             [["fas fa-pen", "Umbenennen", onRename, ""], ["fas fa-trash", "Löschen", onDelete, " folder_action_delete_ordner"]]
                 .forEach(([icon, title, handler, extra]) => {
@@ -145,6 +160,7 @@
             case "years": renderYears(); break;
             case "months": renderMonths(); break;
             case "notes": renderNotes(); break;
+            case "quick": renderQuick(); break;
             case "search": renderSearch(); break;
             default: renderHome();
         }
@@ -160,6 +176,8 @@
             crumbs.push({ label: ARCHIVE, go: () => openArchiveYears() });
             if (view.year) crumbs.push({ label: String(view.year), go: () => openArchiveMonths(view.year) });
             if (view.month !== undefined) crumbs.push({ label: MONTHS[view.month] });
+        } else if (view.folder === QUICK_FOLDER) {
+            crumbs.push({ label: QUICK_FOLDER });
         } else if (view.folder) {
             crumbs.push({ label: view.folder });
         }
@@ -200,14 +218,14 @@
         icon.appendChild(iconEl("fas fa-folder-open"));
         box.append(icon,
             el("p", "empty_title_base", "Wähle einen Ordner aus"),
-            el("p", "empty_text_base", "Im Archiv findest du alle gespeicherten Notizen sortiert nach Jahr und Monat. Eigene Ordner kannst du links anlegen, umbenennen und löschen."));
+            el("p", "empty_text_base", "Im Archiv findest du alle gespeicherten Notizen sortiert nach Jahr und Monat, unter Schnellnotizen alles, was du im Dashboard abgelegt hast. Eigene Ordner kannst du links anlegen, umbenennen und löschen."));
         contentBody.appendChild(box);
 
         const recent = [...store.notes].sort(byDateDesc).slice(0, 3);
         if (recent.length) {
             contentBody.appendChild(el("p", "section_title_base", "Zuletzt gespeichert"));
             const list = el("div", "list_base");
-            recent.forEach(note => list.appendChild(createNoteRow(note, { showFolder: true, onDeleted: afterNoteDeleted })));
+            recent.forEach(note => list.appendChild(createNoteRow(note, { showFolder: true, showSize: true, onDeleted: afterNoteDeleted })));
             contentBody.appendChild(list);
         }
     }
@@ -275,17 +293,96 @@
     }
 
     function renderNoteTable(list, showFolder) {
-        const head = el("div", "note_head_base" + (showFolder ? " with_folder_base" : ""));
+        const head = el("div", "note_head_base with_size_base" + (showFolder ? " with_folder_base" : ""));
         head.append(el("span", "", "Datum"), el("span", "", "Thema"));
         if (showFolder) head.appendChild(el("span", "", "Ordner"));
-        head.append(el("span", "", "Tags"), el("span", "note_head_actions_base", "Aktionen"));
+        head.append(el("span", "", "Tags"), el("span", "note_size_base", "Größe"), el("span", "note_head_actions_base", "Aktionen"));
 
         const wrap = el("div", "list_base");
-        list.forEach(note => wrap.appendChild(createNoteRow(note, { showFolder, onDeleted: afterNoteDeleted })));
+        list.forEach(note => wrap.appendChild(createNoteRow(note, { showFolder, showSize: true, onDeleted: afterNoteDeleted })));
         contentBody.append(head, wrap);
     }
 
+    // ---------------------------------------------------------------- Schnellnotizen (eine Ebene, Notizblätter)
+    function openQuick() { setView({ type: "quick", folder: QUICK_FOLDER }); }
+
+    async function loadQuickNotes() {
+        try {
+            const data = await api(quickUrl);
+            quickNotes = data.notizen || [];
+            quickError = "";
+        } catch (error) {
+            quickNotes = quickNotes || [];
+            quickError = error.message;
+        }
+        render();
+    }
+
+    const isHexColor = (c) => /^#[0-9a-f]{6}$/i.test(c || "");
+
+    function formatStamp(iso) {
+        const d = new Date(iso);
+        if (isNaN(d)) return "";
+        return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }) + ", " +
+               d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr";
+    }
+
+    function renderQuick() {
+        if (quickNotes === null) return renderEmpty("Schnellnotizen werden geladen …");
+        if (quickError) return renderEmpty("Schnellnotizen konnten nicht geladen werden.", quickError);
+        setCount(plural(quickNotes.length, "Notiz", "Notizen"));
+        if (!quickNotes.length) {
+            return renderEmpty("Noch keine Schnellnotizen.",
+                "Schreib im Dashboard im Widget „Schnellnotiz“ und klicke auf „Als Notiz speichern“ – dann landet sie hier.");
+        }
+
+        const wall = el("div", "quick_grid_ordner");
+        quickNotes.forEach(note => {
+            const card = el("article", "quick_card_ordner");
+            card.style.background = isHexColor(note.farbe) ? note.farbe : "#fff59d";
+
+            const head = el("header", "quick_head_ordner");
+            head.appendChild(el("span", "quick_date_ordner", formatStamp(note.erstellt)));
+            const del = el("button", "quick_delete_ordner");
+            del.type = "button";
+            del.title = "Schnellnotiz löschen";
+            del.setAttribute("aria-label", "Schnellnotiz löschen");
+            del.appendChild(iconEl("fas fa-trash"));
+            del.addEventListener("click", () => confirmDeleteQuick(note));
+            head.appendChild(del);
+
+            card.append(head, el("p", "quick_text_ordner", note.text));
+            wall.appendChild(card);
+        });
+        contentBody.appendChild(wall);
+    }
+
+    function confirmDeleteQuick(note) {
+        const preview = note.text.length > 60 ? note.text.slice(0, 60) + " …" : note.text;
+        openConfirm("Schnellnotiz löschen?", `„${preview}“ wird endgültig gelöscht.`, "Löschen", async () => {
+            try {
+                await api(`${quickUrl}${note.id}/`, { method: "DELETE" });
+                quickNotes = quickNotes.filter(n => n !== note);
+                showToast("Schnellnotiz gelöscht.", "success");
+                render();
+            } catch (error) {
+                showToast("Nicht gelöscht: " + error.message, "error");
+            }
+        });
+    }
+
     // ---------------------------------------------------------------- Suche
+    // Gesamter Text einer Notiz: Dokument + Notizblätter, Textfelder und Beschriftungen von Formen
+    const textCache = new WeakMap();
+
+    function noteText(note) {
+        if (!textCache.has(note)) {
+            const parts = [note.content || "", ...((note.board && note.board.elements) || []).map(e => e.html || "")];
+            textCache.set(note, parts.map(html => window.VZ.plainText(html)).join(" ").toLowerCase());
+        }
+        return textCache.get(note);
+    }
+
     function renderSearch() {
         const query = searchInput.value.trim().toLowerCase();
         const filter = searchFilter.value;
@@ -300,7 +397,8 @@
             if (filter === "theme") return matchTheme;
             if (filter === "tag") return matchTag;
             if (filter === "date") return matchDate;
-            return matchTheme || matchTag || matchDate || (note.folder || "").toLowerCase().includes(query);
+            if (filter === "text") return noteText(note).includes(query);
+            return matchTheme || matchTag || matchDate || (note.folder || "").toLowerCase().includes(query) || noteText(note).includes(query);
         }).sort(byDateDesc);
 
         setCount(plural(results.length, "Treffer", "Treffer"));
@@ -381,7 +479,7 @@
         const showError = (msg) => { error.textContent = msg; error.classList.remove("hidden_base"); input.focus(); };
 
         if (!name) return showError("Bitte gib einen Namen ein.");
-        const taken = name.toLowerCase() === ARCHIVE.toLowerCase() ||
+        const taken = [ARCHIVE, QUICK_FOLDER].some(fixed => fixed.toLowerCase() === name.toLowerCase()) ||
             folders.some(f => f.name.toLowerCase() === name.toLowerCase() && f !== folderBeingRenamed);
         if (taken) return showError("Ein Ordner mit diesem Namen existiert bereits.");
 
@@ -431,5 +529,9 @@
     $("folder_modal_confirm_ordner").addEventListener("click", confirmFolderModal);
     $("folder_name_input_ordner").addEventListener("keydown", (e) => { if (e.key === "Enter") confirmFolderModal(); });
 
+    // Direkt öffnen, z. B. aus dem Dashboard: ordner/?ordner=schnellnotizen
+    if (new URLSearchParams(window.location.search).get("ordner") === "schnellnotizen") view = { type: "quick", folder: QUICK_FOLDER };
+
     render();
+    loadQuickNotes();
 })();

@@ -383,5 +383,11 @@
         if (e.key === "ArrowRight") changeMonth(1);
     });
 
+    // Änderungen aus dem Kanban (z. B. Wichtig/Erledigt) übernehmen, statt sie mit alten Daten zu überschreiben
+    tasks.onExternalChange(() => {
+        entries = tasks.loadEntries();
+        render();
+    });
+
     render();
 })();

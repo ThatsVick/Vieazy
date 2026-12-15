@@ -180,25 +180,6 @@ a {
     padding: 0 16px;
 }
 
-.page_title_base {
-    margin: 0;
-    font-size: 2.2rem;
-    font-weight: 800;
-    color: #fff;
-    text-shadow: 0 0 10px rgba(161, 0, 184, 0.7), 0 0 20px rgba(0, 119, 182, 0.5);
-}
-
-.page_title_base::after {
-    content: "";
-    display: block;
-    width: 70px;
-    height: 4px;
-    margin-top: 8px;
-    border-radius: 2px;
-    background: var(--gradient_neon);
-    box-shadow: 0 0 8px rgba(161, 0, 184, 0.8);
-}
-
 /* --- FOOTER --- */
 .footer_base {
     padding: 12px 0;
@@ -796,6 +777,16 @@ a {
     grid-template-columns: 105px minmax(140px, 1.2fr) 130px minmax(100px, 1fr) auto;
 }
 
+.note_head_base.with_size_base,
+.note_row_base.with_size_base {
+    grid-template-columns: 105px minmax(140px, 1.2fr) minmax(120px, 1fr) 85px auto;
+}
+
+.note_head_base.with_folder_base.with_size_base,
+.note_row_base.with_folder_base.with_size_base {
+    grid-template-columns: 105px minmax(140px, 1.2fr) 130px minmax(100px, 1fr) 85px auto;
+}
+
 .note_head_base {
     padding: 0 16px;
     font-size: 0.75rem;
@@ -833,6 +824,14 @@ a {
 
 .note_folder_base i {
     color: var(--neon_purple);
+}
+
+.note_size_base {
+    color: var(--text_soft);
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
 }
 
 .note_tags_base {
@@ -918,14 +917,93 @@ a {
     border-radius: 4px;
 }
 
-.preview_paper_base {
+/* Nachgebautes Noteboard (Dokument + Whiteboard-Elemente), per JS auf die Fensterbreite verkleinert */
+.preview_board_base {
+    position: relative;
+    overflow: hidden;
     text-align: left;
-    color: var(--text_main);
-    line-height: 1.6;
 }
 
-.preview_paper_base p {
-    margin: 0 0 10px;
+.preview_canvas_base {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+}
+
+.preview_doc_base {
+    padding: 30px 36px;
+    color: #f0f0f0;
+    font-size: 1.05rem;
+    line-height: 1.7;
+    word-break: break-word;
+}
+
+.preview_doc_base p {
+    margin: 0 0 0.6em;
+}
+
+.preview_doc_base ul, .preview_doc_base ol,
+.preview_el_base ul, .preview_el_base ol {
+    margin: 0.3em 0;
+    padding-left: 1.5em;
+}
+
+.preview_el_base {
+    position: absolute;
+    box-sizing: border-box;
+    transform-origin: center center;
+    line-height: 1.45;
+    word-break: break-word;
+}
+
+.preview_text_inner_base {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+.preview_sticky_base {
+    padding: 16px 14px;
+    border-radius: 3px 3px 3px 18px;
+    color: #1d1d24;
+    font-weight: 600;
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45), inset 0 -18px 30px -24px rgba(0, 0, 0, 0.35);
+}
+
+.preview_text_base {
+    padding: 6px 8px;
+    font-size: 1.05rem;
+}
+
+.preview_svg_base {
+    position: absolute;
+    inset: 0;
+}
+
+.preview_svg_base svg {
+    display: block;
+    overflow: visible;
+}
+
+.preview_label_base {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 12% 14%;
+    color: #fff;
+    text-align: center;
+    font-weight: 600;
+}
+
+.preview_image_base img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 4px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
 }
 
 .share_row_base {
@@ -1122,78 +1200,25 @@ a {
     animation: fadeIn 0.25s ease;
 }
 
-/* Demo: Noteboard */
-.note_toolbar_tools {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 14px;
+/* Demo: Noteboard (echtes Noteboard im iframe) */
+.demo_hint_tools {
+    margin: 14px 0 12px;
+    color: var(--text_soft);
+    font-size: 0.9rem;
 }
 
-.note_sep_tools {
-    width: 1px;
-    height: 24px;
-    margin: 0 4px;
-    background: rgba(255, 255, 255, 0.15);
+.demo_hint_tools i {
+    color: var(--neon_cyan);
 }
 
-.note_colors_tools {
-    display: flex;
-    gap: 6px;
-}
-
-.swatch_tools {
-    width: 22px;
-    height: 22px;
-    padding: 0;
-    border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    cursor: pointer;
-    transition: transform 0.1s;
-}
-
-.swatch_tools:hover {
-    transform: scale(1.15);
-}
-
-.note_board_tools {
-    position: relative;
-    min-height: 340px;
-    border-radius: var(--radius);
+.frame_tools {
+    display: block;
+    width: 100%;
+    height: 78vh;
+    min-height: 620px;
     border: 1px solid var(--border_soft);
-    background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
-    background-size: 24px 24px;
-    overflow: hidden;
-}
-
-.note_paper_tools {
-    min-height: 340px;
-    box-sizing: border-box;
-    padding: 22px 28px;
-    color: #f0f0f0;
-    line-height: 1.7;
-    outline: none;
-}
-
-.note_paper_tools h2 {
-    margin: 0 0 8px;
-    color: #fff;
-}
-
-.sticky_tools {
-    position: absolute;
-    width: 200px;
-    min-height: 120px;
-    box-sizing: border-box;
-    padding: 22px 14px 14px;
-    border-radius: 3px 3px 3px 18px;
-    color: #1d1d24;
-    font-weight: 600;
-    outline: none;
-    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45);
-    background-image: linear-gradient(rgba(0, 0, 0, 0.12) 18px, transparent 18px);
-    cursor: text;
+    border-radius: var(--radius);
+    background: transparent;
 }
 
 /* Demo: Kanban */
@@ -1347,6 +1372,72 @@ a {
 .folder_where_tools {
     color: var(--text_muted);
     font-size: 0.85rem;
+}
+
+/* Neu im Archiv gespeicherte Notiz kurz hervorheben */
+.folder_row_new_tools {
+    border-color: var(--neon_cyan);
+    box-shadow: 0 0 12px rgba(64, 201, 255, 0.45);
+    animation: fadeIn 0.4s ease;
+}
+
+/* Archiv: automatische Sortierung nach Datum erklären & ausprobieren */
+.archive_box_tools {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    border-radius: var(--radius);
+    border: 1px dashed rgba(64, 201, 255, 0.5);
+    background: rgba(64, 201, 255, 0.06);
+}
+
+.archive_info_tools {
+    display: flex;
+    gap: 10px;
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.5;
+}
+
+.archive_info_tools i {
+    margin-top: 3px;
+    color: var(--neon_cyan);
+}
+
+.archive_form_tools {
+    display: grid;
+    grid-template-columns: 170px minmax(0, 1fr) auto;
+    gap: 10px;
+}
+
+.archive_result_tools {
+    margin: 0;
+    color: var(--color_success);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.archive_result_tools:empty {
+    display: none;
+}
+
+.archive_group_tools {
+    margin: 8px 0 0;
+    color: var(--text_soft);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.archive_group_tools i {
+    color: var(--neon_purple);
+}
+
+.archive_sep_tools {
+    margin: 0 6px;
+    font-size: 0.65rem;
 }
 
 /* Demo: Kalender */
@@ -1587,21 +1678,28 @@ a {
     color: var(--text_soft);
 }
 
+/* Anmelde-Fenster (Pop-up, partials/anmelden_login.html) */
 .card_login {
-    width: 100%;
-    max-width: 400px;
-    margin: 20px auto 0;
-    padding: 36px 30px;
+    max-width: 420px;
+    padding: 30px 30px 26px;
 }
 
-.title_login {
-    margin: 0 0 10px;
-    font-size: 1.5rem;
-    letter-spacing: 2px;
-    text-align: center;
-    text-transform: uppercase;
-    color: #fff;
-    text-shadow: 0 0 10px rgba(161, 0, 184, 0.8);
+.tabs_login {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 6px;
+}
+
+/* Reiter sind normale Neon-Buttons; aktiv = button_active_base */
+.tab_login {
+    min-width: 0;
+}
+
+.error_list_login {
+    margin: 0;
+    padding-left: 18px;
+    text-align: left;
 }
 
 .error_login {
@@ -1630,24 +1728,123 @@ a {
                                     4a. Dashboard (_dashboard)
 ======================================================================================================= */
 
-.header_dashboard {
-    flex-direction: row;
+/* --- LEISTE: DASHBOARD ANPASSEN --- */
+.bar_dashboard {
+    display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 40px;
-    padding: 18px 30px;
+    gap: 16px;
+    min-height: 40px;
+}
+
+.bar_hint_dashboard {
+    margin: 0;
+    color: var(--text_soft);
+    font-size: 0.9rem;
+}
+
+.bar_hint_dashboard i {
+    color: var(--neon_cyan);
+}
+
+.bar_actions_dashboard {
+    display: flex;
+    gap: 12px;
+    margin-left: auto;
+}
+
+/* --- WIDGET-RASTER: 12 Spalten, Position/Größe setzt dashboard.js (grid-column / grid-row) --- */
+.grid_dashboard {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-auto-rows: 60px;
+    gap: var(--page_gap);
+}
+
+.grid_empty_dashboard {
+    min-height: 200px;
+    border-radius: var(--radius);
+    border: 2px dashed rgba(64, 201, 255, 0.3);
 }
 
 .widget_dashboard {
-    min-width: 200px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
 }
 
-.clock_dashboard {
-    flex-direction: column;
+/* Bearbeiten-Modus: Inhalte nicht anklickbar, ganzes Widget ist Griff zum Verschieben */
+.edit_mode_dashboard .widget_dashboard {
+    outline: 2px dashed rgba(64, 201, 255, 0.55);
+    outline-offset: -2px;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+}
+
+.edit_mode_dashboard .widget_dashboard * {
+    pointer-events: none;
+}
+
+.edit_mode_dashboard .widget_dashboard .remove_dashboard,
+.edit_mode_dashboard .widget_dashboard .resize_dashboard {
+    display: flex;
+    pointer-events: auto;
+}
+
+.widget_active_dashboard {
+    z-index: 5;
+    cursor: grabbing;
+    box-shadow: 0 0 14px rgba(161, 0, 184, 0.8), 0 0 24px rgba(0, 119, 182, 0.6);
+}
+
+.remove_dashboard,
+.resize_dashboard {
+    display: none;
+    position: absolute;
+    z-index: 2;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(10, 10, 16, 0.9);
+    color: #fff;
+    font-size: 0.75rem;
+}
+
+.remove_dashboard {
+    top: 6px;
+    right: 6px;
+    cursor: pointer;
+}
+
+.remove_dashboard:hover {
+    border-color: var(--color_danger);
+    color: var(--color_danger);
+}
+
+.resize_dashboard {
+    right: 6px;
+    bottom: 6px;
+    cursor: nwse-resize;
+    transform: rotate(90deg);
+}
+
+.resize_dashboard:hover {
+    border-color: var(--neon_cyan);
+    color: var(--neon_cyan);
+}
+
+/* --- UHRZEIT · BEGRÜSSUNG · WETTER --- */
+.clock_dashboard,
+.greeting_dashboard {
+    justify-content: center;
+    align-items: center;
     gap: 2px;
+    text-align: center;
 }
 
 .clock_time_dashboard {
@@ -1659,10 +1856,6 @@ a {
 
 .clock_date_dashboard {
     color: #a0a5b5;
-}
-
-.greeting_dashboard {
-    text-align: center;
 }
 
 .greeting_title_dashboard {
@@ -1678,7 +1871,10 @@ a {
 }
 
 .weather_dashboard {
-    justify-content: flex-end;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
 }
 
 .weather_icon_dashboard {
@@ -1710,11 +1906,149 @@ a {
     opacity: 1;
 }
 
-.grid_dashboard {
+/* --- LISTEN: NÄCHSTE TERMINE · LETZTE NOTIZEN --- */
+.list_dashboard {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.item_link_dashboard {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border_soft);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text_main);
+    text-decoration: none;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.item_link_dashboard:hover {
+    border-color: rgba(64, 201, 255, 0.5);
+    background: rgba(64, 201, 255, 0.06);
+}
+
+.item_link_dashboard > i {
+    color: var(--neon_cyan);
+}
+
+.item_important_dashboard .item_link_dashboard {
+    border-color: rgba(255, 77, 109, 0.35);
+}
+
+.item_date_dashboard {
+    flex-shrink: 0;
+    color: var(--neon_cyan);
+    font-size: 0.85rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.item_text_dashboard {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+
+.item_link_dashboard > .item_flag_dashboard {
+    color: var(--color_danger);
+}
+
+/* --- SCHNELLNOTIZ --- */
+.quicknote_dashboard {
+    flex: 1;
+    min-height: 60px;
+    resize: none;
+    line-height: 1.5;
+}
+
+.quick_save_dashboard {
+    align-self: flex-end;
+}
+
+.quick_warn_dashboard {
+    color: var(--color_warning);
+}
+
+/* --- KANBAN-ÜBERBLICK --- */
+.kanban_stats_dashboard {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--page_gap);
-    align-items: start;
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+    gap: 10px;
+}
+
+.stat_dashboard {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 10px 6px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border_soft);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.stat_count_dashboard {
+    font-size: 1.6rem;
+    font-weight: 800;
+    color: var(--neon_cyan);
+}
+
+.stat_important_dashboard .stat_count_dashboard {
+    color: var(--color_danger);
+}
+
+.stat_done_dashboard .stat_count_dashboard {
+    color: var(--color_success);
+}
+
+.stat_label_dashboard {
+    color: var(--text_soft);
+    font-size: 0.8rem;
+    text-align: center;
+}
+
+/* --- MODAL: WIDGET HINZUFÜGEN --- */
+.add_list_dashboard {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.add_item_dashboard {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border_soft);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text_main);
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.add_item_dashboard:hover {
+    border-color: var(--neon_cyan);
+    background: rgba(64, 201, 255, 0.08);
+}
+
+.add_item_dashboard i {
+    width: 20px;
+    color: var(--neon_cyan);
 }
 
 /* Wichtige Aufgaben */
@@ -2185,8 +2519,88 @@ a {
     text-overflow: ellipsis;
 }
 
-.folder_card_archive_ordner .folder_label_ordner {
-    background: rgba(161, 0, 184, 0.4);         /* Archiv in Lila hervorgehoben */
+.folder_card_fixed_ordner .folder_label_ordner {
+    background: rgba(161, 0, 184, 0.4);         /* Feste Ordner (Archiv, Schnellnotizen) in Lila hervorgehoben */
+}
+
+/* --- SCHNELLNOTIZEN: Notizblätter an der Wand (Farbe kommt vom Server, immer gut lesbar) --- */
+.quick_grid_ordner {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 26px 22px;
+    padding: 10px 6px 20px;
+}
+
+.quick_card_ordner {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 170px;
+    max-height: 320px;
+    padding: 12px 14px 16px;
+    border-radius: 3px 3px 3px 18px;
+    color: #1d1d24;
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45), inset 0 -18px 30px -24px rgba(0, 0, 0, 0.35);
+    transform: rotate(-1.5deg);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+/* Leicht schief wie echte Zettel – jedes Blatt ein bisschen anders */
+.quick_card_ordner:nth-child(3n + 2) { transform: rotate(1.2deg); }
+.quick_card_ordner:nth-child(3n + 3) { transform: rotate(-0.6deg); }
+.quick_card_ordner:nth-child(4n + 4) { transform: rotate(2deg); }
+
+.quick_card_ordner:hover {
+    z-index: 1;
+    transform: rotate(0deg) scale(1.03);
+    box-shadow: 0 14px 28px rgba(0, 0, 0, 0.55);
+}
+
+.quick_head_ordner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(29, 29, 36, 0.2);
+}
+
+.quick_date_ordner {
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.quick_delete_ordner {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(29, 29, 36, 0.12);
+    color: #1d1d24;
+    cursor: pointer;
+    opacity: 0.55;
+    transition: opacity 0.2s, background 0.2s, color 0.2s;
+}
+
+.quick_card_ordner:hover .quick_delete_ordner {
+    opacity: 1;
+}
+
+.quick_delete_ordner:hover {
+    background: #b0102e;
+    color: #fff;
+}
+
+.quick_text_ordner {
+    margin: 0;
+    overflow-y: auto;
+    color: #1d1d24;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    scrollbar-width: thin;
 }
 
 .folder_lock_ordner {
@@ -3442,18 +3856,19 @@ button.crumb_ordner:hover {
 }
 
 .meta_noteboard .input_base {
-    padding: 9px 12px;
+    height: 42px;                               /* Datum, Thema und Tags exakt gleich hoch */
+    padding: 0 12px;
     color-scheme: dark;                         /* Dunkler Kalender beim Datumsfeld */
 }
 
-/* Tag-Eingabe mit "Chips" */
+/* Tag-Eingabe mit "Chips" – bleibt einzeilig, bei vielen Tags waagrecht scrollbar */
 .tags_noteboard {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 6px;
-    min-height: 41px;
-    padding: 5px 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
     cursor: text;
 }
 
@@ -3464,15 +3879,16 @@ button.crumb_ordner:hover {
     outline: none;
     background: transparent;
     color: #fff;
-    font-size: 0.95rem;
-    padding: 4px 0;
+    font: inherit;
+    padding: 0;
 }
 
 .tags_noteboard input::placeholder {
-    color: rgba(255, 255, 255, 0.2);
+    color: rgba(255, 255, 255, 0.25);
 }
 
 .tag_chip_noteboard {
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -3502,12 +3918,6 @@ button.crumb_ordner:hover {
 
 .header_actions_noteboard > span {
     display: inline-flex;
-}
-
-.tool_noteboard.info_btn_noteboard {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
 }
 
 /* Entwurf-Anzeige (automatisch gesichert) */
@@ -3607,22 +4017,12 @@ button.crumb_ordner:hover {
     pointer-events: none;
 }
 
-/* Text-Werkzeuge (rechte Leiste) vertikal mittig */
+/* Werkzeuge beider Leisten vertikal mittig */
 .sidebar_center_noteboard {
     justify-content: center;
 }
 
-/* --- INFO-ANZEIGE (Tooltip-Grundregeln in _base) --- */
-/* Info-Modus: alle Erklärungen gleichzeitig sichtbar */
-.info_mode_noteboard [data-tip]::after {
-    opacity: 1;
-    visibility: visible;
-    transition-delay: 0s;
-    border-color: #a100b8;
-    box-shadow: 0 0 8px rgba(161, 0, 184, 0.7), 0 0 16px rgba(0, 119, 182, 0.4);
-}
-
-/* Offene Pop-ups verdecken die Info-Anzeige nicht */
+/* Bei offenem Pop-up keinen Tooltip darüber anzeigen */
 .pop_wrap_noteboard:has(.pop_open_noteboard) [data-tip]::after {
     opacity: 0;
     visibility: hidden;
@@ -3751,6 +4151,47 @@ button.crumb_ordner:hover {
 .swatch_noteboard:hover {
     transform: scale(1.15);
     border-color: #40c9ff;
+}
+
+/* Rechtschreibprüfung: Sprachkürzel am Werkzeug und in der Auswahl */
+.tool_lang_noteboard {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    padding: 0 3px;
+    border-radius: 3px;
+    background: rgba(64, 201, 255, 0.85);
+    color: #000;
+    font-size: 0.55rem;
+    font-weight: 800;
+    line-height: 1.4;
+    pointer-events: none;
+}
+
+.tool_off_noteboard .tool_lang_noteboard {
+    background: rgba(255, 255, 255, 0.35);
+}
+
+.flag_noteboard {
+    display: inline-block;
+    min-width: 22px;
+    margin-right: 4px;
+    border-radius: 3px;
+    background: rgba(64, 201, 255, 0.2);
+    color: #40c9ff;
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-align: center;
+}
+
+.pop_btn_active_noteboard {
+    border-color: #40c9ff;
+    background: rgba(64, 201, 255, 0.15);
+    color: #fff;
+}
+
+.pop_note_noteboard {
+    max-width: 190px;
 }
 
 .swatch_active_noteboard {

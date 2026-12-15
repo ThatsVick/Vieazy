@@ -64,6 +64,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'core.context_processors.static_version',   # ?v=... gegen veraltete CSS/JS im Browser-Cache
             ],
         },
     },
@@ -105,7 +106,7 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'de'
 
 TIME_ZONE = 'UTC'
 
@@ -135,6 +136,7 @@ MAILERS = {
 
 # Wohin wird der Nutzer nach erfolgreichem Login geleitet?
 LOGIN_REDIRECT_URL = 'dashboard'  # Name der URL für die Eingeloggten-Seite
+LOGIN_URL = 'login'                 # Nicht angemeldet -> /login/ (Startseite mit offenem Anmelde-Fenster)
 
 # Wohin wird der Nutzer geleitet, wenn er sich ausloggt?
 LOGOUT_REDIRECT_URL = 'login'     # Name der URL für die Login-Seite

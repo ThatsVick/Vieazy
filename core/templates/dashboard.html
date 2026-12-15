@@ -5,23 +5,44 @@
 
 {% block content %}
 
-<div class="page_base" id="page_dashboard">
+<div class="page_base" id="page_dashboard"
+     data-noteboard-url="{% url 'noteboard' %}" data-kalender-url="{% url 'kalender' %}"
+     data-quick-url="{% url 'schnellnotizen_api' %}" data-ordner-url="{% url 'ordner' %}">
 
-    <!-- ================= KOPF: UHRZEIT · BEGRÜSSUNG · WETTER ================= -->
-    <section class="card_base header_dashboard">
-        <div class="widget_dashboard clock_dashboard">
+    <!-- ================= LEISTE: DASHBOARD ANPASSEN ================= -->
+    <div class="bar_dashboard">
+        <p class="bar_hint_dashboard hidden_base" id="edit_hint_dashboard">
+            <i class="fas fa-up-down-left-right"></i> Widgets ziehen zum Verschieben, Ecke unten rechts zum Skalieren,
+            <i class="fas fa-xmark"></i> zum Entfernen.
+        </p>
+        <div class="bar_actions_dashboard">
+            <button type="button" class="button_neon_base button_small_base hidden_base" id="add_btn_dashboard"><i class="fas fa-plus"></i>&nbsp; Widget hinzufügen</button>
+            <button type="button" class="button_neon_base button_small_base hidden_base" id="reset_btn_dashboard"><i class="fas fa-rotate-left"></i>&nbsp; Zurücksetzen</button>
+            <button type="button" class="button_neon_base button_small_base" id="edit_btn_dashboard"><i class="fas fa-table-cells-large"></i>&nbsp; Dashboard anpassen</button>
+        </div>
+    </div>
+
+    <!-- ================= WIDGET-RASTER =================
+         Jedes Widget hat data-widget="<id>". Welche angezeigt werden und wo, steht im gespeicherten Layout
+         (dashboard.js). Nicht benutzte Widgets bleiben versteckt und können über "Widget hinzufügen" kommen. -->
+    <div class="grid_dashboard" id="grid_dashboard">
+
+        <!-- Uhrzeit & Datum -->
+        <section class="card_base widget_dashboard clock_dashboard hidden_base" data-widget="clock">
             <div id="clock_dashboard" class="clock_time_dashboard">--:--</div>
             <div id="date_dashboard" class="clock_date_dashboard">--.--.----</div>
-        </div>
+        </section>
 
-        <div class="greeting_dashboard">
+        <!-- Begrüßung -->
+        <section class="card_base widget_dashboard greeting_dashboard hidden_base" data-widget="greeting">
             <h1 class="greeting_title_dashboard">
                 <span id="greeting_dashboard">Guten Tag</span>, {{ request.user.username|default:"Operator" }}!
             </h1>
             <p class="greeting_subtitle_dashboard">Systeme sind hochgefahren. Bereit loszulegen.</p>
-        </div>
+        </section>
 
-        <div class="widget_dashboard weather_dashboard">
+        <!-- Wetter -->
+        <section class="card_base widget_dashboard weather_dashboard hidden_base" data-widget="weather">
             <span id="weather_icon_dashboard" class="weather_icon_dashboard">☀️</span>
             <div>
                 <div id="weather_temp_dashboard" class="weather_temp_dashboard">-- °C</div>
@@ -29,13 +50,10 @@
                     <span id="weather_city_dashboard">Berlin</span> <i class="fas fa-pen"></i>
                 </a>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <div class="grid_dashboard">
-
-        <!-- ================= WICHTIGE AUFGABEN ================= -->
-        <section class="card_base">
+        <!-- Wichtige Aufgaben -->
+        <section class="card_base widget_dashboard hidden_base" data-widget="tasks">
             <header class="card_header_base">
                 <span class="card_icon_base"><i class="fas fa-circle-exclamation"></i></span>
                 <div class="card_heading_base">
@@ -47,8 +65,8 @@
             <ul class="tasks_dashboard" id="tasks_dashboard"></ul>
         </section>
 
-        <!-- ================= UPDATES & NEUIGKEITEN ================= -->
-        <section class="card_base">
+        <!-- Updates & Neuigkeiten -->
+        <section class="card_base widget_dashboard hidden_base" data-widget="updates">
             <header class="card_header_base">
                 <span class="card_icon_base"><i class="fas fa-bullhorn"></i></span>
                 <div class="card_heading_base">
@@ -90,12 +108,79 @@
                 </li>
             </ul>
         </section>
+
+        <!-- Nächste Termine -->
+        <section class="card_base widget_dashboard hidden_base" data-widget="events">
+            <header class="card_header_base">
+                <span class="card_icon_base"><i class="fas fa-calendar-days"></i></span>
+                <div class="card_heading_base">
+                    <h2 class="card_title_base">Nächste Termine</h2>
+                    <span class="card_subtitle_base">Offene Aufgaben &amp; Ereignisse aus dem Kalender</span>
+                </div>
+                <a href="{% url 'kalender' %}" class="icon_btn_base" title="Zum Kalender"><i class="fas fa-arrow-right"></i></a>
+            </header>
+            <ul class="list_dashboard" id="events_dashboard"></ul>
+        </section>
+
+        <!-- Zuletzt gespeicherte Notizen -->
+        <section class="card_base widget_dashboard hidden_base" data-widget="notes">
+            <header class="card_header_base">
+                <span class="card_icon_base"><i class="fas fa-note-sticky"></i></span>
+                <div class="card_heading_base">
+                    <h2 class="card_title_base">Letzte Notizen</h2>
+                    <span class="card_subtitle_base">Zuletzt gespeichert</span>
+                </div>
+                <a href="{% url 'ordner' %}" class="icon_btn_base" title="Zu den Ordnern"><i class="fas fa-arrow-right"></i></a>
+            </header>
+            <ul class="list_dashboard" id="notes_dashboard"></ul>
+        </section>
+
+        <!-- Schnellnotiz -->
+        <section class="card_base widget_dashboard hidden_base" data-widget="quicknote">
+            <header class="card_header_base">
+                <span class="card_icon_base"><i class="fas fa-pen"></i></span>
+                <div class="card_heading_base">
+                    <h2 class="card_title_base">Schnellnotiz</h2>
+                    <span class="card_subtitle_base quick_status_dashboard" id="quick_status_dashboard">Wird geladen …</span>
+                </div>
+                <a href="{% url 'ordner' %}?ordner=schnellnotizen" class="icon_btn_base" title="Alle Schnellnotizen"><i class="fas fa-arrow-right"></i></a>
+            </header>
+            <textarea class="input_base quicknote_dashboard" id="quicknote_dashboard" placeholder="Kurz etwas notieren …"
+                      maxlength="5000" aria-label="Schnellnotiz" disabled></textarea>
+            <button type="button" class="button_neon_base button_small_base quick_save_dashboard" id="quick_save_dashboard" disabled>
+                <i class="fas fa-note-sticky"></i>&nbsp; Als Notiz speichern
+            </button>
+        </section>
+
+        <!-- Kanban-Überblick -->
+        <section class="card_base widget_dashboard hidden_base" data-widget="kanban">
+            <header class="card_header_base">
+                <span class="card_icon_base"><i class="fas fa-table-columns"></i></span>
+                <div class="card_heading_base">
+                    <h2 class="card_title_base">Kanban-Überblick</h2>
+                    <span class="card_subtitle_base">Karten pro Spalte</span>
+                </div>
+                <a href="{% url 'kanban' %}" class="icon_btn_base" title="Zum Kanban"><i class="fas fa-arrow-right"></i></a>
+            </header>
+            <div class="kanban_stats_dashboard" id="kanban_dashboard"></div>
+        </section>
+    </div>
+</div>
+
+
+<!-- ================= MODAL: WIDGET HINZUFÜGEN ================= -->
+<div class="modal_overlay_base hidden_base" id="add_modal_dashboard">
+    <div class="modal_card_base">
+        <button type="button" class="modal_close_base" data-close-modal title="Schließen"><i class="fas fa-times"></i></button>
+        <h3>Widget hinzufügen</h3>
+        <div class="add_list_dashboard" id="add_list_dashboard"></div>
     </div>
 </div>
 
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/aufgaben_base.js' %}"></script>
-<script src="{% static 'js/dashboard.js' %}"></script>
+<script src="{% static 'js/notizen_base.js' %}?v={{ static_version }}"></script>
+<script src="{% static 'js/aufgaben_base.js' %}?v={{ static_version }}"></script>
+<script src="{% static 'js/dashboard.js' %}?v={{ static_version }}"></script>
 {% endblock %}

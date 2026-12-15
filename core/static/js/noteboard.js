@@ -22,6 +22,10 @@
 
     const { $, el, iconEl, showToast, openModal, closeModal, openConfirm, STORAGE, loadJson, saveJson } = window.VZ;
 
+    // Demo-Modus (Tools-Seite, eingebettet): alles ausprobierbar, aber NICHTS wird gespeichert (kein localStorage)
+    const DEMO = page.dataset.demo === "true";
+    const DEMO_HINT = "Demo: Hier wird nichts gespeichert – melde dich an, um Notizen zu speichern.";
+
     // =====================================================================================================
     //                                      Konstanten
     // =====================================================================================================
@@ -34,16 +38,7 @@
                               "#a5d6a7", "#555555", "#990000", "#0044cc", "#006600", "#550099", "#996600"];
     const UNDERLINE_COLORS = ["#ff4d6d", "#ffb347", "#fff59d", "#2ee59d", "#40c9ff", "#a100b8", "#ffffff"];
 
-    const SHAPES = {
-        line:       { label: "Linie",             icon: "fas fa-minus",             w: 220, h: 40,  closed: false },
-        arrow:      { label: "Pfeil",             icon: "fas fa-arrow-right-long",  w: 220, h: 40,  closed: false },
-        elbow:      { label: "Gewinkelter Pfeil", icon: "fas fa-arrow-turn-down",   w: 200, h: 120, closed: false },
-        blockarrow: { label: "Blockpfeil",        icon: "fas fa-play",              w: 200, h: 100, closed: true },
-        rect:       { label: "Rechteck",          icon: "far fa-square",            w: 200, h: 120, closed: true },
-        oval:       { label: "Oval",              icon: "far fa-circle",            w: 180, h: 120, closed: true },
-        diamond:    { label: "Raute",             icon: "fas fa-diamond",           w: 160, h: 140, closed: true },
-        triangle:   { label: "Dreieck",           icon: "fas fa-caret-up",          w: 160, h: 140, closed: true },
-    };
+    const SHAPES = window.VZ.SHAPES;   // Formen und ihr SVG liegen in notizen_base.js (auch für die Vorschau)
 
     const DEFAULT_SIZE = { sticky: [200, 200], text: [260, 56] };
     const MIN_SIZE = 24;
@@ -118,53 +113,6 @@
     function setStatus(text) {
         statusBar.textContent = text || "";
         statusBar.classList.toggle("hidden_base", !text);
-    }
-
-    // =====================================================================================================
-    //                                      Formen (SVG)
-    // =====================================================================================================
-
-    // Zeichnet die Form in echten Pixel-Koordinaten, damit Pfeilspitzen beim Skalieren nicht verzerren
-    function shapeSvg(shape, w, h, color) {
-        const sw = 3;                     // Strichstärke
-        const p = sw + 1;                 // Innenabstand
-        const a = Math.min(16, w / 3, h); // Größe der Pfeilspitze
-        const head = (x, y) => `<polygon points="${x},${y} ${x - a},${y - a * 0.6} ${x - a},${y + a * 0.6}" fill="${color}" />`;
-        const common = `stroke="${color}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"`;
-        const filled = `${common} fill="${color}" fill-opacity="0.18"`;
-        let inner = "";
-
-        switch (shape) {
-            case "line":
-                inner = `<line x1="${p}" y1="${h / 2}" x2="${w - p}" y2="${h / 2}" ${common} />`;
-                break;
-            case "arrow":
-                inner = `<line x1="${p}" y1="${h / 2}" x2="${w - p - a + 2}" y2="${h / 2}" ${common} />${head(w - p, h / 2)}`;
-                break;
-            case "elbow": {
-                const y1 = p + 6, y2 = h - p - a * 0.6;
-                inner = `<path d="M ${p} ${y1} H ${w / 2} V ${y2} H ${w - p - a + 2}" fill="none" ${common} />${head(w - p, y2)}`;
-                break;
-            }
-            case "blockarrow": {
-                const tip = w - Math.min(w * 0.4, h * 0.7);
-                inner = `<polygon points="${p},${h * 0.3} ${tip},${h * 0.3} ${tip},${p} ${w - p},${h / 2} ${tip},${h - p} ${tip},${h * 0.7} ${p},${h * 0.7}" ${filled} />`;
-                break;
-            }
-            case "rect":
-                inner = `<rect x="${p}" y="${p}" width="${w - 2 * p}" height="${h - 2 * p}" rx="8" ${filled} />`;
-                break;
-            case "oval":
-                inner = `<ellipse cx="${w / 2}" cy="${h / 2}" rx="${w / 2 - p}" ry="${h / 2 - p}" ${filled} />`;
-                break;
-            case "diamond":
-                inner = `<polygon points="${w / 2},${p} ${w - p},${h / 2} ${w / 2},${h - p} ${p},${h / 2}" ${filled} />`;
-                break;
-            case "triangle":
-                inner = `<polygon points="${w / 2},${p} ${w - p},${h - p} ${p},${h - p}" ${filled} />`;
-                break;
-        }
-        return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
     }
 
     // =====================================================================================================
@@ -247,7 +195,7 @@
         const body = node.querySelector(".el_body_noteboard");
         if (data.type === "sticky") body.style.background = color;
         if (data.type === "text") node.style.color = color;
-        if (data.type === "shape") node.querySelector(".el_svg_noteboard").innerHTML = shapeSvg(data.shape, data.w, data.h, color);
+        if (data.type === "shape") node.querySelector(".el_svg_noteboard").innerHTML = window.VZ.shapeSvg(data.shape, data.w, data.h, color);
     }
 
     // Textfelder wachsen mit ihrem Inhalt nach unten
@@ -903,7 +851,43 @@
     });
 
     // =====================================================================================================
-    //                                      Kopfzeile: Datum, Thema, Tags, Info
+    //                                      Rechtschreibprüfung (Deutsch / Englisch / Aus)
+    // =====================================================================================================
+    // Nutzt die Prüfung des Browsers: lang + spellcheck am Board gelten für Dokument UND alle Elemente.
+    // Die Wahl wird gemerkt (nicht in der Demo).
+
+    const SPELL_LANGS = { de: "DE", en: "EN", off: "AUS" };
+
+    function applySpell(lang) {
+        if (!SPELL_LANGS[lang]) lang = "de";
+        board.lang = lang === "off" ? "de" : lang;
+        board.spellcheck = lang !== "off";
+        $("spell_lang_noteboard").textContent = SPELL_LANGS[lang];
+        $("spell_btn_noteboard").classList.toggle("tool_off_noteboard", lang === "off");
+        document.querySelectorAll("[data-spell]").forEach(btn => btn.classList.toggle("pop_btn_active_noteboard", btn.dataset.spell === lang));
+        // Browser prüft neu, sobald der Text einmal den Fokus wechselt
+        const active = document.activeElement;
+        if (active && board.contains(active)) {
+            const sel = window.getSelection();
+            const range = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+            active.blur();
+            active.focus({ preventScroll: true });
+            if (range) { sel.removeAllRanges(); sel.addRange(range); }
+        }
+    }
+
+    document.querySelectorAll("[data-spell]").forEach(btn => {
+        btn.addEventListener("click", () => {
+            applySpell(btn.dataset.spell);
+            if (!DEMO) saveJson(STORAGE.spellLang, btn.dataset.spell);
+            closePopovers();
+        });
+    });
+
+    applySpell(DEMO ? "de" : loadJson(STORAGE.spellLang, "de"));
+
+    // =====================================================================================================
+    //                                      Kopfzeile: Datum, Thema, Tags
     // =====================================================================================================
 
     $("date_noteboard").value = window.VZ.toIso ? window.VZ.toIso(new Date()) : new Date().toISOString().slice(0, 10);
@@ -961,13 +945,6 @@
     $("tag_input_noteboard").addEventListener("blur", addTagFromInput);
     $("tags_noteboard").addEventListener("click", (e) => { if (e.target === e.currentTarget) $("tag_input_noteboard").focus(); });
 
-    // Info-Anzeige: alle Erklärungen auf einmal einblenden
-    $("info_btn_noteboard").addEventListener("click", () => {
-        const on = page.classList.toggle("info_mode_noteboard");
-        $("info_btn_noteboard").classList.toggle("tool_on_noteboard", on);
-        $("info_btn_noteboard").setAttribute("aria-pressed", on);
-    });
-
     // =====================================================================================================
     //                                      Entwurf (automatisch) & Speichern
     // =====================================================================================================
@@ -987,12 +964,12 @@
             theme: $("theme_noteboard").value.trim(),
             tags: [...tags],
             content: doc.innerHTML,
-            board: { elements: elements.map(e => ({ ...e })) },
+            board: { width: board.clientWidth, elements: elements.map(e => ({ ...e })) },
         };
     }
 
     function saveDraft() {
-        if (!dirty) return;
+        if (!dirty || DEMO) return;
         draftOk = saveJson(STORAGE.noteDraft, { state: snapshot(), noteId: currentNoteId, folder: currentFolder, savedAt: Date.now() });
         if (draftOk) setDraftStatus(`Entwurf gesichert ${timeNow()}`);
         else setDraftStatus("Entwurf zu groß – bitte speichern!", true);
@@ -1000,6 +977,7 @@
 
     function clearDraft() {
         clearTimeout(draftTimer);
+        if (DEMO) return;
         localStorage.removeItem(STORAGE.noteDraft);
         draftOk = true;
     }
@@ -1045,6 +1023,7 @@
     }
 
     function saveNote(folder) {
+        if (DEMO) { showToast(DEMO_HINT, "info"); return false; }
         stopEdit();
         const state = snapshot();
         if (!state.theme) {
@@ -1076,6 +1055,7 @@
 
     // ---------------------------------------------------------------- Speichern unter
     function openSaveAs() {
+        if (DEMO) return showToast(DEMO_HINT, "info");
         const folders = loadJson(STORAGE.folders, []).map(f => (typeof f === "string" ? f : f.name));
         const select = $("folder_select_noteboard");
         select.innerHTML = "";
@@ -1097,7 +1077,8 @@
 
         if (newName) {
             const folders = loadJson(STORAGE.folders, []).map(f => (typeof f === "string" ? { id: Date.now(), name: f } : f));
-            const exists = newName.toLowerCase() === ARCHIVE.toLowerCase() || folders.some(f => f.name.toLowerCase() === newName.toLowerCase());
+            const fixedNames = [ARCHIVE, window.VZ.QUICK_FOLDER || "Schnellnotizen"].map(n => n.toLowerCase());
+            const exists = fixedNames.includes(newName.toLowerCase()) || folders.some(f => f.name.toLowerCase() === newName.toLowerCase());
             if (exists) {
                 error.textContent = "Diesen Ordner gibt es schon – wähle ihn oben aus.";
                 error.classList.remove("hidden_base");
@@ -1206,7 +1187,7 @@
 
     // Beim Verlassen: Entwurf sofort sichern. Nur wenn das nicht klappt (Speicher voll), warnt der Browser.
     window.addEventListener("beforeunload", (e) => {
-        if (!dirty) return;
+        if (!dirty || DEMO) return;
         saveDraft();
         if (draftOk) return;
         e.preventDefault();
@@ -1217,7 +1198,53 @@
     //                                      Notiz laden (?note=<id>) & Zustand
     // =====================================================================================================
 
+    // Beispielinhalt der Demo: zeigt möglichst alle Möglichkeiten auf einmal
+    const DEMO_IMAGE = "data:image/svg+xml," + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><defs><linearGradient id="g" x1="0" x2="1">' +
+        '<stop offset="0" stop-color="#a100b8"/><stop offset="1" stop-color="#0077b6"/></linearGradient></defs>' +
+        '<rect width="320" height="180" rx="10" fill="url(#g)"/><circle cx="250" cy="55" r="24" fill="#fff59d"/>' +
+        '<path d="M0 180 L90 90 L150 140 L210 80 L320 180 Z" fill="#1d1d24" opacity="0.6"/>' +
+        '<text x="20" y="40" font-family="sans-serif" font-size="20" font-weight="700" fill="#fff">Bild (max. 1280×720)</text></svg>');
+
+    const DEMO_STATE = {
+        date: window.VZ.toIso(new Date()),
+        theme: "Noteboard ausprobieren",
+        tags: ["Demo", "Ideen"],
+        content:
+            "<h2>Willkommen im Noteboard 👋</h2>" +
+            "<p>Schreib hier wie in einem Dokument. Markiere Text und nutze die <b>rechte Leiste</b>:</p>" +
+            "<ul><li><b>Fett</b>, <i>kursiv</i>, <s>durchgestrichen</s>, <u>unterstrichen</u> " +
+            "und <span style=\"text-decoration: underline; text-decoration-color: #ff4d6d; text-decoration-thickness: 2px;\">farbig unterstrichen</span></li>" +
+            "<li><span style=\"color: #40c9ff;\">Textfarbe</span> und <span style=\"background-color: #fff59d; color: #1d1d24;\">farbiger Hintergrund</span></li>" +
+            "<li><font size=\"2\">klein</font>, normal, <font size=\"5\">groß</font> und <font size=\"6\">riesig</font></li></ul>" +
+            "<ol><li>Links: Notizblätter, Textfelder, Formen und Bilder hinzufügen</li>" +
+            "<li>Elemente anklicken: verschieben, an den Ecken skalieren, oben drehen, einfärben</li>" +
+            "<li>Maus kurz über ein Werkzeug halten – zeigt, was es macht</li></ol>" +
+            "<p style=\"text-align: center;\">Ausrichtung: mittig …</p><p style=\"text-align: right;\">… oder rechts</p>",
+        board: { elements: [
+            { type: "sticky", x: 40,  y: 470, w: 200, h: 170, rot: -3, z: 1, color: "#fff59d", html: "Notizblatt 📌<br>Doppelklick zum Schreiben" },
+            { type: "sticky", x: 270, y: 490, w: 190, h: 160, rot: 2,  z: 2, color: "#f78fe0", html: "Eigene Farben über die Farbauswahl" },
+            { type: "sticky", x: 490, y: 470, w: 190, h: 160, rot: -1, z: 3, color: "#8ab4f8", html: "<b>Fett</b> und <i>kursiv</i> geht auch hier" },
+            { type: "text",   x: 720, y: 470, w: 260, h: 60,  rot: 0,  z: 4, color: "#2ee59d", html: "Freies Textfeld – frei platzierbar" },
+            { type: "shape",  shape: "rect",       x: 40,  y: 690, w: 200, h: 110, rot: 0, z: 5, color: "#40c9ff", html: "Rechteck mit Text" },
+            { type: "shape",  shape: "arrow",      x: 250, y: 725, w: 120, h: 40,  rot: 0, z: 6, color: "#ffffff", html: "" },
+            { type: "shape",  shape: "oval",       x: 380, y: 690, w: 180, h: 110, rot: 0, z: 7, color: "#a100b8", html: "Oval" },
+            { type: "shape",  shape: "diamond",    x: 590, y: 680, w: 150, h: 130, rot: 0, z: 8, color: "#ffb347", html: "Raute" },
+            { type: "shape",  shape: "triangle",   x: 770, y: 680, w: 140, h: 130, rot: 0, z: 9, color: "#2ee59d", html: "" },
+            { type: "shape",  shape: "blockarrow", x: 40,  y: 840, w: 180, h: 90,  rot: 0, z: 10, color: "#ff4d6d", html: "Blockpfeil" },
+            { type: "shape",  shape: "elbow",      x: 250, y: 830, w: 160, h: 100, rot: 0, z: 11, color: "#e6b3ff", html: "" },
+            { type: "shape",  shape: "line",       x: 430, y: 860, w: 160, h: 40,  rot: -12, z: 12, color: "#fff59d", html: "" },
+            { type: "image",  x: 620, y: 830, w: 320, h: 180, rot: 0, z: 13, src: DEMO_IMAGE },
+        ] },
+    };
+
     function loadInitialState() {
+        if (DEMO) {
+            applyState(DEMO_STATE);
+            dirty = false;
+            setDraftStatus("Demo – nichts wird gespeichert", true);
+            return;
+        }
         const id = new URLSearchParams(window.location.search).get("note");
         const draft = loadJson(STORAGE.noteDraft, null);
         const draftMatches = draft && draft.state && String(draft.noteId || "") === String(id || "");

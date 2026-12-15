@@ -5,11 +5,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}vieazy{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v={{ static_version }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 </head>
 <body class="body_base {% block body_class %}{% endblock %}">
 
+    {% block nav %}
     <!-- ================= NAVIGATION ================= -->
     <header class="nav_base">
         <div class="nav_left_base">
@@ -44,16 +45,19 @@
                 </form>
                 <button type="button" class="button_neon_base button_nav_base" id="logout_btn_base">Abmelden</button>
             {% else %}
-                <a href="{% url 'login' %}" class="button_neon_base button_nav_base {% if request.resolver_match.url_name == 'login' %}button_active_base{% endif %}">Anmelden</a>
+                <!-- Öffnet das Anmelde-Fenster (ohne JS: Seite /login/) -->
+                <a href="{% url 'login' %}" class="button_neon_base button_nav_base" id="login_btn_base">Anmelden</a>
             {% endif %}
         </div>
     </header>
+    {% endblock %}
 
     <!-- ================= INHALT ================= -->
     <main class="main_base">
         {% block content %}{% endblock %}
     </main>
 
+    {% block footer %}
     <!-- ================= FOOTER ================= -->
     <footer class="footer_base">
         <nav class="footer_nav_base">
@@ -62,6 +66,7 @@
             <a href="#" class="footer_link_base">AGB</a>
         </nav>
     </footer>
+    {% endblock %}
 
     {% if user.is_authenticated %}
     <!-- ================= MODAL: ABMELDEN ================= -->
@@ -77,10 +82,15 @@
     </div>
     {% endif %}
 
+    {% if not user.is_authenticated %}
+    <!-- ================= MODAL: ANMELDEN / REGISTRIEREN ================= -->
+    {% include 'partials/anmelden_login.html' %}
+    {% endif %}
+
     <!-- Gemeinsame Bausteine (Bestätigen-Modal + Toast) -->
     {% include 'partials/modals_base.html' %}
 
-    <script src="{% static 'js/base.js' %}"></script>
+    <script src="{% static 'js/base.js' %}?v={{ static_version }}"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

@@ -19,7 +19,10 @@
         kanbanTasks: "kanban_tasks",        // Kanban-Karten
         kanbanColumns: "kanban_columns",    // Kanban-Spalten (feste + eigene)
         noteDraft: "noteboard_draft",       // Automatisch gesicherter Noteboard-Entwurf
+        spellLang: "noteboard_spell",       // Rechtschreibprüfung im Noteboard: "de" | "en" | "off"
         city: "user_city",                  // Stadt für das Wetter im Dashboard
+        dashboardLayout: "dashboard_layout", // Widget-Anordnung im Dashboard: [{ id, x, y, w, h }]
+        quickNote: "dashboard_quicknote",   // Nur noch zur Übernahme: Schnellnotiz liegt jetzt auf dem Server
         friends: "es_friends",
         requests: "es_requests",
         avatar: "es_avatar",
@@ -121,8 +124,49 @@
         $("logout_confirm_base").addEventListener("click", () => $("logout_form_base").submit());
     }
 
+    // ---------------------------------------------------------------- Server-API (JSON)
+    // CSRF-Token aus dem Cookie (bzw. aus einem Formular der Seite), damit Django POST/DELETE annimmt
+    function csrfToken() {
+        const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+        if (match) return decodeURIComponent(match[1]);
+        const input = document.querySelector("input[name=csrfmiddlewaretoken]");
+        return input ? input.value : "";
+    }
+
+    // api(url, { method, body }) -> Antwort als Objekt; wirft einen Error mit Meldung, wenn etwas schiefgeht
+    async function api(url, { method = "GET", body } = {}) {
+        const headers = { "X-CSRFToken": csrfToken() };
+        if (body !== undefined) headers["Content-Type"] = "application/json";
+        const res = await fetch(url, {
+            method, headers, credentials: "same-origin",
+            body: body !== undefined ? JSON.stringify(body) : undefined,
+        });
+        let data = null;
+        try { data = await res.json(); } catch { /* keine JSON-Antwort */ }
+        if (!res.ok) throw new Error((data && data.fehler) || `Server-Fehler (${res.status})`);
+        return data;
+    }
+
+    // ---------------------------------------------------------------- Anmelden / Registrieren (Navbar-Button öffnet das Pop-up, darin Reiter zum Wechseln)
+    const loginBtn = $("login_btn_base");
+    const authModal = $("auth_modal_login");
+    if (loginBtn && authModal) {
+        const showAuthTab = (name) => {
+            authModal.querySelectorAll("[data-auth-tab]").forEach(tab => tab.classList.toggle("button_active_base", tab.dataset.authTab === name));
+            authModal.querySelectorAll("[data-auth-panel]").forEach(panel => panel.classList.toggle("hidden_base", panel.dataset.authPanel !== name));
+            const first = authModal.querySelector(`[data-auth-panel="${name}"] input:not([type=hidden])`);
+            if (first) setTimeout(() => first.focus(), 50);
+        };
+        loginBtn.addEventListener("click", (e) => {
+            e.preventDefault();
+            openModal("auth_modal_login");
+            showAuthTab("login");
+        });
+        authModal.querySelectorAll("[data-auth-tab]").forEach(tab => tab.addEventListener("click", () => showAuthTab(tab.dataset.authTab)));
+    }
+
     window.VZ = Object.assign(window.VZ || {}, {
         STORAGE, loadJson, saveJson,
-        $, el, iconEl, showToast, openModal, closeModal, isModalOpen, openConfirm,
+        $, el, iconEl, showToast, openModal, closeModal, isModalOpen, openConfirm, api, csrfToken,
     });
 })();

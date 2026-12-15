@@ -149,7 +149,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/notizen_base.js' %}"></script>
-<script src="{% static 'js/aufgaben_base.js' %}"></script>
-<script src="{% static 'js/kalender.js' %}"></script>
+<script src="{% static 'js/notizen_base.js' %}?v={{ static_version }}"></script>
+<script src="{% static 'js/aufgaben_base.js' %}?v={{ static_version }}"></script>
+<script src="{% static 'js/kalender.js' %}?v={{ static_version }}"></script>
 {% endblock %}

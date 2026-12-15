@@ -9,8 +9,6 @@
      data-username="{{ request.user.username }}"
      data-user-id="{{ request.user.username|lower }}#{{ request.user.pk|stringformat:'04d' }}">
 
-    <h1 class="page_title_base">Einstellungen</h1>
-
     <div class="layout_einstellungen">
 
         <!-- ================================ LINKE SPALTE ================================ -->
@@ -258,5 +256,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/einstellungen.js' %}"></script>
+<script src="{% static 'js/einstellungen.js' %}?v={{ static_version }}"></script>
 {% endblock %}

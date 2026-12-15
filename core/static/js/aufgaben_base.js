@@ -14,7 +14,8 @@
        [{ id, text, column, entryId?, date? }]   – entryId = verknüpfte Kalender-Aufgabe
 
    Verknüpfung: Jede Kalender-Aufgabe hat genau eine Kanban-Karte. Wird die Karte in "Fertig"
-   gezogen, ist die Aufgabe im Kalender erledigt (und umgekehrt).
+   gezogen, ist die Aufgabe im Kalender erledigt (und umgekehrt). Rein in "Wichtig" = wichtig,
+   raus aus "Wichtig" (außer nach "Fertig") = nicht mehr wichtig.
 ======================================================================================================= */
 
 (function () {
@@ -142,7 +143,23 @@
         saveTasks(loadTasks().filter(t => String(t.entryId) !== String(entryId)));
     }
 
-    // Wird vom Kanban aufgerufen, wenn eine verknüpfte Karte die Spalte wechselt
+    // Wird vom Kanban aufgerufen, wenn eine verknüpfte Karte die Spalte wechselt:
+    //   "Fertig"  -> erledigt (Wichtig-Markierung bleibt, damit sie beim Zurückholen wieder in "Wichtig" landet)
+    //   "Wichtig" -> offen + wichtig
+    //   sonst     -> offen + nicht mehr wichtig
+    function setEntryColumn(entryId, column) {
+        const entries = loadEntries();
+        const entry = entries.find(e => String(e.id) === String(entryId));
+        if (!entry) return;
+        const done = column === DONE;
+        const important = done ? entry.important : column === "important";
+        if (entry.done === done && entry.important === important) return;
+        entry.done = done;
+        entry.important = important;
+        saveEntries(entries);
+    }
+
+    // Wird vom Kanban beim Löschen einer verknüpften Karte aufgerufen
     function setEntryDone(entryId, done) {
         const entries = loadEntries();
         const entry = entries.find(e => String(e.id) === String(entryId));
@@ -151,10 +168,22 @@
         saveEntries(entries);
     }
 
+    // Ruft callback auf, wenn Kalender/Kanban-Daten woanders geändert worden sein könnten:
+    // Seite per "Zurück" aus dem Browser-Cache, Tab wieder sichtbar, oder Änderung in einem anderen Tab.
+    // Nicht während ein Modal offen ist (dort wird gerade bearbeitet).
+    function onExternalChange(callback) {
+        const run = () => { if (!window.VZ.isModalOpen || !window.VZ.isModalOpen()) callback(); };
+        window.addEventListener("pageshow", (e) => { if (e.persisted) run(); });
+        document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") run(); });
+        window.addEventListener("storage", (e) => {
+            if ([STORAGE.entries, STORAGE.kanbanTasks, STORAGE.kanbanColumns].includes(e.key)) run();
+        });
+    }
+
     window.VZ.tasks = {
         DONE, toIso,
         loadEntries, saveEntries,
         loadColumns, saveColumns, loadTasks, saveTasks, newId,
-        syncEntry, removeEntry, setEntryDone,
+        syncEntry, removeEntry, setEntryColumn, setEntryDone, onExternalChange,
     };
 })();

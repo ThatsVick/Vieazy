@@ -165,15 +165,14 @@
         const index = tasks.findIndex(t => t.id === id);
         if (index < 0) return;
         const [task] = tasks.splice(index, 1);
-        const wasDone = task.column === DONE;
         task.column = columnId;
 
         const beforeIndex = beforeId ? tasks.findIndex(t => t.id === beforeId) : -1;
         if (beforeIndex >= 0) tasks.splice(beforeIndex, 0, task);
         else tasks.push(task);
 
-        // Verknüpfte Kalender-Aufgabe abhaken bzw. wieder öffnen
-        if (task.entryId && wasDone !== (columnId === DONE)) store.setEntryDone(task.entryId, columnId === DONE);
+        // Verknüpfte Kalender-Aufgabe: erledigt / wichtig an die neue Spalte anpassen
+        if (task.entryId) store.setEntryColumn(task.entryId, columnId);
 
         save();
         render();
@@ -318,6 +317,13 @@
     $("task_input_kanban").addEventListener("keydown", (e) => { if (e.key === "Enter") saveTaskModal(); });
     $("column_save_kanban").addEventListener("click", saveColumnModal);
     $("column_input_kanban").addEventListener("keydown", (e) => { if (e.key === "Enter") saveColumnModal(); });
+
+    // Änderungen aus dem Kalender übernehmen (neue/geänderte Aufgaben, Wichtig/Erledigt)
+    store.onExternalChange(() => {
+        columns = store.loadColumns();
+        tasks = store.loadTasks();
+        render();
+    });
 
     render();
 })();

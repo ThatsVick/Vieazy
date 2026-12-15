@@ -43,23 +43,12 @@
 
         <!-- ---------- Demo: Noteboard ---------- -->
         <div class="demo_panel_tools demo_panel_active_tools" id="demo_noteboard_tools">
-            <div class="note_toolbar_tools">
-                <button type="button" class="icon_btn_base" data-cmd="bold" title="Fett"><i class="fas fa-bold"></i></button>
-                <button type="button" class="icon_btn_base" data-cmd="italic" title="Kursiv"><i class="fas fa-italic"></i></button>
-                <button type="button" class="icon_btn_base" data-cmd="underline" title="Unterstrichen"><i class="fas fa-underline"></i></button>
-                <button type="button" class="icon_btn_base" data-cmd="strikeThrough" title="Durchgestrichen"><i class="fas fa-strikethrough"></i></button>
-                <button type="button" class="icon_btn_base" data-cmd="insertUnorderedList" title="Aufzählung"><i class="fas fa-list-ul"></i></button>
-                <button type="button" class="icon_btn_base" data-cmd="insertOrderedList" title="Nummerierung"><i class="fas fa-list-ol"></i></button>
-                <span class="note_sep_tools"></span>
-                <span class="note_colors_tools" id="note_colors_tools"></span>
-                <span class="note_sep_tools"></span>
-                <button type="button" class="button_neon_base button_small_base" id="note_sticky_tools">
-                    <i class="fas fa-note-sticky"></i>&nbsp; Notizblatt
-                </button>
-            </div>
-            <div class="note_board_tools" id="note_board_tools">
-                <div class="note_paper_tools" id="note_paper_tools" contenteditable="true" spellcheck="false"></div>
-            </div>
+            <p class="demo_hint_tools">
+                <i class="fas fa-circle-info"></i>
+                Das ist das echte Noteboard mit allen Werkzeugen – links Whiteboard-Elemente, rechts Textformatierung.
+                Maus über ein Werkzeug halten zeigt, was es macht. Probier alles aus, gespeichert wird nichts.
+            </p>
+            <iframe class="frame_tools" id="note_frame_tools" src="{% url 'noteboard_demo' %}" title="Noteboard-Demo"></iframe>
         </div>
 
         <!-- ---------- Demo: Kanban ---------- -->
@@ -82,6 +71,19 @@
                     </div>
                 </aside>
                 <div class="folder_main_tools">
+                    <div class="archive_box_tools" id="archive_box_tools">
+                        <p class="archive_info_tools">
+                            <i class="fas fa-wand-magic-sparkles"></i>
+                            <span><b>Archiv sortiert automatisch:</b> Alles, was du im Archiv speicherst, landet von selbst
+                            unter dem passenden <b>Jahr</b> und <b>Monat</b> – du musst nichts einordnen. Probier es aus:</span>
+                        </p>
+                        <div class="archive_form_tools">
+                            <input type="date" class="input_base" id="archive_date_tools" aria-label="Datum der Notiz">
+                            <input type="text" class="input_base" id="archive_theme_tools" placeholder="Thema der Notiz…" maxlength="40">
+                            <button type="button" class="button_neon_base button_small_base" id="archive_save_tools"><i class="fas fa-box-archive"></i>&nbsp; Im Archiv speichern</button>
+                        </div>
+                        <p class="archive_result_tools" id="archive_result_tools"></p>
+                    </div>
                     <div class="folder_search_tools">
                         <i class="fas fa-search"></i>
                         <input type="search" class="input_base" id="folder_search_tools" placeholder="Notizen durchsuchen…" autocomplete="off">
@@ -125,5 +127,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/tools.js' %}"></script>
+<script src="{% static 'js/tools.js' %}?v={{ static_version }}"></script>
 {% endblock %}
