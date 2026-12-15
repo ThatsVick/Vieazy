@@ -171,8 +171,8 @@
     }
 
     // ---------------------------------------------------------------- Einmalige Übernahme der alten Browserdaten
-    // Früher lag alles im localStorage. Beim ersten Besuch nach der Umstellung wird es zum Server geschickt,
-    // danach im Browser gelöscht und die Seite neu geladen. Der Server macht das pro Benutzer nur einmal.
+    // Früher lag alles im localStorage. Hat dieser Browser noch alte Daten, werden sie zum Server geschickt,
+    // danach hier gelöscht und die Seite neu geladen. So passiert es genau einmal pro Browser (PC und Notebook).
     async function importLocalData() {
         const raw = (key) => localStorage.getItem(STORAGE[key]);
         const json = (key) => { try { return JSON.parse(raw(key)); } catch { return null; } };
@@ -182,14 +182,13 @@
             city: raw("city"), avatar: raw("avatar"), aboCancelled: raw("aboCancelled"),
             dashboardLayout: json("dashboardLayout"),
         };
-        const hasData = Object.values(payload).some(v => v !== null && v !== "");
         try {
-            if (hasData) showToast("Deine bisherigen Daten werden übernommen …", "info");
-            const result = await api(urls.import, { method: "POST", body: hasData ? payload : {} });
+            showToast("Deine bisherigen Daten werden übernommen …", "info");
+            await api(urls.import, { method: "POST", body: payload });
             ["notes", "folders", "entries", "kanbanTasks", "kanbanColumns", "city", "avatar", "aboCancelled",
              "dashboardLayout", "friends", "requests"].forEach(key => localStorage.removeItem(STORAGE[key]));
             ["wb_kanban_tasks", "wb_dashboard_important_tasks"].forEach(key => localStorage.removeItem(key)); // noch ältere Reste
-            if (hasData && result.importiert) window.location.reload();
+            window.location.reload();
         } catch (error) {
             showToast("Alte Daten konnten nicht übernommen werden: " + error.message, "error");
         }
@@ -219,5 +218,6 @@
         data, urls,
     });
 
-    if (data && !data.profil.importiert) importLocalData();
+    const OLD_KEYS = ["notes", "folders", "entries", "kanbanTasks", "kanbanColumns", "city", "avatar", "aboCancelled", "dashboardLayout"];
+    if (data && OLD_KEYS.some(key => localStorage.getItem(STORAGE[key]) !== null)) importLocalData();
 })();

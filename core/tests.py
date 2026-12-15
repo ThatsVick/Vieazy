@@ -249,7 +249,7 @@ class BackendTests(TestCase):
         self.assertEqual(Freundschaft.objects.count(), 0)
 
     # ---------------------------------------------------------------- Übernahme aus dem Browser
-    def test_import_nur_einmal(self):
+    def test_import_aus_zwei_browsern(self):
         daten = {
             'folders': [{'id': 1, 'name': 'Schule'}, 'Projekte', {'name': 'Archiv'}],
             'notes': [
@@ -267,8 +267,13 @@ class BackendTests(TestCase):
         self.assertEqual(KanbanKarte.objects.get().eintrag.titel, 'Alt')
         profil = Profil.objects.get(user=self.anna)
         self.assertEqual((profil.stadt, profil.abo_gekuendigt, bool(profil.avatar), profil.importiert), ('Köln', True, True, True))
-        self.assertFalse(self.send('post', reverse('import_api'), daten).json()['importiert'])
-        self.assertEqual(Notiz.objects.count(), 1)
+        # Zweiter Browser (z. B. Notebook): Aufgaben werden ergänzt, gleiche IDs nicht doppelt, Stadt bleibt
+        zweiter = {'entries': [{'id': 1, 'type': 'task', 'title': 'Alt', 'date': '2026-12-15'},
+                               {'id': 2, 'type': 'event', 'title': 'Neu', 'date': '2026-12-16'}], 'city': 'Bonn'}
+        self.send('post', reverse('import_api'), zweiter)
+        self.assertEqual(sorted(KalenderEintrag.objects.values_list('titel', flat=True)), ['Alt', 'Neu'])
+        self.assertEqual(KanbanKarte.objects.count(), 1)
+        self.assertEqual(Profil.objects.get(user=self.anna).stadt, 'Köln')
 
     # ---------------------------------------------------------------- Seiten & Schutz
     def test_seiten_und_api_ohne_anmeldung(self):

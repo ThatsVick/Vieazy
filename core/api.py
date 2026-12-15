@@ -746,11 +746,11 @@ def freunde_api(request):
 @api_view(['POST'])
 def import_api(request):
     """POST {notes, folders, entries, kanbanColumns, kanbanTasks, city, avatar, aboCancelled, dashboardLayout}.
-    Läuft pro Benutzer nur einmal. Einzelne fehlerhafte Notizen werden übersprungen, nicht der ganze Import."""
+    Läuft einmal pro Browser (danach löscht base.js die alten Schlüssel) – also auch auf PC UND Notebook.
+    Notizen kommen dazu, Kalender/Kanban werden über die IDs zusammengeführt, Profilwerte nur, wenn noch Standard.
+    Einzelne fehlerhafte Notizen werden übersprungen, nicht der ganze Import."""
     user = request.user
     profil = profil_von(user)
-    if profil.importiert:
-        return JsonResponse({'importiert': False})
     daten = lese_daten(request)
     ergebnis = {'notizen': 0, 'ordner': 0, 'uebersprungen': 0}
 
@@ -773,19 +773,20 @@ def import_api(request):
             except Fehler:
                 ergebnis['uebersprungen'] += 1
 
-        hat_aufgaben = user.kalender_eintraege.exists() or user.kanban_karten.exists()
-        if not hat_aufgaben and (daten.get('entries') or daten.get('kanbanTasks') or daten.get('kanbanColumns')):
-            aufgaben_speichern(user, {
-                'eintraege': daten.get('entries') or [],
-                'spalten': daten.get('kanbanColumns') or [],
-                'karten': daten.get('kanbanTasks') or [],
-            })
+        if daten.get('entries') or daten.get('kanbanTasks') or daten.get('kanbanColumns'):
+            # Vorhandenes behalten, aus dem Browser nur ergänzen, was es noch nicht gibt (gleiche ID = gleicher Eintrag)
+            stand = aufgaben_dict(user)
+            for ziel, quelle in (('eintraege', 'entries'), ('spalten', 'kanbanColumns'), ('karten', 'kanbanTasks')):
+                vorhanden = {str(x['id']) for x in stand[ziel]}
+                neu = daten.get(quelle) if isinstance(daten.get(quelle), list) else []
+                stand[ziel] += [x for x in neu if isinstance(x, dict) and str(x.get('id')) not in vorhanden]
+            aufgaben_speichern(user, stand)
 
-        if isinstance(daten.get('city'), str) and daten['city'].strip():
+        if isinstance(daten.get('city'), str) and daten['city'].strip() and profil.stadt == 'Berlin':
             profil.stadt = daten['city'].strip()[:80]
         if daten.get('aboCancelled') in ('1', True):
             profil.abo_gekuendigt = True
-        if daten.get('dashboardLayout') is not None:
+        if daten.get('dashboardLayout') is not None and profil.dashboard_layout is None:
             try:
                 profil.dashboard_layout = _layout(daten['dashboardLayout'])
             except Fehler:
