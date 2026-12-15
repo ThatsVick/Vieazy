@@ -219,7 +219,9 @@ class BackendTests(TestCase):
         layout = [{'id': 'clock', 'x': 0, 'y': 0, 'w': 3, 'h': 2}]
         self.assertEqual(self.send('post', reverse('profil_api'), {'dashboard_layout': layout}).json()['dashboard_layout'], layout)
         self.assertEqual(self.send('post', reverse('avatar_api'), {'bild': PNG}).status_code, 200)
-        self.assertEqual(self.client.get(reverse('profilbild')).status_code, 200)
+        bild = self.client.get(reverse('profilbild'))
+        self.assertEqual(bild.status_code, 200)
+        bild.close()  # Datei freigeben – unter Windows sonst nicht löschbar
         self.client.delete(reverse('avatar_api'))
         self.assertEqual(self.client.get(reverse('profilbild')).status_code, 404)
 
