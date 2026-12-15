@@ -8,10 +8,13 @@ __pycache__/
 *.pyc
 
 # Lokale Datenbank & Medien
-db.sqlite3
+# db.sqlite3 wird bewusst mitversioniert (Sync PC <-> Notebook)
 media/
 staticfiles/
 
 # Systemdateien
 .DS_Store
 Thumbs.db
+
+# Claude
+.claude/
