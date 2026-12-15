@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Echte Daten – gehören nicht ins Repository (Datenbank wird beim Notebook-Umzug ausgetragen)
+db.sqlite3
+media/
+*.sqlite3-journal
+
+# Lokale Einstellungen (Geheimnisse, Pfade) – siehe Notebook-Einrichtung
+config/settings_local.py
+.env
+staticfiles/

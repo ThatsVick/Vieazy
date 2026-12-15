@@ -5,9 +5,10 @@
    Aktionen Vorschau / Bearbeiten / Teilen / Download / Löschen.
    Benötigt base.js + die Partials ui_common.html und note_modals.html auf der Seite.
 
-   Notizen liegen vorerst im localStorage unter "fo_saved_notes" (bis das Backend steht):
-     [{ id, date: "YYYY-MM-DD", theme, tags: [], folder: "Archiv" | Ordnername,
-        thumbnail: "" (Bild-URL/DataURL), content: "" (HTML vom Whiteboard) }]
+   Notizen liegen pro Benutzer auf dem Server (core/api.py) und kommen beim Seitenaufruf mit (VZ.data.notizen):
+     [{ id, date: "YYYY-MM-DD", theme, tags: [], folder: "Archiv" | Ordnername, groesse (Bytes),
+        thumbnail: "", content: "" (HTML des Dokuments), board: { width, elements } }]
+   Bilder in Notizen sind Dateien auf dem Server (/bilder/<id>/) – nur für den Besitzer abrufbar.
 ======================================================================================================= */
 
 (function () {
@@ -25,36 +26,34 @@
     const WEEKDAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
     const NOTEBOARD_URL = (root && root.dataset.noteboardUrl) || "/notizen/";
 
-    // Beispiel-Notizen, solange noch nichts gespeichert wurde (werden erst bei einer Änderung gespeichert)
-    const DEMO_NOTES = [
-        { id: 1, date: "2026-12-10", theme: "Projekt Whiteboard", tags: ["CSS", "JS"], folder: ARCHIVE, thumbnail: "",
-          content: "<h2>Whiteboard</h2><p>Sidebar-Icons fertig, Popover für Farben und Formen eingebaut.</p><ul><li>Formen zeichnen</li><li>Bilder einfügen</li></ul>" },
-        { id: 2, date: "2026-12-02", theme: "Django Grundlagen", tags: ["Python", "Django"], folder: ARCHIVE, thumbnail: "",
-          content: "<h2>Django</h2><p>Models, Views, URLs und Templates – wie hängt alles zusammen?</p>" },
-        { id: 3, date: "2026-11-18", theme: "Kanban Planung", tags: ["Organisation"], folder: ARCHIVE, thumbnail: "",
-          content: "<p>Spalten: Aufgaben, In Bearbeitung, Wichtig, Fertig.</p>" },
-        { id: 4, date: "2025-06-03", theme: "Prüfungsvorbereitung", tags: ["Schule", "Lernen"], folder: ARCHIVE, thumbnail: "",
-          content: "<p>Lernplan für die Abschlussprüfung.</p>" },
-    ];
-
     // =====================================================================================================
     //                                      Notiz-Speicher
     // =====================================================================================================
 
-    function loadNotes() {
-        const stored = localStorage.getItem(window.VZ.STORAGE.notes);
-        let list;
-        try { list = stored ? JSON.parse(stored) : DEMO_NOTES.map(n => ({ ...n })); } catch { list = []; }
-        return list.map(n => ({ ...n, folder: n.folder || ARCHIVE, tags: n.tags || [] }));
-    }
-
-    let notes = loadNotes();
+    const normalize = (n) => ({ ...n, folder: n.folder || ARCHIVE, tags: n.tags || [] });
+    let notes = ((window.VZ.data && window.VZ.data.notizen) || []).map(normalize);
 
     const store = {
         get notes() { return notes; },
-        save() { return window.VZ.saveJson(window.VZ.STORAGE.notes, notes); },
-        remove(id) { notes = notes.filter(n => n.id !== id); this.save(); },
+        // Nach dem Speichern im Noteboard: Notiz mit dem Stand vom Server ersetzen bzw. hinzufügen
+        upsert(note) {
+            const fresh = normalize(note);
+            const index = notes.findIndex(n => String(n.id) === String(fresh.id));
+            if (index >= 0) notes[index] = fresh;
+            else notes.push(fresh);
+            return fresh;
+        },
+        // Auf dem Server löschen (wirft bei Fehlern), danach aus der Liste nehmen
+        async remove(id) {
+            await window.VZ.api(`${window.VZ.urls.notizen}${id}/`, { method: "DELETE" });
+            notes = notes.filter(n => n.id !== id);
+        },
+        // Ordner umbenannt/gelöscht: Notizen in der Liste anpassen (auf dem Server passiert das automatisch)
+        moveFolder(oldName, newName) { notes.forEach(n => { if (n.folder === oldName) n.folder = newName; }); },
     };
+
+    // Erlaubte Bildquellen in Notizen: neu eingefügt (Data-URL) oder schon auf dem Server gespeichert
+    const IMAGE_SRC = /^(data:image\/|\/bilder\/[0-9a-f-]{36}\/$)/;
 
     // =====================================================================================================
     //                                      Helfer
@@ -109,9 +108,9 @@
         return (doc.body.textContent || "").replace(/\n{3,}/g, "\n\n").trim();
     }
 
-    // Ungefähre Größe einer Notiz in Bytes (Text, Whiteboard-Elemente und Bilder)
+    // Größe einer Notiz in Bytes (Text, Whiteboard-Elemente und Bilder) – vom Server berechnet
     function noteSize(note) {
-        return new Blob([JSON.stringify(note)]).size;
+        return typeof note.groesse === "number" ? note.groesse : new Blob([JSON.stringify(note)]).size;
     }
 
     function formatSize(bytes) {
@@ -181,7 +180,7 @@
 
     // Speicher & Helfer stehen immer zur Verfügung (z. B. für das Noteboard)
     Object.assign(window.VZ, {
-        ARCHIVE, QUICK_FOLDER, MONTHS, WEEKDAYS, NOTEBOARD_URL,
+        ARCHIVE, QUICK_FOLDER, MONTHS, WEEKDAYS, NOTEBOARD_URL, IMAGE_SRC,
         store,
         parseDate, toIso, formatDate, formatLongDate, byDateDesc, plural, sanitizeHtml, plainText, noteSize, formatSize,
         SHAPES, shapeSvg,
@@ -284,7 +283,7 @@
                 break;
             }
             case "image": {
-                if (!/^data:image\//.test(data.src || "")) return null;
+                if (!IMAGE_SRC.test(data.src || "")) return null;
                 const img = el("img");
                 img.src = data.src;
                 img.alt = "Bild";
@@ -456,8 +455,12 @@
 
     // ---------------------------------------------------------------- Löschen
     function confirmDeleteNote(note, onDeleted) {
-        openConfirm("Notiz löschen?", `${noteLabel(note)} wird endgültig gelöscht.`, "Löschen", () => {
-            store.remove(note.id);
+        openConfirm("Notiz löschen?", `${noteLabel(note)} wird endgültig gelöscht.`, "Löschen", async () => {
+            try {
+                await store.remove(note.id);
+            } catch (error) {
+                return showToast("Nicht gelöscht: " + error.message, "error");
+            }
             closeModal("preview_modal_base");
             showToast("Notiz gelöscht.", "success");
             if (onDeleted) onDeleted(note);

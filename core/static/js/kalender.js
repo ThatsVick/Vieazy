@@ -326,7 +326,7 @@
             saved = Object.assign(editingEntry, data);
             showToast("Eintrag gespeichert.", "success");
         } else {
-            saved = { id: Date.now(), done: false, ...data };
+            saved = { id: tasks.newId(), done: false, ...data };
             entries.push(saved);
             showToast(formType === "task" ? "Aufgabe erstellt – auch im Kanban." : "Ereignis erstellt.", "success");
         }

@@ -1,17 +1,21 @@
 /* =======================================================================================================
                         Gemeinsamer Aufgaben-Speicher (Kalender + Kanban + Dashboard)
    -------------------------------------------------------------------------------------------------------
-   Ergänzt window.VZ (aus base.js) um VZ.tasks. Vorerst im localStorage (bis das Backend steht):
+   Ergänzt window.VZ (aus base.js) um VZ.tasks. Die Daten liegen pro Benutzer auf dem Server
+   (core/api.py: aufgaben_api) und kommen beim Seitenaufruf mit (VZ.data). Format im Browser:
 
-     Kalender-Einträge (STORAGE.entries):
+     Kalender-Einträge (VZ.data.eintraege):
        [{ id, type: "task" | "event", title, date: "YYYY-MM-DD", dateEnd: "YYYY-MM-DD", allDay: bool,
           start: "HH:MM", end: "HH:MM", important: bool, info: "", done: bool }]
 
-     Kanban-Spalten (STORAGE.kanbanColumns):
+     Kanban-Spalten (VZ.data.spalten):
        [{ id, title, fixed: bool }]       – feste Spalten können nicht gelöscht werden
 
-     Kanban-Karten (STORAGE.kanbanTasks):
+     Kanban-Karten (VZ.data.karten):
        [{ id, text, column, entryId?, date? }]   – entryId = verknüpfte Kalender-Aufgabe
+
+   Speichern: Jede Änderung schickt kurz danach den kompletten Stand (Einträge + Spalten + Karten) an den
+   Server – sie sind verknüpft und klein. Anfragen laufen nacheinander, beim Verlassen der Seite per Beacon.
 
    Verknüpfung: Jede Kalender-Aufgabe hat genau eine Kanban-Karte. Wird die Karte in "Fertig"
    gezogen, ist die Aufgabe im Kalender erledigt (und umgekehrt). Rein in "Wichtig" = wichtig,
@@ -22,7 +26,8 @@
     "use strict";
 
     if (!window.VZ) return;
-    const { STORAGE, loadJson, saveJson } = window.VZ;
+    const { api, beacon, showToast, urls } = window.VZ;
+    const data = window.VZ.data || { eintraege: [], spalten: [], karten: [] };
 
     const DONE = "done";
     const DEFAULT_COLUMNS = [
@@ -35,78 +40,87 @@
     const toIso = (date) =>
         `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
+    // Jede Seite bekommt eigene Kopien – Änderungen gelten erst mit save…()
+    const clone = (value) => JSON.parse(JSON.stringify(value));
+
+    // =====================================================================================================
+    //                                      Mit dem Server abgleichen
+    // =====================================================================================================
+
+    let pushTimer = null;
+    let queue = Promise.resolve();
+    const currentState = () => ({ eintraege: data.eintraege, spalten: data.spalten, karten: data.karten });
+
+    function schedulePush() {
+        clearTimeout(pushTimer);
+        pushTimer = setTimeout(pushNow, 400);
+    }
+
+    // Stand jetzt senden (nacheinander, damit nie ein älterer Stand einen neueren überholt)
+    function pushNow() {
+        clearTimeout(pushTimer);
+        pushTimer = null;
+        if (!urls.aufgaben) return queue;
+        const state = clone(currentState());
+        queue = queue.then(() => api(urls.aufgaben, { method: "PUT", body: state }))
+            .catch(error => showToast("Kalender/Kanban nicht gespeichert: " + error.message, "error"));
+        return queue;
+    }
+
+    window.addEventListener("pagehide", () => {
+        if (pushTimer && urls.aufgaben) {
+            clearTimeout(pushTimer);
+            pushTimer = null;
+            beacon(urls.aufgaben, currentState());
+        }
+    });
+
+    // Frischen Stand vom Server holen (z. B. wenn in einem anderen Tab/Gerät etwas geändert wurde)
+    async function refresh() {
+        if (pushTimer) pushNow();
+        await queue;
+        const fresh = await api(urls.aufgaben);
+        data.eintraege = fresh.eintraege;
+        data.spalten = fresh.spalten;
+        data.karten = fresh.karten;
+    }
+
     // =====================================================================================================
     //                                      Kalender-Einträge
     // =====================================================================================================
 
-    // Beispiel-Einträge rund um den heutigen Tag (nur beim allerersten Besuch)
-    function demoEntries() {
-        const day = (offset) => {
-            const d = new Date();
-            d.setDate(d.getDate() + offset);
-            return toIso(d);
-        };
-        const entry = (id, type, title, offset, extra = {}) => ({
-            id, type, title, date: day(offset), dateEnd: day(offset), allDay: true, start: "", end: "",
-            important: false, info: "", done: false, ...extra,
-        });
-        return [
-            entry(1, "event", "Team-Meeting", 0, { allDay: false, start: "10:00", end: "11:00", info: "Wochenplanung besprechen" }),
-            entry(2, "task", "Kalender-Frontend fertigstellen", 0, { important: true }),
-            entry(3, "task", "Hausaufgaben Mathe", 2, { info: "Seite 42, Nr. 1–5" }),
-            entry(4, "event", "Abgabe Projekt", 5, { allDay: false, start: "09:00", important: true }),
-            entry(5, "event", "Urlaub", 8, { dateEnd: day(12) }),
-        ];
-    }
-
     function loadEntries() {
-        const stored = loadJson(STORAGE.entries, null);
-        if (Array.isArray(stored)) {
-            // Ältere Einträge ohne Enddatum: eintägig
-            return stored.map(e => ({ ...e, dateEnd: e.dateEnd && e.dateEnd >= e.date ? e.dateEnd : e.date }));
-        }
-        const demo = demoEntries();
-        saveEntries(demo);
-        demo.forEach(syncEntry);
-        return demo;
+        // Ältere Einträge ohne Enddatum: eintägig
+        return clone(data.eintraege || []).map(e => ({ ...e, dateEnd: e.dateEnd && e.dateEnd >= e.date ? e.dateEnd : e.date }));
     }
 
-    function saveEntries(entries) { saveJson(STORAGE.entries, entries); }
+    function saveEntries(entries) {
+        data.eintraege = clone(entries);
+        schedulePush();
+    }
 
     // =====================================================================================================
     //                                      Kanban-Spalten & -Karten
     // =====================================================================================================
 
     function loadColumns() {
-        const stored = loadJson(STORAGE.kanbanColumns, null);
-        if (!Array.isArray(stored) || !stored.length) return DEFAULT_COLUMNS.map(c => ({ ...c }));
+        const columns = clone(data.spalten && data.spalten.length ? data.spalten : DEFAULT_COLUMNS);
         // Feste Spalten müssen immer vorhanden sein
-        const columns = [...stored];
         DEFAULT_COLUMNS.forEach(def => { if (!columns.some(c => c.id === def.id)) columns.push({ ...def }); });
         return columns;
     }
 
-    function saveColumns(columns) { saveJson(STORAGE.kanbanColumns, columns); }
-
-    function loadTasks() {
-        const stored = loadJson(STORAGE.kanbanTasks, null);
-        if (Array.isArray(stored)) return stored;
-
-        // Übernahme aus dem alten Format ("wb_kanban_tasks", Spalte hieß "status")
-        const old = loadJson("wb_kanban_tasks", null);
-        const tasks = Array.isArray(old)
-            ? old.map(t => ({ id: String(t.id), text: t.text, column: t.status || "todo" }))
-            : [
-                { id: "demo_1", text: "Zieh mich in „In Bearbeitung“", column: "todo" },
-                { id: "demo_2", text: "Erledigtes nach „Fertig“ ziehen", column: "in_progress" },
-            ];
-        saveTasks(tasks);
-        localStorage.removeItem("wb_kanban_tasks");
-        localStorage.removeItem("wb_dashboard_important_tasks");
-        return tasks;
+    function saveColumns(columns) {
+        data.spalten = clone(columns);
+        schedulePush();
     }
 
-    function saveTasks(tasks) { saveJson(STORAGE.kanbanTasks, tasks); }
+    function loadTasks() { return clone(data.karten || []); }
+
+    function saveTasks(tasks) {
+        data.karten = clone(tasks);
+        schedulePush();
+    }
 
     const newId = () => `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
@@ -169,15 +183,18 @@
     }
 
     // Ruft callback auf, wenn Kalender/Kanban-Daten woanders geändert worden sein könnten:
-    // Seite per "Zurück" aus dem Browser-Cache, Tab wieder sichtbar, oder Änderung in einem anderen Tab.
+    // Seite per "Zurück" aus dem Browser-Cache oder Tab wieder sichtbar -> frischen Stand vom Server holen.
     // Nicht während ein Modal offen ist (dort wird gerade bearbeitet).
     function onExternalChange(callback) {
-        const run = () => { if (!window.VZ.isModalOpen || !window.VZ.isModalOpen()) callback(); };
+        const run = async () => {
+            if (window.VZ.isModalOpen && window.VZ.isModalOpen()) return;
+            try {
+                await refresh();
+                callback();
+            } catch { /* offline – alter Stand bleibt sichtbar */ }
+        };
         window.addEventListener("pageshow", (e) => { if (e.persisted) run(); });
         document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") run(); });
-        window.addEventListener("storage", (e) => {
-            if ([STORAGE.entries, STORAGE.kanbanTasks, STORAGE.kanbanColumns].includes(e.key)) run();
-        });
     }
 
     window.VZ.tasks = {

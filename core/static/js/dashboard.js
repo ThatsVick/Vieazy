@@ -2,7 +2,8 @@
                                     Dashboard (dashboard.html)
    -------------------------------------------------------------------------------------------------------
    Frei anpassbares Widget-Raster: "Dashboard anpassen" -> Widgets verschieben, skalieren, entfernen, hinzufügen.
-   Raster: 12 Spalten, feste Zeilenhöhe. Layout im localStorage (STORAGE.dashboardLayout): [{ id, x, y, w, h }]
+   Raster: 12 Spalten, feste Zeilenhöhe. Layout im Profil auf dem Server (VZ.data.profil.dashboard_layout):
+   [{ id, x, y, w, h }] – null bedeutet Standard-Anordnung. Wetter-Stadt ebenfalls aus dem Profil.
    Widgets: Uhrzeit, Begrüßung, Wetter (Open-Meteo), wichtige Aufgaben, Updates, nächste Termine,
             letzte Notizen, Schnellnotiz, Kanban-Überblick.
 ======================================================================================================= */
@@ -13,7 +14,7 @@
     const page = document.getElementById("page_dashboard");
     if (!page || !window.VZ) return; // Nur auf dem Dashboard ausführen
 
-    const { $, el, iconEl, STORAGE, loadJson, saveJson, openModal, closeModal, openConfirm, showToast } = window.VZ;
+    const { $, el, iconEl, STORAGE, openModal, closeModal, openConfirm, showToast } = window.VZ;
 
     // =====================================================================================================
     //                                      Uhrzeit, Datum & Begrüßung
@@ -292,8 +293,9 @@
         return result;
     }
 
-    let layout = sanitize(loadJson(STORAGE.dashboardLayout, null));
-    if (!layout.length && !Array.isArray(loadJson(STORAGE.dashboardLayout, null))) layout = copy(DEFAULT_LAYOUT);
+    const profil = (window.VZ.data && window.VZ.data.profil) || {};
+    const savedLayout = profil.dashboard_layout;
+    let layout = Array.isArray(savedLayout) ? sanitize(savedLayout) : copy(DEFAULT_LAYOUT);
 
     const collides = (a, b) => a !== b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
@@ -335,7 +337,27 @@
         grid.classList.toggle("grid_empty_dashboard", !rows);
     }
 
-    function saveLayout() { saveJson(STORAGE.dashboardLayout, layout); }
+    // Kurz nach der letzten Änderung ans Profil schicken (beim Verlassen der Seite sofort per Beacon)
+    let layoutTimer = null;
+
+    function sendLayout() {
+        clearTimeout(layoutTimer);
+        layoutTimer = null;
+        window.VZ.api(window.VZ.urls.profil, { method: "POST", body: { dashboard_layout: layout } })
+            .catch(error => showToast("Anordnung nicht gespeichert: " + error.message, "error"));
+    }
+
+    function saveLayout() {
+        clearTimeout(layoutTimer);
+        layoutTimer = setTimeout(sendLayout, 500);
+    }
+
+    window.addEventListener("pagehide", () => {
+        if (!layoutTimer) return;
+        clearTimeout(layoutTimer);
+        layoutTimer = null;
+        window.VZ.beacon(window.VZ.urls.profil, { dashboard_layout: layout });
+    });
 
     // =====================================================================================================
     //                                      Bearbeiten: verschieben, skalieren, entfernen
@@ -476,7 +498,7 @@
     applyLayout();
     updateClock();
     setInterval(updateClock, 1000);
-    loadWeather(localStorage.getItem(STORAGE.city) || "Berlin");
+    loadWeather(profil.stadt || "Berlin");
     renderData();
     loadQuickNote();
     if (window.VZ.tasks) window.VZ.tasks.onExternalChange(renderData);

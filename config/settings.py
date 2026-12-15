@@ -10,22 +10,36 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Datenordner: Datenbank + hochgeladene Dateien (Notiz-Bilder, Profilbilder).
+# Standard ist der Projektordner; auf dem Notebook per Umgebungsvariable VIEAZY_DATA_DIR woanders hin,
+# z. B. C:\Users\<name>\Vieazy-Daten – dann liegen die echten Daten getrennt vom Code.
+DATA_DIR = Path(os.environ.get('VIEAZY_DATA_DIR', BASE_DIR))
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-%i-rrx^k_mhpbcyh_*c6-hjm-cyjsclnu_n2^r242r@l27#+g7'
+# Betrieb (Notebook, start_vieazy.py): Schlüssel liegt im Datenordner (secret_key.txt) oder in VIEAZY_SECRET_KEY.
+# Entwicklung: fester Testschlüssel.
+_key_file = DATA_DIR / 'secret_key.txt'
+SECRET_KEY = (
+    os.environ.get('VIEAZY_SECRET_KEY')
+    or (_key_file.read_text().strip() if _key_file.exists() else '')
+    or 'django-insecure-%i-rrx^k_mhpbcyh_*c6-hjm-cyjsclnu_n2^r242r@l27#+g7'
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('VIEAZY_DEBUG', '1') == '1'   # start_vieazy.py setzt 0
 
-ALLOWED_HOSTS = []
+# Komma-getrennt, z. B. "127.0.0.1,localhost,notebook.tailnet.ts.net" (Tailscale)
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get('VIEAZY_ALLOWED_HOSTS', '127.0.0.1,localhost').split(',') if h.strip()]
 
 
 # Application definition
@@ -44,6 +58,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',      # liefert CSS/JS ohne runserver aus (Waitress)
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -79,7 +94,7 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': DATA_DIR / 'db.sqlite3',
     }
 }
 
@@ -108,7 +123,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'de'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Europe/Berlin'
 
 USE_I18N = True
 
@@ -123,6 +138,16 @@ STATIC_URL = 'static/'
 STATICFILES_DIRS = [
     BASE_DIR / "core" / "static",
 ]
+
+# Ziel von "collectstatic" (macht start_vieazy.py automatisch) – wird nicht ins Git übernommen
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+# Hochgeladene Dateien – werden NICHT öffentlich ausgeliefert, sondern nur über geprüfte Views
+# (core/api.py: bild_view, avatar_view), damit jeder nur seine eigenen Bilder sieht.
+MEDIA_ROOT = DATA_DIR / 'media'
+
+# Notizen mit Bildern werden als JSON geschickt (Bilder als Base64) – daher großzügiger als die 2,5 MB Standard
+DATA_UPLOAD_MAX_MEMORY_SIZE = 40 * 1024 * 1024
 
 
 # Email

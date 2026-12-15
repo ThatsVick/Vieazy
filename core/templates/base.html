@@ -90,6 +90,10 @@
     <!-- Gemeinsame Bausteine (Bestätigen-Modal + Toast) -->
     {% include 'partials/modals_base.html' %}
 
+    {% if nutzerdaten %}
+    <!-- Alle Daten des angemeldeten Benutzers für die Skripte (gespeichert wird über die API, core/api.py) -->
+    {{ nutzerdaten|json_script:"nutzerdaten_base" }}
+    {% endif %}
     <script src="{% static 'js/base.js' %}?v={{ static_version }}"></script>
     {% block extra_js %}{% endblock %}
 </body>

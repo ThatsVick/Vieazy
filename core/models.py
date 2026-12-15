@@ -1,8 +1,11 @@
 import colorsys
 import random
+import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 
 SCHNELLNOTIZ_MAX = 5000          # Maximale Länge einer Schnellnotiz (Zeichen)
 TEXT_DUNKEL = (0x1d, 0x1d, 0x24)  # Schriftfarbe auf den Notizblättern (wie im Noteboard)
@@ -67,3 +70,185 @@ class SchnellnotizEntwurf(models.Model):
 
     def __str__(self):
         return f'Entwurf von {self.user}'
+
+
+# ---------------------------------------------------------------------------------------------------------
+#   Profil (Einstellungen, die zum Benutzer gehören – nicht zum Gerät)
+# ---------------------------------------------------------------------------------------------------------
+
+class Profil(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='profil')
+    stadt = models.CharField(max_length=80, default='Berlin')                 # Wetter im Dashboard
+    avatar = models.FileField(upload_to='profilbilder/', blank=True)          # 256×256 JPEG
+    abo_gekuendigt = models.BooleanField(default=False)
+    dashboard_layout = models.JSONField(null=True, blank=True)                # [{ id, x, y, w, h }] – null = Standard
+    importiert = models.BooleanField(default=False)                           # Browserdaten (localStorage) schon übernommen?
+
+    class Meta:
+        verbose_name = 'Profil'
+        verbose_name_plural = 'Profile'
+
+    def __str__(self):
+        return f'Profil von {self.user}'
+
+
+# ---------------------------------------------------------------------------------------------------------
+#   Ordner, Notizen und Bilder aus dem Noteboard
+# ---------------------------------------------------------------------------------------------------------
+
+class Ordner(models.Model):
+    """Eigener Ordner. Archiv und Schnellnotizen sind feste Ordner und keine Datensätze."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='ordner')
+    name = models.CharField(max_length=30)
+    erstellt = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['erstellt', 'id']
+        verbose_name = 'Ordner'
+        verbose_name_plural = 'Ordner'
+        constraints = [models.UniqueConstraint(fields=['user', 'name'], name='ordner_name_pro_user')]
+
+    def __str__(self):
+        return f'{self.user} – {self.name}'
+
+
+class Notiz(models.Model):
+    """Notiz aus dem Noteboard. ordner = None bedeutet: liegt im Archiv."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notizen')
+    ordner = models.ForeignKey(Ordner, on_delete=models.SET_NULL, null=True, blank=True, related_name='notizen')
+    datum = models.DateField()
+    thema = models.CharField(max_length=80)
+    tags = models.JSONField(default=list, blank=True)
+    inhalt = models.TextField(blank=True)                 # HTML des Dokuments
+    board = models.JSONField(default=dict, blank=True)    # { width, elements: [...] } – Whiteboard-Elemente
+    erstellt = models.DateTimeField(auto_now_add=True)
+    geaendert = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-datum', '-id']
+        verbose_name = 'Notiz'
+        verbose_name_plural = 'Notizen'
+
+    def __str__(self):
+        return f'{self.user} – {self.thema} ({self.datum})'
+
+
+class NotizBild(models.Model):
+    """Bild aus einer Notiz als eigene Datei. Ausgeliefert nur an den Besitzer (views.bild_view)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notizbilder')
+    notiz = models.ForeignKey(Notiz, on_delete=models.CASCADE, null=True, blank=True, related_name='bilder')
+    datei = models.FileField(upload_to='notizbilder/%Y/%m/')
+    typ = models.CharField(max_length=40)               # MIME-Typ, z. B. image/jpeg
+    groesse = models.PositiveIntegerField(default=0)    # Bytes
+    erstellt = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Notiz-Bild'
+        verbose_name_plural = 'Notiz-Bilder'
+
+    def __str__(self):
+        return f'{self.user} – {self.id}'
+
+
+# ---------------------------------------------------------------------------------------------------------
+#   Kalender & Kanban (cid = ID aus dem Browser, damit Verknüpfungen und Reihenfolge erhalten bleiben)
+# ---------------------------------------------------------------------------------------------------------
+
+class KalenderEintrag(models.Model):
+    TYPEN = [('task', 'Aufgabe'), ('event', 'Ereignis')]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='kalender_eintraege')
+    cid = models.CharField(max_length=40)
+    typ = models.CharField(max_length=5, choices=TYPEN)
+    titel = models.CharField(max_length=200)
+    datum = models.DateField()
+    datum_ende = models.DateField()
+    ganztags = models.BooleanField(default=True)
+    start = models.CharField(max_length=5, blank=True)   # "HH:MM"
+    ende = models.CharField(max_length=5, blank=True)
+    wichtig = models.BooleanField(default=False)
+    info = models.TextField(blank=True)
+    erledigt = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['datum', 'start', 'id']
+        verbose_name = 'Kalender-Eintrag'
+        verbose_name_plural = 'Kalender-Einträge'
+        constraints = [models.UniqueConstraint(fields=['user', 'cid'], name='eintrag_cid_pro_user')]
+
+    def __str__(self):
+        return f'{self.user} – {self.titel} ({self.datum})'
+
+
+class KanbanSpalte(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='kanban_spalten')
+    cid = models.CharField(max_length=40)          # "todo", "in_progress", "important", "done" oder "col_…"
+    titel = models.CharField(max_length=60)
+    fest = models.BooleanField(default=False)
+    position = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['position', 'id']
+        verbose_name = 'Kanban-Spalte'
+        verbose_name_plural = 'Kanban-Spalten'
+        constraints = [models.UniqueConstraint(fields=['user', 'cid'], name='spalte_cid_pro_user')]
+
+    def __str__(self):
+        return f'{self.user} – {self.titel}'
+
+
+class KanbanKarte(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='kanban_karten')
+    cid = models.CharField(max_length=40)
+    spalte = models.ForeignKey(KanbanSpalte, on_delete=models.CASCADE, related_name='karten')
+    text = models.CharField(max_length=200)
+    position = models.PositiveIntegerField(default=0)
+    eintrag = models.OneToOneField(KalenderEintrag, on_delete=models.CASCADE, null=True, blank=True, related_name='karte')
+    datum = models.DateField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['position', 'id']
+        verbose_name = 'Kanban-Karte'
+        verbose_name_plural = 'Kanban-Karten'
+        constraints = [models.UniqueConstraint(fields=['user', 'cid'], name='karte_cid_pro_user')]
+
+    def __str__(self):
+        return f'{self.user} – {self.text}'
+
+
+# ---------------------------------------------------------------------------------------------------------
+#   Freunde (UserID = name#0007 → Benutzername + ID)
+# ---------------------------------------------------------------------------------------------------------
+
+class Freundschaft(models.Model):
+    """Anfrage von -> an. angenommen = True: befreundet (gilt in beide Richtungen)."""
+    von = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='anfragen_gesendet')
+    an = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='anfragen_erhalten')
+    angenommen = models.BooleanField(default=False)
+    erstellt = models.DateTimeField(auto_now_add=True)
+    seit = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Freundschaft'
+        verbose_name_plural = 'Freundschaften'
+        constraints = [models.UniqueConstraint(fields=['von', 'an'], name='freundschaft_einmalig')]
+
+    def __str__(self):
+        return f'{self.von} → {self.an}' + (' (befreundet)' if self.angenommen else ' (offen)')
+
+
+# ---------------------------------------------------------------------------------------------------------
+#   Dateien mitlöschen, wenn der Datensatz gelöscht wird
+# ---------------------------------------------------------------------------------------------------------
+
+@receiver(post_delete, sender=NotizBild)
+def _bilddatei_loeschen(sender, instance, **kwargs):
+    if instance.datei:
+        instance.datei.delete(save=False)
+
+
+@receiver(post_delete, sender=Profil)
+def _avatardatei_loeschen(sender, instance, **kwargs):
+    if instance.avatar:
+        instance.avatar.delete(save=False)

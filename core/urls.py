@@ -1,6 +1,6 @@
 from django.urls import path
 from django.contrib.auth import views as auth_views
-from . import views
+from . import api, views
 
 urlpatterns = [
     path('', views.index, name='index'),
@@ -22,8 +22,23 @@ urlpatterns = [
     path('kalender/', views.kalender_view, name='kalender'),
     path('einstellungen/', views.einstellungen_view, name='einstellungen'),
 
-    # API (JSON) – Schnellnotizen pro Benutzer
-    path('api/schnellnotizen/', views.schnellnotizen_api, name='schnellnotizen_api'),
-    path('api/schnellnotizen/entwurf/', views.schnellnotiz_entwurf_api, name='schnellnotiz_entwurf_api'),
-    path('api/schnellnotizen/<int:pk>/', views.schnellnotiz_loeschen_api, name='schnellnotiz_loeschen_api'),
+    # Bilder (nur für den Besitzer)
+    path('bilder/<uuid:pk>/', api.bild_view, name='notiz_bild'),
+    path('profilbild/', api.avatar_view, name='profilbild'),
+
+    # API (JSON) – alles pro Benutzer, siehe core/api.py
+    path('api/notizen/', api.notizen_api, name='notizen_api'),
+    path('api/notizen/<int:pk>/', api.notiz_api, name='notiz_api'),
+    path('api/ordner/', api.ordner_api, name='ordner_api'),
+    path('api/ordner/<int:pk>/', api.ordner_einzeln_api, name='ordner_einzeln_api'),
+    path('api/aufgaben/', api.aufgaben_api, name='aufgaben_api'),
+    path('api/profil/', api.profil_api, name='profil_api'),
+    path('api/profil/avatar/', api.avatar_api, name='avatar_api'),
+    path('api/konto/', api.konto_api, name='konto_api'),
+    path('api/passwort/', api.passwort_api, name='passwort_api'),
+    path('api/freunde/', api.freunde_api, name='freunde_api'),
+    path('api/import/', api.import_api, name='import_api'),
+    path('api/schnellnotizen/', api.schnellnotizen_api, name='schnellnotizen_api'),
+    path('api/schnellnotizen/entwurf/', api.schnellnotiz_entwurf_api, name='schnellnotiz_entwurf_api'),
+    path('api/schnellnotizen/<int:pk>/', api.schnellnotiz_loeschen_api, name='schnellnotiz_loeschen_api'),
 ]

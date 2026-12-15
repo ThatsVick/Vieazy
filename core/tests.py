@@ -66,3 +66,217 @@ class SchnellnotizApiTests(TestCase):
         eigene = Schnellnotiz.objects.create(user=self.user, text='Meins')
         self.assertEqual(self.client.delete(reverse('schnellnotiz_loeschen_api', args=[eigene.pk])).status_code, 200)
         self.assertFalse(Schnellnotiz.objects.filter(pk=eigene.pk).exists())
+
+
+# =========================================================================================================
+#   Backend für Notizen, Ordner, Bilder, Kalender/Kanban, Profil, Freunde, Import
+# =========================================================================================================
+
+import base64
+import shutil
+import tempfile
+
+from django.test import override_settings
+
+from .models import Freundschaft, KalenderEintrag, KanbanKarte, Notiz, NotizBild, Ordner, Profil
+
+# 1×1-PNG als Data-URL
+PNG = 'data:image/png;base64,' + base64.b64encode(bytes.fromhex(
+    '89504e470d0a1a0a0000000d4948445200000001000000010806000000'
+    '1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082')).decode()
+
+MEDIA = tempfile.mkdtemp(prefix='vieazy_test_media_')
+
+
+@override_settings(MEDIA_ROOT=MEDIA)
+class BackendTests(TestCase):
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(MEDIA, ignore_errors=True)
+
+    def setUp(self):
+        self.anna = User.objects.create_user('anna', 'anna@example.com', 'Test-Passwort-123')
+        self.ben = User.objects.create_user('ben', 'ben@example.com', 'Test-Passwort-123')
+        self.client.force_login(self.anna)
+
+    def send(self, methode, url, daten=None):
+        return getattr(self.client, methode)(url, json.dumps(daten or {}), content_type='application/json')
+
+    def notiz(self, **extra):
+        daten = {'date': '2026-12-15', 'theme': 'Test', 'tags': ['#A', 'B'], 'folder': 'Archiv',
+                 'content': '<p>Hallo</p>', 'board': {'width': 900, 'elements': []}}
+        daten.update(extra)
+        return self.send('post', reverse('notizen_api'), daten)
+
+    # ---------------------------------------------------------------- Notizen & Bilder
+    def test_notiz_anlegen_mit_bild_wird_datei(self):
+        antwort = self.notiz(board={'width': 900, 'elements': [
+            {'id': 1, 'type': 'image', 'x': 10, 'y': 10, 'w': 50, 'h': 50, 'src': PNG},
+            {'id': 2, 'type': 'sticky', 'x': 0, 'y': 0, 'w': 100, 'h': 100, 'color': 'javascript:alert(1)', 'html': 'Hi'},
+            {'id': 3, 'type': 'unbekannt'},
+        ]})
+        self.assertEqual(antwort.status_code, 201)
+        notiz = antwort.json()['notiz']
+        self.assertEqual(notiz['tags'], ['A', 'B'])
+        elemente = notiz['board']['elements']
+        self.assertEqual(len(elemente), 2)                         # unbekannter Typ fliegt raus
+        self.assertRegex(elemente[0]['src'], r'^/bilder/[0-9a-f-]{36}/$')
+        self.assertEqual(elemente[1]['color'], '#ffffff')          # ungültige Farbe wird ersetzt
+        self.assertEqual(NotizBild.objects.count(), 1)
+        self.assertEqual(self.client.get(elemente[0]['src']).status_code, 200)
+
+    def test_bild_im_dokumenttext_wird_datei(self):
+        notiz = self.notiz(content=f'<p>Bild:</p><img src="{PNG}">').json()['notiz']
+        self.assertNotIn('data:image', notiz['content'])
+        self.assertIn('/bilder/', notiz['content'])
+
+    def test_fremdes_bild_und_fremde_notiz_unsichtbar(self):
+        url = self.notiz(board={'width': 900, 'elements': [{'id': 1, 'type': 'image', 'src': PNG}]}).json()['notiz']['board']['elements'][0]['src']
+        notiz_id = Notiz.objects.get().id
+        self.client.force_login(self.ben)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.send('put', reverse('notiz_api', args=[notiz_id]), {'theme': 'X'}).status_code, 404)
+        self.assertEqual(self.client.delete(reverse('notiz_api', args=[notiz_id])).status_code, 404)
+        # Fremde Bild-URL in eigener Notiz wird verworfen
+        eigene = self.notiz(board={'width': 900, 'elements': [{'id': 1, 'type': 'image', 'src': url}]}).json()['notiz']
+        self.assertEqual(eigene['board']['elements'], [])
+        self.assertEqual(Notiz.objects.get(pk=notiz_id).user, self.anna)
+
+    def test_bild_entfernt_und_notiz_geloescht_raeumt_auf(self):
+        antwort = self.notiz(board={'width': 900, 'elements': [{'id': 1, 'type': 'image', 'src': PNG}]}).json()
+        notiz_id, url = antwort['notiz']['id'], antwort['notiz']['board']['elements'][0]['src']
+        # Gleiches Bild bleibt beim erneuten Speichern erhalten
+        self.send('put', reverse('notiz_api', args=[notiz_id]), {**antwort['notiz']})
+        self.assertEqual(NotizBild.objects.count(), 1)
+        # Bild aus dem Board genommen -> gelöscht
+        self.send('put', reverse('notiz_api', args=[notiz_id]), {**antwort['notiz'], 'board': {'elements': []}})
+        self.assertEqual(NotizBild.objects.count(), 0)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.delete(reverse('notiz_api', args=[notiz_id])).status_code, 200)
+        self.assertEqual(Notiz.objects.count(), 0)
+
+    def test_notiz_in_neuen_ordner_und_feste_namen(self):
+        antwort = self.notiz(folder='Schule').json()
+        self.assertEqual(antwort['notiz']['folder'], 'Schule')
+        self.assertEqual([o['name'] for o in antwort['ordner']], ['Schule'])
+        self.assertEqual(self.notiz(folder='schnellnotizen').status_code, 400)
+        self.assertEqual(self.notiz(theme='  ').status_code, 400)
+
+    # ---------------------------------------------------------------- Ordner
+    def test_ordner_anlegen_umbenennen_loeschen(self):
+        ordner = self.send('post', reverse('ordner_api'), {'name': 'Projekte'}).json()
+        self.assertEqual(self.send('post', reverse('ordner_api'), {'name': 'projekte'}).status_code, 400)
+        self.assertEqual(self.send('post', reverse('ordner_api'), {'name': 'Archiv'}).status_code, 400)
+        self.notiz(folder='Projekte')
+        url = reverse('ordner_einzeln_api', args=[ordner['id']])
+        self.assertEqual(self.send('put', url, {'name': 'Arbeit'}).json()['name'], 'Arbeit')
+        self.assertEqual(Notiz.objects.get().ordner.name, 'Arbeit')
+        self.client.force_login(self.ben)
+        self.assertEqual(self.client.delete(url).status_code, 404)
+        self.client.force_login(self.anna)
+        self.assertEqual(self.client.delete(url).status_code, 200)
+        self.assertIsNone(Notiz.objects.get().ordner)               # Notiz wandert ins Archiv
+
+    # ---------------------------------------------------------------- Kalender & Kanban
+    def test_aufgaben_speichern_und_verknuepfen(self):
+        daten = {
+            'eintraege': [
+                {'id': 17, 'type': 'task', 'title': 'Mathe', 'date': '2026-12-15', 'important': True},
+                {'id': 'e2', 'type': 'event', 'title': 'Urlaub', 'date': '2026-12-20', 'dateEnd': '2026-12-18'},
+            ],
+            'spalten': [{'id': 'todo', 'title': 'Aufgaben'}, {'id': 'col_x', 'title': 'Eigene'}],
+            'karten': [
+                {'id': 'k1', 'text': 'Mathe', 'column': 'important', 'entryId': 17, 'date': '2026-12-15'},
+                {'id': 'k2', 'text': 'Frei', 'column': 'gibtsnicht'},
+                {'id': 'k3', 'text': 'Doppelt', 'column': 'todo', 'entryId': 17},
+            ],
+        }
+        antwort = self.send('put', reverse('aufgaben_api'), daten).json()
+        spalten = [s['id'] for s in antwort['spalten']]
+        self.assertEqual(spalten[:2], ['todo', 'col_x'])
+        self.assertTrue({'in_progress', 'important', 'done'} <= set(spalten))   # feste Spalten ergänzt
+        karten = {k['id']: k for k in antwort['karten']}
+        self.assertEqual(karten['k1']['entryId'], '17')
+        self.assertEqual(karten['k2']['column'], 'todo')                         # unbekannte Spalte -> todo
+        self.assertNotIn('entryId', karten['k3'])                                 # nur eine Karte pro Aufgabe
+        urlaub = [e for e in antwort['eintraege'] if e['id'] == 'e2'][0]
+        self.assertEqual(urlaub['dateEnd'], '2026-12-20')                         # Ende nie vor Anfang
+        # Ben sieht nichts davon
+        self.client.force_login(self.ben)
+        self.assertEqual(self.client.get(reverse('aufgaben_api')).json()['eintraege'], [])
+        self.assertEqual(KalenderEintrag.objects.filter(user=self.anna).count(), 2)
+
+    def test_aufgaben_ungueltig_aendert_nichts(self):
+        self.send('put', reverse('aufgaben_api'), {'eintraege': [{'id': 1, 'title': 'A', 'date': '2026-12-15'}]})
+        antwort = self.send('put', reverse('aufgaben_api'), {'eintraege': [{'id': 2, 'title': 'B', 'date': 'kaputt'}]})
+        self.assertEqual(antwort.status_code, 400)
+        self.assertEqual(list(KalenderEintrag.objects.values_list('titel', flat=True)), ['A'])
+
+    # ---------------------------------------------------------------- Profil, Konto, Passwort
+    def test_profil_und_avatar(self):
+        self.assertEqual(self.send('post', reverse('profil_api'), {'stadt': 'Hamburg'}).json()['stadt'], 'Hamburg')
+        layout = [{'id': 'clock', 'x': 0, 'y': 0, 'w': 3, 'h': 2}]
+        self.assertEqual(self.send('post', reverse('profil_api'), {'dashboard_layout': layout}).json()['dashboard_layout'], layout)
+        self.assertEqual(self.send('post', reverse('avatar_api'), {'bild': PNG}).status_code, 200)
+        self.assertEqual(self.client.get(reverse('profilbild')).status_code, 200)
+        self.client.delete(reverse('avatar_api'))
+        self.assertEqual(self.client.get(reverse('profilbild')).status_code, 404)
+
+    def test_konto_und_passwort(self):
+        self.assertEqual(self.send('post', reverse('konto_api'), {'username': 'ben', 'email': 'a@b.de'}).status_code, 400)
+        antwort = self.send('post', reverse('konto_api'), {'username': 'Anna_2', 'email': 'neu@example.com'})
+        self.assertEqual(antwort.json()['user_id'], f'anna_2#{self.anna.pk:04d}')
+        falsch = self.send('post', reverse('passwort_api'), {'alt': 'falsch', 'neu': 'Neues-Passwort-456', 'wiederholen': 'Neues-Passwort-456'})
+        self.assertEqual(falsch.status_code, 400)
+        ok = self.send('post', reverse('passwort_api'), {'alt': 'Test-Passwort-123', 'neu': 'Neues-Passwort-456', 'wiederholen': 'Neues-Passwort-456'})
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(self.client.get(reverse('aufgaben_api')).status_code, 200)   # bleibt angemeldet
+
+    # ---------------------------------------------------------------- Freunde
+    def test_freunde_ablauf(self):
+        ben_id = f'ben#{self.ben.pk:04d}'
+        url = reverse('freunde_api')
+        self.assertEqual(self.send('post', url, {'aktion': 'anfragen', 'user_id': 'ben#9999'}).status_code, 404)
+        self.assertEqual(self.send('post', url, {'aktion': 'anfragen', 'user_id': f'anna#{self.anna.pk:04d}'}).status_code, 400)
+        self.assertEqual(self.send('post', url, {'aktion': 'anfragen', 'user_id': ben_id}).json()['ausgehend'], [ben_id])
+        self.client.force_login(self.ben)
+        anna_id = f'anna#{self.anna.pk:04d}'
+        self.assertEqual(self.client.get(reverse('dashboard')).status_code, 200)
+        antwort = self.send('post', url, {'aktion': 'annehmen', 'user_id': anna_id}).json()
+        self.assertEqual([f['id'] for f in antwort['freunde']], [anna_id])
+        self.assertEqual(self.send('post', url, {'aktion': 'entfernen', 'user_id': anna_id}).json()['freunde'], [])
+        self.assertEqual(Freundschaft.objects.count(), 0)
+
+    # ---------------------------------------------------------------- Übernahme aus dem Browser
+    def test_import_nur_einmal(self):
+        daten = {
+            'folders': [{'id': 1, 'name': 'Schule'}, 'Projekte', {'name': 'Archiv'}],
+            'notes': [
+                {'id': 5, 'date': '2026-12-10', 'theme': 'Alt', 'tags': ['x'], 'folder': 'Schule', 'content': '<p>a</p>',
+                 'board': {'elements': [{'id': 1, 'type': 'image', 'src': PNG}]}},
+                {'id': 6, 'theme': ''},                                     # kaputt -> übersprungen
+            ],
+            'entries': [{'id': 1, 'type': 'task', 'title': 'Alt', 'date': '2026-12-15'}],
+            'kanbanTasks': [{'id': 'k', 'text': 'Alt', 'column': 'todo', 'entryId': 1}],
+            'city': 'Köln', 'aboCancelled': '1', 'avatar': PNG,
+        }
+        antwort = self.send('post', reverse('import_api'), daten).json()
+        self.assertEqual((antwort['notizen'], antwort['ordner'], antwort['uebersprungen']), (1, 2, 1))
+        self.assertEqual(Notiz.objects.get().ordner.name, 'Schule')
+        self.assertEqual(KanbanKarte.objects.get().eintrag.titel, 'Alt')
+        profil = Profil.objects.get(user=self.anna)
+        self.assertEqual((profil.stadt, profil.abo_gekuendigt, bool(profil.avatar), profil.importiert), ('Köln', True, True, True))
+        self.assertFalse(self.send('post', reverse('import_api'), daten).json()['importiert'])
+        self.assertEqual(Notiz.objects.count(), 1)
+
+    # ---------------------------------------------------------------- Seiten & Schutz
+    def test_seiten_und_api_ohne_anmeldung(self):
+        for name in ('dashboard', 'noteboard', 'kanban', 'ordner', 'kalender', 'einstellungen'):
+            antwort = self.client.get(reverse(name))
+            self.assertEqual(antwort.status_code, 200, name)
+            self.assertContains(antwort, 'id="nutzerdaten_base"')
+        self.client.logout()
+        for name in ('notizen_api', 'ordner_api', 'profil_api', 'freunde_api', 'import_api'):
+            self.assertEqual(self.send('post', reverse(name), {}).status_code, 401, name)
+        self.assertEqual(self.client.get(reverse('aufgaben_api')).status_code, 401)

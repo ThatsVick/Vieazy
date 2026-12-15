@@ -1,13 +1,11 @@
 /* =======================================================================================================
                                     Einstellungen (einstellungen.html)
    -------------------------------------------------------------------------------------------------------
-   Nutzt window.VZ aus base.js (Modals, Bestätigung, Toast, Speicher).
-   Vorerst im localStorage (bis das Backend steht), Schlüssel siehe VZ.STORAGE:
-     friends      : [{ id: "sarah#1024", status: "online" | "offline" }]
-     requests     : { incoming: ["lena#4410"], outgoing: ["tom#0815"] }
-     avatar       : DataURL des Profilbilds (verkleinert)
-     aboCancelled : "1", wenn das Abo gekündigt wurde
-     city         : Stadt für das Wetter im Dashboard
+   Nutzt window.VZ aus base.js (Modals, Bestätigung, Toast, API).
+   Alles liegt pro Benutzer auf dem Server (core/api.py) und kommt beim Seitenaufruf mit (VZ.data):
+     freunde : { freunde: [{ id: "sarah#1024", seit: "YYYY-MM-DD" }], eingehend: [id], ausgehend: [id] }
+     profil  : { stadt, avatar (URL oder ""), abo_gekuendigt, ... }
+   Konto (Username/E-Mail) und Passwort werden über eigene Endpunkte geändert.
 ======================================================================================================= */
 
 (function () {
@@ -16,9 +14,10 @@
     const page = document.getElementById("page_einstellungen");
     if (!page || !window.VZ) return; // Nur auf der Einstellungsseite ausführen
 
-    const { $, el, iconEl, showToast, openModal, closeModal, openConfirm, STORAGE, loadJson, saveJson } = window.VZ;
+    const { $, el, iconEl, showToast, openModal, closeModal, openConfirm, api, urls } = window.VZ;
+    const profil = (window.VZ.data && window.VZ.data.profil) || {};
 
-    const OWN_ID = (page.dataset.userId || "").toLowerCase();
+    let OWN_ID = (page.dataset.userId || "").toLowerCase();
     const USER_ID_PATTERN = /^[a-z0-9_.-]{2,20}#\d{1,6}$/i;
     const USERNAME_PATTERN = /^[A-Za-z0-9_.-]{3,20}$/;
     const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -27,18 +26,21 @@
     //                                      Speicher
     // =====================================================================================================
 
-    // Beispiel-Daten, solange noch nichts gespeichert wurde
-    let friends = loadJson(STORAGE.friends, [
-        { id: "sarah#1024", status: "online" },
-        { id: "alex#2193", status: "offline" },
-        { id: "marc#3057", status: "online" },
-    ]);
-    let requests = loadJson(STORAGE.requests, { incoming: ["lena#4410"], outgoing: [] });
+    let friends = [];
+    let requests = { incoming: [], outgoing: [] };
 
-    function saveFriends() {
-        saveJson(STORAGE.friends, friends);
-        saveJson(STORAGE.requests, requests);
+    // Antwort des Servers ({ freunde, eingehend, ausgehend }) übernehmen
+    function applyFriends(data) {
+        friends = data.freunde || [];
+        requests = { incoming: data.eingehend || [], outgoing: data.ausgehend || [] };
+        renderFriends();
     }
+
+    async function friendAction(aktion, id) {
+        applyFriends(await api(urls.freunde, { method: "POST", body: { aktion, user_id: id } }));
+    }
+
+    const formatDate = (iso) => iso ? iso.split("-").reverse().join(".") : "";
 
     // =====================================================================================================
     //                                      Avatare
@@ -109,13 +111,12 @@
         if (!friends.length) {
             friendList.appendChild(el("p", "empty_einstellungen", "Noch keine Freunde – füge jemanden über seine UserID hinzu."));
         }
-        // Online zuerst, dann alphabetisch
+        // Alphabetisch
         [...friends]
-            .sort((a, b) => (a.status === b.status ? a.id.localeCompare(b.id) : a.status === "online" ? -1 : 1))
+            .sort((a, b) => a.id.localeCompare(b.id))
             .forEach(friend => {
-                const online = friend.status === "online";
-                friendList.appendChild(createPersonRow(friend.id, online ? "online" : "offline",
-                    online ? "status_online_einstellungen" : "status_offline_einstellungen", [
+                friendList.appendChild(createPersonRow(friend.id, `befreundet seit ${formatDate(friend.seit)}`,
+                    "status_online_einstellungen", [
                         ["fas fa-trash", "Löschen", () => confirmRemoveFriend(friend), "icon_btn_danger_base", true],
                     ]));
             });
@@ -159,7 +160,7 @@
         return row;
     }
 
-    function addFriend() {
+    async function addFriend() {
         const input = $("friend_input_einstellungen");
         const error = $("friend_error_einstellungen");
         const id = input.value.trim().toLowerCase();
@@ -172,50 +173,34 @@
         if (friends.some(f => f.id === id)) return showError(`${displayName(id).name} ist bereits dein Freund.`);
         if (requests.outgoing.includes(id)) return showError("Du hast bereits eine Anfrage gesendet.");
 
-        // Hat die Person uns schon eine Anfrage geschickt? -> direkt annehmen
-        if (requests.incoming.includes(id)) {
-            input.value = "";
-            return acceptRequest(id);
+        const wasIncoming = requests.incoming.includes(id);   // Hat uns schon angefragt -> wird direkt Freund
+        try {
+            await friendAction("anfragen", id);
+        } catch (err) {
+            return showError(err.message);
         }
-
-        // TODO Backend: UserID prüfen und Anfrage serverseitig senden
-        requests.outgoing.push(id);
-        saveFriends();
         input.value = "";
-        renderFriends();
-        showToast(`Freundschaftsanfrage an ${displayName(id).name} gesendet.`, "success");
+        showToast(wasIncoming ? `${displayName(id).name} ist jetzt dein Freund.` : `Freundschaftsanfrage an ${displayName(id).name} gesendet.`, "success");
     }
 
-    function acceptRequest(id) {
-        requests.incoming = requests.incoming.filter(r => r !== id);
-        friends.push({ id, status: "offline" });
-        saveFriends();
-        renderFriends();
-        showToast(`${displayName(id).name} ist jetzt dein Freund.`, "success");
+    // Aktion ausführen und Ergebnis melden
+    async function runFriendAction(aktion, id, message, type = "success") {
+        try {
+            await friendAction(aktion, id);
+            showToast(message, type);
+        } catch (err) {
+            showToast(err.message, "error");
+        }
     }
 
-    function declineRequest(id) {
-        requests.incoming = requests.incoming.filter(r => r !== id);
-        saveFriends();
-        renderFriends();
-        showToast("Anfrage abgelehnt.", "info");
-    }
-
-    function cancelRequest(id) {
-        requests.outgoing = requests.outgoing.filter(r => r !== id);
-        saveFriends();
-        renderFriends();
-        showToast("Anfrage zurückgezogen.", "info");
-    }
+    const acceptRequest = (id) => runFriendAction("annehmen", id, `${displayName(id).name} ist jetzt dein Freund.`);
+    const declineRequest = (id) => runFriendAction("ablehnen", id, "Anfrage abgelehnt.", "info");
+    const cancelRequest = (id) => runFriendAction("zurueckziehen", id, "Anfrage zurückgezogen.", "info");
 
     function confirmRemoveFriend(friend) {
         const { name } = displayName(friend.id);
-        openConfirm("Freund entfernen?", `${name} wird aus deiner Freundesliste entfernt. Geteilte Notizen sind dann nicht mehr sichtbar.`, "Entfernen", () => {
-            friends = friends.filter(f => f !== friend);
-            saveFriends();
-            renderFriends();
-            showToast(`${name} wurde entfernt.`, "success");
-        });
+        openConfirm("Freund entfernen?", `${name} wird aus deiner Freundesliste entfernt. Geteilte Notizen sind dann nicht mehr sichtbar.`, "Entfernen",
+            () => runFriendAction("entfernen", friend.id, `${name} wurde entfernt.`));
     }
 
 
@@ -225,7 +210,7 @@
 
     function renderAvatar() {
         const preview = $("avatar_preview_einstellungen");
-        const stored = localStorage.getItem(STORAGE.avatar);
+        const stored = profil.avatar;
         preview.innerHTML = "";
         preview.style.background = "";
         if (stored) {
@@ -241,7 +226,7 @@
         $("avatar_remove_btn_einstellungen").classList.toggle("hidden_base", !stored);
     }
 
-    // Bild auf max. 256px verkleinern, damit es in den localStorage passt
+    // Bild auf 256px verkleinern (quadratisch) und hochladen
     function handleAvatarFile(file) {
         if (!file) return;
         if (!file.type.startsWith("image/")) return showToast("Bitte wähle eine Bilddatei.", "error");
@@ -258,13 +243,13 @@
                 // Quadratisch zuschneiden (Mitte)
                 const side = Math.min(img.width, img.height);
                 ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
-                try {
-                    localStorage.setItem(STORAGE.avatar, canvas.toDataURL("image/jpeg", 0.85));
-                    renderAvatar();
-                    showToast("Profilbild aktualisiert.", "success");
-                } catch {
-                    showToast("Profilbild konnte nicht gespeichert werden.", "error");
-                }
+                api(urls.avatar, { method: "POST", body: { bild: canvas.toDataURL("image/jpeg", 0.85) } })
+                    .then(data => {
+                        Object.assign(profil, data);
+                        renderAvatar();
+                        showToast("Profilbild aktualisiert.", "success");
+                    })
+                    .catch(err => showToast("Profilbild nicht gespeichert: " + err.message, "error"));
             };
             img.onerror = () => showToast("Das Bild konnte nicht geladen werden.", "error");
             img.src = reader.result;
@@ -276,7 +261,7 @@
     //                                      Profil speichern
     // =====================================================================================================
 
-    function saveProfile() {
+    async function saveProfile() {
         const error = $("profile_error_einstellungen");
         const username = $("username_input_einstellungen").value.trim();
         const email = $("email_input_einstellungen").value.trim();
@@ -286,11 +271,24 @@
         if (!USERNAME_PATTERN.test(username)) {
             return showError("Username: 3–20 Zeichen, nur Buchstaben, Zahlen, _ . -", $("username_input_einstellungen"));
         }
-        if (email && !EMAIL_PATTERN.test(email)) {
+        if (!EMAIL_PATTERN.test(email)) {
             return showError("Bitte gib eine gültige E-Mail-Adresse ein.", $("email_input_einstellungen"));
         }
-        // TODO Backend: Username & E-Mail speichern
-        showToast("Änderungen werden gespeichert, sobald das Backend steht.", "info");
+        const btn = $("profile_save_btn_einstellungen");
+        btn.disabled = true;
+        try {
+            const data = await api(urls.konto, { method: "POST", body: { username, email } });
+            OWN_ID = data.user_id;
+            page.dataset.userId = data.user_id;
+            $("userid_einstellungen").textContent = data.user_id;
+            $("email_input_einstellungen").value = data.email;
+            renderAvatar();
+            showToast("Profil gespeichert.", "success");
+        } catch (err) {
+            showError(err.message, $("username_input_einstellungen"));
+        } finally {
+            btn.disabled = false;
+        }
     }
 
     // =====================================================================================================
@@ -333,7 +331,7 @@
         openModal("password_modal_einstellungen");
     }
 
-    function savePassword() {
+    async function savePassword() {
         const error = $("pw_error_einstellungen");
         const oldPw = $("pw_old_einstellungen").value;
         const newPw = $("pw_new_einstellungen").value;
@@ -345,9 +343,17 @@
         if (newPw === oldPw) return showError("Das neue Passwort muss sich vom alten unterscheiden.", $("pw_new_einstellungen"));
         if (newPw !== repeat) return showError("Die Passwörter stimmen nicht überein.", $("pw_repeat_einstellungen"));
 
-        // TODO Backend: Passwort über Django ändern (PasswordChangeView)
-        closeModal("password_modal_einstellungen");
-        showToast("Passwort-Änderung folgt, sobald das Backend steht.", "info");
+        const btn = $("pw_save_btn_einstellungen");
+        btn.disabled = true;
+        try {
+            await api(urls.passwort, { method: "POST", body: { alt: oldPw, neu: newPw, wiederholen: repeat } });
+            closeModal("password_modal_einstellungen");
+            showToast("Passwort geändert.", "success");
+        } catch (err) {
+            showError(err.message, $("pw_new_einstellungen"));
+        } finally {
+            btn.disabled = false;
+        }
     }
 
     // =====================================================================================================
@@ -355,7 +361,7 @@
     // =====================================================================================================
 
     function renderAbo() {
-        const cancelled = localStorage.getItem(STORAGE.aboCancelled) === "1";
+        const cancelled = !!profil.abo_gekuendigt;
         $("abo_dot_einstellungen").classList.toggle("status_dot_off_einstellungen", cancelled);
         $("abo_title_einstellungen").textContent = cancelled ? "Mitgliedschaft gekündigt" : "Vieazy – aktuell kostenlos";
         const btn = $("abo_cancel_btn_einstellungen");
@@ -365,18 +371,20 @@
         btn.classList.toggle("restore_btn_einstellungen", cancelled);
     }
 
-    function toggleAbo() {
-        if (localStorage.getItem(STORAGE.aboCancelled) === "1") {
-            localStorage.removeItem(STORAGE.aboCancelled);
+    async function setAbo(cancelled, message) {
+        try {
+            Object.assign(profil, await api(urls.profil, { method: "POST", body: { abo_gekuendigt: cancelled } }));
             renderAbo();
-            return showToast("Kündigung zurückgenommen – schön, dass du bleibst!", "success");
+            showToast(message, "success");
+        } catch (err) {
+            showToast(err.message, "error");
         }
-        openConfirm("Abo wirklich kündigen?", "Deine Mitgliedschaft endet zum Ende des Abrechnungszeitraums. Deine Notizen bleiben bis dahin erhalten.", "Kündigen", () => {
-            // TODO Backend: Kündigung speichern
-            localStorage.setItem(STORAGE.aboCancelled, "1");
-            renderAbo();
-            showToast("Abo gekündigt.", "success");
-        });
+    }
+
+    function toggleAbo() {
+        if (profil.abo_gekuendigt) return setAbo(false, "Kündigung zurückgenommen – schön, dass du bleibst!");
+        openConfirm("Abo wirklich kündigen?", "Deine Mitgliedschaft endet zum Ende des Abrechnungszeitraums. Deine Notizen bleiben bis dahin erhalten.", "Kündigen",
+            () => setAbo(true, "Abo gekündigt."));
     }
 
     // =====================================================================================================
@@ -384,7 +392,7 @@
     // =====================================================================================================
 
     function renderCity() {
-        const city = localStorage.getItem(STORAGE.city) || "Berlin";
+        const city = profil.stadt || "Berlin";
         $("city_input_einstellungen").value = city;
         $("city_current_einstellungen").textContent = city;
     }
@@ -406,7 +414,7 @@
             const data = await res.json();
             if (!data.results || !data.results.length) return showError(`„${query}“ wurde nicht gefunden.`);
             const { name, country } = data.results[0];
-            localStorage.setItem(STORAGE.city, name);
+            Object.assign(profil, await api(urls.profil, { method: "POST", body: { stadt: name } }));
             renderCity();
             showToast(`Wetter-Stadt: ${name}${country ? " (" + country + ")" : ""}`, "success");
         } catch {
@@ -431,10 +439,14 @@
         handleAvatarFile(e.target.files[0]);
         e.target.value = ""; // Gleiche Datei erneut wählbar machen
     });
-    $("avatar_remove_btn_einstellungen").addEventListener("click", () => {
-        localStorage.removeItem(STORAGE.avatar);
-        renderAvatar();
-        showToast("Profilbild entfernt.", "info");
+    $("avatar_remove_btn_einstellungen").addEventListener("click", async () => {
+        try {
+            Object.assign(profil, await api(urls.avatar, { method: "DELETE" }));
+            renderAvatar();
+            showToast("Profilbild entfernt.", "info");
+        } catch (err) {
+            showToast(err.message, "error");
+        }
     });
 
     $("profile_save_btn_einstellungen").addEventListener("click", saveProfile);
@@ -449,7 +461,7 @@
     $("city_save_btn_einstellungen").addEventListener("click", saveCity);
     $("city_input_einstellungen").addEventListener("keydown", (e) => { if (e.key === "Enter") saveCity(); });
 
-    renderFriends();
+    applyFriends((window.VZ.data && window.VZ.data.freunde) || {});
     renderAvatar();
     renderAbo();
     renderCity();

@@ -1,0 +1,845 @@
+"""
+API (JSON) für den VIP-Bereich.
+
+Grundregeln – gelten für jeden Endpunkt:
+  * Nur angemeldete Benutzer (sonst 401).
+  * Jede Abfrage ist auf request.user beschränkt. Fremde Datensätze "gibt es nicht" (404).
+  * POST/PUT/DELETE brauchen das CSRF-Token (Header X-CSRFToken, beim Verlassen der Seite als Formularfeld).
+  * Fehler kommen als {"fehler": "Text"} mit passendem Status zurück.
+
+Beim Seitenaufruf bettet views.py alle Daten des Benutzers ein (nutzerdaten()), damit das JavaScript
+synchron lesen kann. Geschrieben wird über die Endpunkte hier.
+"""
+
+import base64
+import binascii
+import json
+import re
+import uuid
+from datetime import date
+from functools import wraps
+
+from django.contrib.auth import get_user_model, update_session_auth_hash
+from django.contrib.auth.forms import PasswordChangeForm
+from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
+from django.core.validators import validate_email
+from django.db import transaction
+from django.db.models import Q
+from django.http import FileResponse, Http404, JsonResponse
+from django.shortcuts import get_object_or_404
+from django.urls import reverse
+from django.utils import timezone
+
+from .models import (
+    SCHNELLNOTIZ_MAX, Freundschaft, KalenderEintrag, KanbanKarte, KanbanSpalte, Notiz, NotizBild, Ordner,
+    Profil, Schnellnotiz, SchnellnotizEntwurf,
+)
+
+User = get_user_model()
+
+ARCHIV = 'Archiv'
+SCHNELLNOTIZEN = 'Schnellnotizen'
+FESTE_ORDNER = {ARCHIV.lower(), SCHNELLNOTIZEN.lower()}
+
+FESTE_SPALTEN = [('todo', 'Aufgaben'), ('in_progress', 'In Bearbeitung'), ('important', 'Wichtig'), ('done', 'Fertig')]
+
+BILD_TYPEN = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif'}
+BILD_MAX = 8 * 1024 * 1024            # pro Bild
+AVATAR_MAX = 2 * 1024 * 1024
+DATA_URL_RE = re.compile(r'^data:(image/[a-z+.-]+);base64,([A-Za-z0-9+/=\s]+)$', re.I)
+BILD_URL_RE = re.compile(r'^/bilder/([0-9a-f-]{36})/$')
+INHALT_DATA_URL_RE = re.compile(r'''src=(["'])(data:image/[a-z+.-]+;base64,[A-Za-z0-9+/=\s]+)\1''', re.I)
+HEX_FARBE_RE = re.compile(r'^#[0-9a-f]{3,8}$', re.I)
+ZEIT_RE = re.compile(r'^\d{2}:\d{2}$')
+USER_ID_RE = re.compile(r'^([^#\s]{2,150})#(\d{1,7})$')
+USERNAME_RE = re.compile(r'^[A-Za-z0-9_.-]{3,20}$')
+
+
+# =========================================================================================================
+#   Grundgerüst
+# =========================================================================================================
+
+class Fehler(Exception):
+    """Wird in einem Endpunkt geworfen und als {"fehler": ...} mit Status beantwortet."""
+
+    def __init__(self, text, status=400):
+        super().__init__(text)
+        self.text = text
+        self.status = status
+
+
+def api_view(methoden):
+    """Anmeldung + erlaubte Methoden prüfen, Fehler einheitlich beantworten."""
+    def deko(funktion):
+        @wraps(funktion)
+        def wrapper(request, *args, **kwargs):
+            if not request.user.is_authenticated:
+                return JsonResponse({'fehler': 'Bitte melde dich an.'}, status=401)
+            if request.method not in methoden:
+                return JsonResponse({'fehler': 'Methode nicht erlaubt.'}, status=405)
+            try:
+                return funktion(request, *args, **kwargs)
+            except Fehler as fehler:
+                return JsonResponse({'fehler': fehler.text}, status=fehler.status)
+        return wrapper
+    return deko
+
+
+def lese_daten(request):
+    """JSON-Body – oder beim Verlassen der Seite (sendBeacon) das Formularfeld "daten" bzw. die Formularfelder."""
+    if request.content_type == 'application/json':
+        try:
+            daten = json.loads(request.body or b'{}')
+        except ValueError:
+            raise Fehler('Ungültige Anfrage.')
+    elif 'daten' in request.POST:
+        try:
+            daten = json.loads(request.POST['daten'])
+        except ValueError:
+            raise Fehler('Ungültige Anfrage.')
+    else:
+        daten = request.POST.dict()
+    if not isinstance(daten, dict):
+        raise Fehler('Ungültige Anfrage.')
+    return daten
+
+
+def text(wert, max_laenge, pflicht=False, name='Text'):
+    if wert is None:
+        wert = ''
+    if not isinstance(wert, str):
+        raise Fehler(f'{name}: ungültiger Wert.')
+    wert = wert.strip()
+    if pflicht and not wert:
+        raise Fehler(f'{name} fehlt.')
+    if len(wert) > max_laenge:
+        raise Fehler(f'{name}: höchstens {max_laenge} Zeichen.')
+    return wert
+
+
+def datum(wert, pflicht=True, name='Datum'):
+    if not wert and not pflicht:
+        return None
+    try:
+        return date.fromisoformat(str(wert)[:10])
+    except ValueError:
+        raise Fehler(f'{name}: ungültiges Datum.')
+
+
+def zahl(wert, standard=0.0, minimum=-1e6, maximum=1e6):
+    try:
+        wert = float(wert)
+    except (TypeError, ValueError):
+        return standard
+    if wert != wert:  # NaN
+        return standard
+    return min(max(wert, minimum), maximum)
+
+
+def profil_von(user):
+    profil, _ = Profil.objects.get_or_create(user=user)
+    return profil
+
+
+def user_id(user):
+    """Öffentliche UserID zum Teilen: name#0007."""
+    return f'{user.username.lower()}#{user.pk:04d}'
+
+
+# =========================================================================================================
+#   Bilder (Noteboard + Profilbild) – nur für den Besitzer
+# =========================================================================================================
+
+def bild_url(bild):
+    return reverse('notiz_bild', args=[bild.id])
+
+
+def _decode_data_url(src, max_bytes):
+    """data:image/...;base64,... -> (mime, bytes). None, wenn kein gültiges Bild."""
+    treffer = DATA_URL_RE.match(src or '')
+    if not treffer:
+        return None
+    mime = treffer.group(1).lower()
+    if mime not in BILD_TYPEN:
+        return None
+    try:
+        roh = base64.b64decode(re.sub(r'\s', '', treffer.group(2)), validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    if not roh or len(roh) > max_bytes:
+        raise Fehler(f'Ein Bild ist zu groß (max. {max_bytes // (1024 * 1024)} MB).')
+    return mime, roh
+
+
+def _neues_bild(user, notiz, mime, roh):
+    bild = NotizBild(user=user, notiz=notiz, typ=mime, groesse=len(roh))
+    bild.datei.save(f'{bild.id}.{BILD_TYPEN[mime]}', ContentFile(roh), save=False)
+    bild.save()
+    return bild
+
+
+def bild_uebernehmen(user, notiz, src, behalten):
+    """Liefert die URL für ein Bild der Notiz: neue Bilder (Data-URL) werden Dateien, vorhandene bleiben.
+    Bilder einer anderen eigenen Notiz werden kopiert (sonst wären sie mit der anderen Notiz weg).
+    Fremde oder ungültige Bilder -> None."""
+    daten = _decode_data_url(src, BILD_MAX)
+    if daten:
+        bild = _neues_bild(user, notiz, *daten)
+        behalten.add(bild.id)
+        return bild_url(bild)
+
+    treffer = BILD_URL_RE.match(src or '')
+    if not treffer:
+        return None
+    bild = NotizBild.objects.filter(id=treffer.group(1), user=user).first()
+    if not bild:
+        return None
+    if bild.notiz_id not in (None, notiz.id):
+        with bild.datei.open('rb') as datei:
+            bild = _neues_bild(user, notiz, bild.typ, datei.read())
+    elif bild.notiz_id is None:
+        bild.notiz = notiz
+        bild.save(update_fields=['notiz'])
+    behalten.add(bild.id)
+    return bild_url(bild)
+
+
+def bild_view(request, pk):
+    """Notiz-Bild ausliefern – nur an den Besitzer."""
+    if not request.user.is_authenticated:
+        raise Http404
+    bild = get_object_or_404(NotizBild, pk=pk, user=request.user)
+    antwort = FileResponse(bild.datei.open('rb'), content_type=bild.typ)
+    antwort['Cache-Control'] = 'private, max-age=31536000, immutable'   # Datei ändert sich nie (neue ID je Bild)
+    return antwort
+
+
+def avatar_view(request):
+    """Eigenes Profilbild ausliefern."""
+    if not request.user.is_authenticated:
+        raise Http404
+    profil = profil_von(request.user)
+    if not profil.avatar:
+        raise Http404
+    antwort = FileResponse(profil.avatar.open('rb'), content_type='image/jpeg')
+    antwort['Cache-Control'] = 'private, max-age=86400'
+    return antwort
+
+
+# =========================================================================================================
+#   Daten für den Seitenaufruf (eingebettet als JSON, siehe base.html)
+# =========================================================================================================
+
+def notiz_dict(notiz):
+    bilder = sum(b.groesse for b in notiz.bilder.all())
+    groesse = len(notiz.inhalt.encode()) + len(json.dumps(notiz.board).encode()) + bilder
+    return {
+        'id': notiz.id,
+        'date': notiz.datum.isoformat(),
+        'theme': notiz.thema,
+        'tags': notiz.tags,
+        'folder': notiz.ordner.name if notiz.ordner else ARCHIV,
+        'content': notiz.inhalt,
+        'board': notiz.board,
+        'groesse': groesse,
+        'thumbnail': '',
+    }
+
+
+def ordner_liste(user):
+    return [{'id': o.id, 'name': o.name} for o in user.ordner.all()]
+
+
+def eintrag_dict(e):
+    return {
+        'id': e.cid, 'type': e.typ, 'title': e.titel, 'date': e.datum.isoformat(), 'dateEnd': e.datum_ende.isoformat(),
+        'allDay': e.ganztags, 'start': e.start, 'end': e.ende, 'important': e.wichtig, 'info': e.info, 'done': e.erledigt,
+    }
+
+
+def spalten_sicherstellen(user):
+    """Die vier festen Kanban-Spalten gibt es immer."""
+    vorhanden = set(user.kanban_spalten.values_list('cid', flat=True))
+    letzte = user.kanban_spalten.count()
+    for i, (cid, titel) in enumerate(FESTE_SPALTEN):
+        if cid not in vorhanden:
+            KanbanSpalte.objects.create(user=user, cid=cid, titel=titel, fest=True, position=letzte + i)
+
+
+def aufgaben_dict(user):
+    spalten_sicherstellen(user)
+    karten = []
+    for k in user.kanban_karten.select_related('spalte', 'eintrag'):
+        karte = {'id': k.cid, 'text': k.text, 'column': k.spalte.cid}
+        if k.eintrag:
+            karte['entryId'] = k.eintrag.cid
+        if k.datum:
+            karte['date'] = k.datum.isoformat()
+        karten.append(karte)
+    return {
+        'eintraege': [eintrag_dict(e) for e in user.kalender_eintraege.all()],
+        'spalten': [{'id': s.cid, 'title': s.titel, 'fixed': s.fest} for s in user.kanban_spalten.all()],
+        'karten': karten,
+    }
+
+
+def profil_dict(profil):
+    avatar = ''
+    if profil.avatar:   # Dateiname enthält eine Zufallskennung -> neues Bild = neue URL (kein altes Bild aus dem Cache)
+        avatar = f"{reverse('profilbild')}?v={profil.avatar.name.rsplit('/', 1)[-1]}"
+    return {
+        'stadt': profil.stadt,
+        'avatar': avatar,
+        'abo_gekuendigt': profil.abo_gekuendigt,
+        'dashboard_layout': profil.dashboard_layout,
+        'importiert': profil.importiert,
+    }
+
+
+def freunde_dict(user):
+    beziehungen = Freundschaft.objects.filter(Q(von=user) | Q(an=user)).select_related('von', 'an')
+    freunde, eingehend, ausgehend = [], [], []
+    for b in beziehungen:
+        anderer = b.an if b.von_id == user.pk else b.von
+        if b.angenommen:
+            freunde.append({'id': user_id(anderer), 'seit': (b.seit or b.erstellt).date().isoformat()})
+        elif b.an_id == user.pk:
+            eingehend.append(user_id(anderer))
+        else:
+            ausgehend.append(user_id(anderer))
+    return {'freunde': freunde, 'eingehend': eingehend, 'ausgehend': ausgehend}
+
+
+def nutzerdaten(user):
+    """Alles, was die Seiten im VIP-Bereich zum Start brauchen."""
+    notizen = user.notizen.select_related('ordner').prefetch_related('bilder')
+    return {
+        'notizen': [notiz_dict(n) for n in notizen],
+        'ordner': ordner_liste(user),
+        **aufgaben_dict(user),
+        'profil': profil_dict(profil_von(user)),
+        'freunde': freunde_dict(user),
+        'urls': {
+            'notizen': reverse('notizen_api'),
+            'ordner': reverse('ordner_api'),
+            'aufgaben': reverse('aufgaben_api'),
+            'profil': reverse('profil_api'),
+            'avatar': reverse('avatar_api'),
+            'konto': reverse('konto_api'),
+            'passwort': reverse('passwort_api'),
+            'freunde': reverse('freunde_api'),
+            'import': reverse('import_api'),
+            'schnellnotizen': reverse('schnellnotizen_api'),
+        },
+    }
+
+
+# =========================================================================================================
+#   Ordner
+# =========================================================================================================
+
+def ordnername(user, wert, ausser=None):
+    name = re.sub(r'\s+', ' ', text(wert, 30, pflicht=True, name='Ordnername'))
+    if name.lower() in FESTE_ORDNER:
+        raise Fehler(f'„{name}“ ist ein fester Ordner.')
+    doppelt = user.ordner.filter(name__iexact=name)
+    if ausser:
+        doppelt = doppelt.exclude(pk=ausser.pk)
+    if doppelt.exists():
+        raise Fehler('Ein Ordner mit diesem Namen existiert bereits.')
+    return name
+
+
+def ordner_finden(user, name):
+    """Ordner zum Speichern einer Notiz: Archiv -> None, unbekannter Name -> wird angelegt."""
+    name = re.sub(r'\s+', ' ', (name or '').strip()) if isinstance(name, str) else ''
+    if not name or name.lower() == ARCHIV.lower():
+        return None
+    if name.lower() == SCHNELLNOTIZEN.lower():
+        raise Fehler('In „Schnellnotizen“ landen nur Schnellnotizen aus dem Dashboard.')
+    vorhanden = user.ordner.filter(name__iexact=name).first()
+    return vorhanden or Ordner.objects.create(user=user, name=ordnername(user, name))
+
+
+@api_view(['POST'])
+def ordner_api(request):
+    """POST {name}: Ordner anlegen."""
+    daten = lese_daten(request)
+    ordner = Ordner.objects.create(user=request.user, name=ordnername(request.user, daten.get('name')))
+    return JsonResponse({'id': ordner.id, 'name': ordner.name}, status=201)
+
+
+@api_view(['PUT', 'DELETE'])
+def ordner_einzeln_api(request, pk):
+    """PUT {name}: umbenennen.  DELETE: löschen – enthaltene Notizen wandern ins Archiv."""
+    ordner = get_object_or_404(Ordner, pk=pk, user=request.user)
+    if request.method == 'DELETE':
+        ordner.delete()
+        return JsonResponse({'ok': True})
+    ordner.name = ordnername(request.user, lese_daten(request).get('name'), ausser=ordner)
+    ordner.save(update_fields=['name'])
+    return JsonResponse({'id': ordner.id, 'name': ordner.name})
+
+
+# =========================================================================================================
+#   Notizen
+# =========================================================================================================
+
+ELEMENT_TYPEN = {'sticky', 'text', 'shape', 'image'}
+
+
+def _element(roh):
+    """Whiteboard-Element auf bekannte Felder und gültige Werte reduzieren (Bild-src kommt später)."""
+    if not isinstance(roh, dict) or roh.get('type') not in ELEMENT_TYPEN:
+        return None
+    farbe = roh.get('color')
+    element = {
+        'id': int(zahl(roh.get('id'), 0, 0, 1e9)),
+        'type': roh['type'],
+        'x': zahl(roh.get('x')), 'y': zahl(roh.get('y')),
+        'w': zahl(roh.get('w'), 100, 1, 20000), 'h': zahl(roh.get('h'), 100, 1, 20000),
+        'rot': zahl(roh.get('rot'), 0, -3600, 3600), 'z': int(zahl(roh.get('z'), 1, 0, 1e6)),
+        'color': farbe if isinstance(farbe, str) and HEX_FARBE_RE.match(farbe) else '#ffffff',
+        'html': roh.get('html') if isinstance(roh.get('html'), str) else '',
+    }
+    if len(element['html']) > 100_000:
+        raise Fehler('Ein Element enthält zu viel Text.')
+    if roh['type'] == 'shape':
+        element['shape'] = str(roh.get('shape', ''))[:20]
+    if roh['type'] == 'image':
+        element['iw'] = zahl(roh.get('iw'), 0, 0, 20000)
+        element['ih'] = zahl(roh.get('ih'), 0, 0, 20000)
+    return element
+
+
+def notiz_speichern(user, notiz, daten):
+    """Legt eine Notiz an (notiz=None) oder aktualisiert sie. Bilder werden zu Dateien."""
+    thema = text(daten.get('theme'), 80, pflicht=True, name='Thema')
+    tag_liste = daten.get('tags') if isinstance(daten.get('tags'), list) else []
+    tags = []
+    for tag in tag_liste[:30]:
+        if isinstance(tag, str) and tag.strip().lstrip('#'):
+            tags.append(tag.strip().lstrip('#')[:30])
+    inhalt = daten.get('content') if isinstance(daten.get('content'), str) else ''
+    board = daten.get('board') if isinstance(daten.get('board'), dict) else {}
+    elemente_roh = board.get('elements') if isinstance(board.get('elements'), list) else []
+    if len(elemente_roh) > 1000:
+        raise Fehler('Zu viele Elemente auf dem Board.')
+
+    with transaction.atomic():
+        if notiz is None:
+            notiz = Notiz(user=user)
+        notiz.datum = datum(daten.get('date')) if daten.get('date') else date.today()
+        notiz.thema = thema
+        notiz.tags = tags
+        notiz.ordner = ordner_finden(user, daten.get('folder'))
+        notiz.inhalt = ''
+        notiz.save()                                   # ID wird für die Bilder gebraucht
+
+        behalten = set()
+        elemente = []
+        for roh in elemente_roh:
+            element = _element(roh)
+            if not element:
+                continue
+            if element['type'] == 'image':
+                element['src'] = bild_uebernehmen(user, notiz, roh.get('src'), behalten)
+                if not element['src']:
+                    continue
+            elemente.append(element)
+
+        # Eingefügte Bilder im Dokumenttext ebenfalls als Dateien ablegen
+        def ersetzen(treffer):
+            url = bild_uebernehmen(user, notiz, treffer.group(2), behalten)
+            return f'src="{url}"' if url else 'src=""'
+        inhalt = INHALT_DATA_URL_RE.sub(ersetzen, inhalt)
+        if len(inhalt) > 5_000_000:
+            raise Fehler('Der Text der Notiz ist zu lang.')
+
+        notiz.inhalt = inhalt
+        notiz.board = {'width': int(zahl(board.get('width'), 0, 0, 20000)), 'elements': elemente}
+        notiz.save()
+
+        # Bilder, die nicht mehr in der Notiz vorkommen, löschen (Dateien gehen per Signal mit)
+        for bild in notiz.bilder.exclude(id__in=behalten):
+            bild.delete()
+    return notiz
+
+
+def _notiz_antwort(user, notiz, status=200):
+    notiz = Notiz.objects.select_related('ordner').prefetch_related('bilder').get(pk=notiz.pk)
+    return JsonResponse({'notiz': notiz_dict(notiz), 'ordner': ordner_liste(user)}, status=status)
+
+
+@api_view(['POST'])
+def notizen_api(request):
+    """POST {date, theme, tags, folder, content, board}: neue Notiz."""
+    notiz = notiz_speichern(request.user, None, lese_daten(request))
+    return _notiz_antwort(request.user, notiz, status=201)
+
+
+@api_view(['PUT', 'DELETE'])
+def notiz_api(request, pk):
+    """PUT: Notiz aktualisieren.  DELETE: Notiz samt Bildern löschen."""
+    notiz = get_object_or_404(Notiz, pk=pk, user=request.user)
+    if request.method == 'DELETE':
+        notiz.delete()
+        return JsonResponse({'ok': True})
+    notiz = notiz_speichern(request.user, notiz, lese_daten(request))
+    return _notiz_antwort(request.user, notiz)
+
+
+# =========================================================================================================
+#   Kalender + Kanban (werden zusammen gespeichert, weil Aufgaben und Karten verknüpft sind)
+# =========================================================================================================
+
+def _cid(wert):
+    cid = str(wert if wert is not None else '').strip()[:40]
+    if not cid:
+        raise Fehler('Eintrag ohne ID.')
+    return cid
+
+
+def _datum_oder_none(wert):
+    try:
+        return datum(wert, pflicht=False)
+    except Fehler:
+        return None
+
+
+def aufgaben_speichern(user, daten):
+    """Ersetzt Kalender-Einträge, Kanban-Spalten und -Karten des Benutzers durch den gesendeten Stand."""
+    eintraege_roh = daten.get('eintraege', [])
+    spalten_roh = daten.get('spalten', [])
+    karten_roh = daten.get('karten', [])
+    if not all(isinstance(liste, list) for liste in (eintraege_roh, spalten_roh, karten_roh)):
+        raise Fehler('Ungültige Anfrage.')
+    if len(eintraege_roh) > 10000 or len(karten_roh) > 10000 or len(spalten_roh) > 100:
+        raise Fehler('Zu viele Einträge.')
+
+    eintraege, gesehen = [], set()
+    for roh in eintraege_roh:
+        if not isinstance(roh, dict):
+            raise Fehler('Ungültiger Kalender-Eintrag.')
+        cid = _cid(roh.get('id'))
+        if cid in gesehen:
+            continue
+        gesehen.add(cid)
+        anfang = datum(roh.get('date'))
+        ende = datum(roh.get('dateEnd'), pflicht=False) or anfang
+        start = roh.get('start') if isinstance(roh.get('start'), str) and ZEIT_RE.match(roh.get('start')) else ''
+        schluss = roh.get('end') if isinstance(roh.get('end'), str) and ZEIT_RE.match(roh.get('end')) else ''
+        eintraege.append(KalenderEintrag(
+            user=user, cid=cid, typ='event' if roh.get('type') == 'event' else 'task',
+            titel=text(roh.get('title'), 200, pflicht=True, name='Titel'),
+            datum=anfang, datum_ende=max(ende, anfang), ganztags=bool(roh.get('allDay', True)),
+            start=start, ende=schluss, wichtig=bool(roh.get('important')),
+            info=text(roh.get('info'), 5000, name='Info'), erledigt=bool(roh.get('done')),
+        ))
+
+    spalten, gesehen = [], set()
+    for roh in spalten_roh:
+        if not isinstance(roh, dict):
+            raise Fehler('Ungültige Kanban-Spalte.')
+        cid = _cid(roh.get('id'))
+        if cid in gesehen:
+            continue
+        gesehen.add(cid)
+        fest = cid in dict(FESTE_SPALTEN)
+        spalten.append(KanbanSpalte(user=user, cid=cid, titel=text(roh.get('title'), 60, pflicht=True, name='Spaltenname'),
+                                    fest=fest, position=len(spalten)))
+    for cid, titel in FESTE_SPALTEN:                       # Feste Spalten dürfen nicht verloren gehen
+        if cid not in gesehen:
+            spalten.append(KanbanSpalte(user=user, cid=cid, titel=titel, fest=True, position=len(spalten)))
+
+    with transaction.atomic():
+        user.kanban_karten.all().delete()
+        user.kalender_eintraege.all().delete()
+        user.kanban_spalten.all().delete()
+        spalten_map = {s.cid: s for s in KanbanSpalte.objects.bulk_create(spalten)}
+        eintrag_map = {e.cid: e for e in KalenderEintrag.objects.bulk_create(eintraege)}
+
+        karten, gesehen, verknuepft = [], set(), set()
+        for roh in karten_roh:
+            if not isinstance(roh, dict):
+                raise Fehler('Ungültige Kanban-Karte.')
+            cid = _cid(roh.get('id'))
+            if cid in gesehen:
+                continue
+            gesehen.add(cid)
+            eintrag = eintrag_map.get(str(roh.get('entryId'))) if roh.get('entryId') is not None else None
+            if eintrag and (eintrag.typ != 'task' or eintrag.cid in verknuepft):
+                eintrag = None                              # Jede Aufgabe hat höchstens eine Karte
+            if eintrag:
+                verknuepft.add(eintrag.cid)
+            karten.append(KanbanKarte(
+                user=user, cid=cid, spalte=spalten_map.get(str(roh.get('column'))) or spalten_map['todo'],
+                text=text(roh.get('text'), 200, pflicht=True, name='Kartentext'), position=len(karten),
+                eintrag=eintrag, datum=_datum_oder_none(roh.get('date')),
+            ))
+        KanbanKarte.objects.bulk_create(karten)
+
+
+@api_view(['GET', 'PUT', 'POST'])
+def aufgaben_api(request):
+    """GET: aktueller Stand.  PUT (bzw. POST beim Verlassen der Seite): kompletten Stand speichern."""
+    if request.method != 'GET':
+        aufgaben_speichern(request.user, lese_daten(request))
+    return JsonResponse(aufgaben_dict(request.user))
+
+
+# =========================================================================================================
+#   Profil, Konto, Passwort
+# =========================================================================================================
+
+def _layout(wert):
+    if wert is None:
+        return None
+    if not isinstance(wert, list) or len(wert) > 30:
+        raise Fehler('Ungültiges Dashboard-Layout.')
+    layout = []
+    for item in wert:
+        if not isinstance(item, dict) or not isinstance(item.get('id'), str):
+            raise Fehler('Ungültiges Dashboard-Layout.')
+        layout.append({'id': item['id'][:30], **{k: int(zahl(item.get(k), 0, 0, 500)) for k in ('x', 'y', 'w', 'h')}})
+    return layout
+
+
+@api_view(['POST'])
+def profil_api(request):
+    """POST {stadt?, abo_gekuendigt?, dashboard_layout?}: nur die gesendeten Felder werden geändert."""
+    daten = lese_daten(request)
+    profil = profil_von(request.user)
+    if 'stadt' in daten:
+        profil.stadt = text(daten['stadt'], 80, pflicht=True, name='Stadt')
+    if 'abo_gekuendigt' in daten:
+        profil.abo_gekuendigt = bool(daten['abo_gekuendigt'])
+    if 'dashboard_layout' in daten:
+        profil.dashboard_layout = _layout(daten['dashboard_layout'])
+    profil.save()
+    return JsonResponse(profil_dict(profil))
+
+
+def avatar_speichern(profil, src):
+    daten = _decode_data_url(src, AVATAR_MAX)
+    if not daten:
+        raise Fehler('Ungültiges Bild.')
+    if profil.avatar:
+        profil.avatar.delete(save=False)
+    profil.avatar.save(f'{profil.user_id}_{uuid.uuid4().hex[:8]}.{BILD_TYPEN[daten[0]]}', ContentFile(daten[1]), save=True)
+
+
+@api_view(['POST', 'DELETE'])
+def avatar_api(request):
+    """POST {bild: Data-URL}: Profilbild setzen.  DELETE: entfernen."""
+    profil = profil_von(request.user)
+    if request.method == 'DELETE':
+        if profil.avatar:
+            profil.avatar.delete(save=True)
+    else:
+        avatar_speichern(profil, lese_daten(request).get('bild'))
+    return JsonResponse(profil_dict(profil))
+
+
+@api_view(['POST'])
+def konto_api(request):
+    """POST {username, email}: Benutzername und E-Mail ändern."""
+    daten = lese_daten(request)
+    username = text(daten.get('username'), 20, pflicht=True, name='Benutzername')
+    email = text(daten.get('email'), 254, pflicht=True, name='E-Mail')
+    if not USERNAME_RE.match(username):
+        raise Fehler('Benutzername: 3–20 Zeichen, nur Buchstaben, Zahlen, _ . -')
+    try:
+        validate_email(email)
+    except ValidationError:
+        raise Fehler('Bitte gib eine gültige E-Mail-Adresse ein.')
+    andere = User.objects.exclude(pk=request.user.pk)
+    if andere.filter(username__iexact=username).exists():
+        raise Fehler('Dieser Benutzername ist schon vergeben.')
+    if andere.filter(email__iexact=email).exists():
+        raise Fehler('Diese E-Mail-Adresse wird bereits verwendet.')
+    request.user.username = username
+    request.user.email = email.lower()
+    request.user.save(update_fields=['username', 'email'])
+    return JsonResponse({'username': request.user.username, 'email': request.user.email, 'user_id': user_id(request.user)})
+
+
+@api_view(['POST'])
+def passwort_api(request):
+    """POST {alt, neu, wiederholen}: Passwort ändern (mit Djangos Passwort-Regeln). Angemeldet bleiben."""
+    daten = lese_daten(request)
+    form = PasswordChangeForm(request.user, data={
+        'old_password': daten.get('alt', ''), 'new_password1': daten.get('neu', ''), 'new_password2': daten.get('wiederholen', ''),
+    })
+    if not form.is_valid():
+        meldungen = [m for fehler in form.errors.values() for m in fehler]
+        raise Fehler(' '.join(meldungen) or 'Passwort konnte nicht geändert werden.')
+    form.save()
+    update_session_auth_hash(request, form.user)
+    return JsonResponse({'ok': True})
+
+
+# =========================================================================================================
+#   Freunde
+# =========================================================================================================
+
+def finde_user(wert):
+    treffer = USER_ID_RE.match((wert or '').strip()) if isinstance(wert, str) else None
+    if not treffer:
+        raise Fehler('Ungültige UserID. Format: name#1234')
+    anderer = User.objects.filter(pk=int(treffer.group(2)), username__iexact=treffer.group(1)).first()
+    if not anderer:
+        raise Fehler('Diese UserID gibt es nicht.', status=404)
+    return anderer
+
+
+@api_view(['POST'])
+def freunde_api(request):
+    """POST {aktion, user_id}: anfragen | annehmen | ablehnen | zurueckziehen | entfernen."""
+    daten = lese_daten(request)
+    ich = request.user
+    anderer = finde_user(daten.get('user_id'))
+    if anderer == ich:
+        raise Fehler('Das ist deine eigene UserID 😉')
+    aktion = daten.get('aktion')
+    von_mir = Freundschaft.objects.filter(von=ich, an=anderer).first()
+    an_mich = Freundschaft.objects.filter(von=anderer, an=ich).first()
+
+    if aktion == 'anfragen':
+        if (von_mir and von_mir.angenommen) or (an_mich and an_mich.angenommen):
+            raise Fehler('Ihr seid bereits befreundet.')
+        if von_mir:
+            raise Fehler('Du hast bereits eine Anfrage gesendet.')
+        if an_mich:                                       # Gegenseitig angefragt -> befreundet
+            an_mich.angenommen, an_mich.seit = True, timezone.now()
+            an_mich.save()
+        else:
+            Freundschaft.objects.create(von=ich, an=anderer)
+    elif aktion == 'annehmen':
+        if not an_mich or an_mich.angenommen:
+            raise Fehler('Keine offene Anfrage gefunden.', status=404)
+        an_mich.angenommen, an_mich.seit = True, timezone.now()
+        an_mich.save()
+    elif aktion == 'ablehnen':
+        if not an_mich or an_mich.angenommen:
+            raise Fehler('Keine offene Anfrage gefunden.', status=404)
+        an_mich.delete()
+    elif aktion == 'zurueckziehen':
+        if not von_mir or von_mir.angenommen:
+            raise Fehler('Keine offene Anfrage gefunden.', status=404)
+        von_mir.delete()
+    elif aktion == 'entfernen':
+        beziehung = von_mir if von_mir and von_mir.angenommen else an_mich if an_mich and an_mich.angenommen else None
+        if not beziehung:
+            raise Fehler('Ihr seid nicht befreundet.', status=404)
+        beziehung.delete()
+    else:
+        raise Fehler('Unbekannte Aktion.')
+    return JsonResponse(freunde_dict(ich))
+
+
+# =========================================================================================================
+#   Einmalige Übernahme der alten Browserdaten (localStorage)
+# =========================================================================================================
+
+@api_view(['POST'])
+def import_api(request):
+    """POST {notes, folders, entries, kanbanColumns, kanbanTasks, city, avatar, aboCancelled, dashboardLayout}.
+    Läuft pro Benutzer nur einmal. Einzelne fehlerhafte Notizen werden übersprungen, nicht der ganze Import."""
+    user = request.user
+    profil = profil_von(user)
+    if profil.importiert:
+        return JsonResponse({'importiert': False})
+    daten = lese_daten(request)
+    ergebnis = {'notizen': 0, 'ordner': 0, 'uebersprungen': 0}
+
+    with transaction.atomic():
+        for ordner in daten.get('folders') or []:
+            name = ordner.get('name') if isinstance(ordner, dict) else ordner
+            try:
+                with transaction.atomic():
+                    if isinstance(name, str) and not user.ordner.filter(name__iexact=name.strip()).exists():
+                        Ordner.objects.create(user=user, name=ordnername(user, name))
+                        ergebnis['ordner'] += 1
+            except Fehler:
+                pass
+
+        for notiz in daten.get('notes') or []:
+            try:
+                with transaction.atomic():
+                    notiz_speichern(user, None, notiz if isinstance(notiz, dict) else {})
+                    ergebnis['notizen'] += 1
+            except Fehler:
+                ergebnis['uebersprungen'] += 1
+
+        hat_aufgaben = user.kalender_eintraege.exists() or user.kanban_karten.exists()
+        if not hat_aufgaben and (daten.get('entries') or daten.get('kanbanTasks') or daten.get('kanbanColumns')):
+            aufgaben_speichern(user, {
+                'eintraege': daten.get('entries') or [],
+                'spalten': daten.get('kanbanColumns') or [],
+                'karten': daten.get('kanbanTasks') or [],
+            })
+
+        if isinstance(daten.get('city'), str) and daten['city'].strip():
+            profil.stadt = daten['city'].strip()[:80]
+        if daten.get('aboCancelled') in ('1', True):
+            profil.abo_gekuendigt = True
+        if daten.get('dashboardLayout') is not None:
+            try:
+                profil.dashboard_layout = _layout(daten['dashboardLayout'])
+            except Fehler:
+                pass
+        if isinstance(daten.get('avatar'), str) and daten['avatar'] and not profil.avatar:
+            try:
+                avatar_speichern(profil, daten['avatar'])
+            except Fehler:
+                pass
+        profil.importiert = True
+        profil.save()
+
+    return JsonResponse({'importiert': True, **ergebnis})
+
+
+# =========================================================================================================
+#   Schnellnotizen (Dashboard-Widget -> fester Ordner "Schnellnotizen")
+# =========================================================================================================
+
+def _schnellnotiz_dict(notiz):
+    return {'id': notiz.id, 'text': notiz.text, 'farbe': notiz.farbe, 'erstellt': notiz.erstellt.isoformat()}
+
+
+@api_view(['GET', 'POST'])
+def schnellnotizen_api(request):
+    """GET: Entwurf + alle abgelegten Schnellnotizen.  POST {text}: als Schnellnotiz ablegen, Entwurf leeren."""
+    if request.method == 'GET':
+        entwurf = SchnellnotizEntwurf.objects.filter(user=request.user).first()
+        return JsonResponse({
+            'entwurf': entwurf.text if entwurf else '',
+            'notizen': [_schnellnotiz_dict(n) for n in request.user.schnellnotizen.all()],
+        })
+    inhalt = text(lese_daten(request).get('text'), SCHNELLNOTIZ_MAX, name='Schnellnotiz')
+    if not inhalt:
+        raise Fehler('Die Schnellnotiz ist leer.')
+    notiz = Schnellnotiz.objects.create(user=request.user, text=inhalt)
+    SchnellnotizEntwurf.objects.filter(user=request.user).update(text='')
+    return JsonResponse(_schnellnotiz_dict(notiz), status=201)
+
+
+@api_view(['POST'])
+def schnellnotiz_entwurf_api(request):
+    """POST {text}: aktuellen Text im Dashboard-Widget sichern (automatisch beim Tippen)."""
+    inhalt = lese_daten(request).get('text', '')
+    if not isinstance(inhalt, str):
+        raise Fehler('Ungültige Anfrage.')
+    if len(inhalt) > SCHNELLNOTIZ_MAX:
+        raise Fehler(f'Höchstens {SCHNELLNOTIZ_MAX} Zeichen.')
+    SchnellnotizEntwurf.objects.update_or_create(user=request.user, defaults={'text': inhalt})
+    return JsonResponse({'ok': True})
+
+
+@api_view(['DELETE'])
+def schnellnotiz_loeschen_api(request, pk):
+    """DELETE: eigene Schnellnotiz löschen (fremde gibt es für den Benutzer nicht -> 404)."""
+    get_object_or_404(Schnellnotiz, pk=pk, user=request.user).delete()
+    return JsonResponse({'ok': True})

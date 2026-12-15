@@ -2,7 +2,7 @@
                                     Ordner-Seite (ordner.html)
    -------------------------------------------------------------------------------------------------------
    Nutzt window.VZ aus notizen_base.js (Notiz-Speicher, Modals, Notiz-Zeilen).
-   Eigene Ordner liegen vorerst im localStorage unter "fo_custom_folders": [{ id, name }]
+   Eigene Ordner liegen pro Benutzer auf dem Server (VZ.data.ordner: [{ id, name }], core/api.py)
    Feste Ordner: "Archiv" (Jahr -> Monat -> Notizen) und "Schnellnotizen" (eine Ebene, Notizblätter,
    kommen pro Benutzer vom Server: api/schnellnotizen/)
 ======================================================================================================= */
@@ -39,14 +39,10 @@
     //                                      Ordner-Speicher
     // =====================================================================================================
 
-    function loadFolders() {
-        let raw;
-        try { raw = JSON.parse(localStorage.getItem(window.VZ.STORAGE.folders)) || []; } catch { raw = []; }
-        // Altes Format (Array aus Strings) in Objekte umwandeln
-        return raw.map((f, i) => (typeof f === "string" ? { id: Date.now() + i, name: f } : f));
-    }
+    function loadFolders() { return ((window.VZ.data && window.VZ.data.ordner) || []).map(f => ({ ...f })); }
 
-    function saveFolders() { window.VZ.saveJson(window.VZ.STORAGE.folders, folders); }
+    // Eigene Liste und die Seitendaten gleich halten (z. B. für "Speichern unter")
+    function syncFolders() { if (window.VZ.data) window.VZ.data.ordner = folders.map(f => ({ ...f })); }
 
     function notesInFolder(name) { return store.notes.filter(n => n.folder === name); }
 
@@ -472,7 +468,7 @@
         openModal("folder_modal_ordner");
     }
 
-    function confirmFolderModal() {
+    async function confirmFolderModal() {
         const input = $("folder_name_input_ordner");
         const name = input.value.trim().replace(/\s+/g, " ");
         const error = $("folder_modal_error_ordner");
@@ -483,19 +479,29 @@
             folders.some(f => f.name.toLowerCase() === name.toLowerCase() && f !== folderBeingRenamed);
         if (taken) return showError("Ein Ordner mit diesem Namen existiert bereits.");
 
-        if (folderBeingRenamed) {
-            const oldName = folderBeingRenamed.name;
-            folderBeingRenamed.name = name;
-            store.notes.forEach(n => { if (n.folder === oldName) n.folder = name; });
-            if (view.folder === oldName) view.folder = name;
-            store.save();
-            showToast(`Ordner in „${name}“ umbenannt.`, "success");
-        } else {
-            folders.push({ id: Date.now(), name });
-            showToast(`Ordner „${name}“ erstellt.`, "success");
+        const button = $("folder_modal_confirm_ordner");
+        button.disabled = true;
+        try {
+            if (folderBeingRenamed) {
+                const folder = folderBeingRenamed;
+                const saved = await api(`${window.VZ.urls.ordner}${folder.id}/`, { method: "PUT", body: { name } });
+                const oldName = folder.name;
+                folder.name = saved.name;
+                store.moveFolder(oldName, saved.name);
+                if (view.folder === oldName) view.folder = saved.name;
+                showToast(`Ordner in „${saved.name}“ umbenannt.`, "success");
+            } else {
+                const saved = await api(window.VZ.urls.ordner, { method: "POST", body: { name } });
+                folders.push(saved);
+                showToast(`Ordner „${saved.name}“ erstellt.`, "success");
+            }
+        } catch (err) {
+            return showError(err.message);
+        } finally {
+            button.disabled = false;
         }
 
-        saveFolders();
+        syncFolders();
         closeModal("folder_modal_ordner");
         render();
     }
@@ -505,11 +511,15 @@
         const text = count
             ? `Der Ordner „${folder.name}“ enthält ${plural(count, "Notiz", "Notizen")}. Sie werden ins Archiv verschoben.`
             : `Der Ordner „${folder.name}“ wird gelöscht.`;
-        openConfirm("Ordner löschen?", text, "Löschen", () => {
+        openConfirm("Ordner löschen?", text, "Löschen", async () => {
+            try {
+                await api(`${window.VZ.urls.ordner}${folder.id}/`, { method: "DELETE" });
+            } catch (err) {
+                return showToast("Nicht gelöscht: " + err.message, "error");
+            }
             folders = folders.filter(f => f !== folder);
-            store.notes.forEach(n => { if (n.folder === folder.name) n.folder = ARCHIVE; });
-            saveFolders();
-            store.save();
+            store.moveFolder(folder.name, ARCHIVE);      // Der Server legt die Notizen ins Archiv
+            syncFolders();
             if (view.folder === folder.name) view = { type: "home" };
             showToast(`Ordner „${folder.name}“ gelöscht.`, "success");
             render();

@@ -2,6 +2,9 @@
                         Gemeinsame UI-Bausteine (Modals, Bestätigung, Toast, Speicher, DOM-Helfer)
    -------------------------------------------------------------------------------------------------------
    Wird in base.html auf jeder Seite geladen und stellt window.VZ bereit.
+   Im VIP-Bereich bettet der Server alle Daten des Benutzers ein (JSON "nutzerdaten_base") -> VZ.data.
+   Gespeichert wird über VZ.api (core/api.py). Im localStorage bleibt nur, was zum Gerät gehört
+   (Noteboard-Entwurf, Rechtschreib-Sprache) – plus die alten Schlüssel für die einmalige Übernahme.
    Benötigt das Partial templates/partials/modals_base.html (ist in base.html eingebunden).
    Weitere Module (notizen_base.js, aufgaben_base.js) ergänzen window.VZ.
 ======================================================================================================= */
@@ -11,23 +14,31 @@
 
     const $ = (id) => document.getElementById(id);
 
-    // Alle localStorage-Schlüssel an einer Stelle (bis das Backend steht)
+    // localStorage-Schlüssel an einer Stelle
     const STORAGE = {
-        notes: "fo_saved_notes",            // Notizen (Noteboard -> Ordner/Kalender)
-        folders: "fo_custom_folders",       // Eigene Ordner
-        entries: "ka_entries",              // Kalender-Einträge (Aufgaben & Ereignisse)
-        kanbanTasks: "kanban_tasks",        // Kanban-Karten
-        kanbanColumns: "kanban_columns",    // Kanban-Spalten (feste + eigene)
-        noteDraft: "noteboard_draft",       // Automatisch gesicherter Noteboard-Entwurf
+        // Gehört zum Gerät – bleibt im Browser
+        noteDraft: "noteboard_draft",       // Automatisch gesicherter Noteboard-Entwurf (Absturzschutz)
         spellLang: "noteboard_spell",       // Rechtschreibprüfung im Noteboard: "de" | "en" | "off"
-        city: "user_city",                  // Stadt für das Wetter im Dashboard
-        dashboardLayout: "dashboard_layout", // Widget-Anordnung im Dashboard: [{ id, x, y, w, h }]
-        quickNote: "dashboard_quicknote",   // Nur noch zur Übernahme: Schnellnotiz liegt jetzt auf dem Server
+
+        // Alt – liegt jetzt auf dem Server. Nur noch für die einmalige Übernahme (siehe unten)
+        notes: "fo_saved_notes",
+        folders: "fo_custom_folders",
+        entries: "ka_entries",
+        kanbanTasks: "kanban_tasks",
+        kanbanColumns: "kanban_columns",
+        city: "user_city",
+        dashboardLayout: "dashboard_layout",
+        quickNote: "dashboard_quicknote",
         friends: "es_friends",
         requests: "es_requests",
         avatar: "es_avatar",
         aboCancelled: "es_abo_cancelled",
     };
+
+    // Daten des angemeldeten Benutzers (nur im VIP-Bereich vorhanden, sonst null)
+    const dataNode = $("nutzerdaten_base");
+    const data = dataNode ? JSON.parse(dataNode.textContent) : null;
+    const urls = data ? data.urls : {};
 
     // JSON aus dem localStorage lesen (bei Fehlern den Standardwert)
     function loadJson(key, fallback) {
@@ -143,8 +154,45 @@
         });
         let data = null;
         try { data = await res.json(); } catch { /* keine JSON-Antwort */ }
-        if (!res.ok) throw new Error((data && data.fehler) || `Server-Fehler (${res.status})`);
+        if (!res.ok) {
+            const error = new Error((data && data.fehler) || `Server-Fehler (${res.status})`);
+            error.status = res.status;
+            throw error;
+        }
         return data;
+    }
+
+    // Beim Verlassen der Seite noch schnell etwas sichern (fetch würde abgebrochen). Kommt als POST an.
+    function beacon(url, body) {
+        const form = new FormData();
+        form.append("daten", JSON.stringify(body));
+        form.append("csrfmiddlewaretoken", csrfToken());
+        return navigator.sendBeacon(url, form);
+    }
+
+    // ---------------------------------------------------------------- Einmalige Übernahme der alten Browserdaten
+    // Früher lag alles im localStorage. Beim ersten Besuch nach der Umstellung wird es zum Server geschickt,
+    // danach im Browser gelöscht und die Seite neu geladen. Der Server macht das pro Benutzer nur einmal.
+    async function importLocalData() {
+        const raw = (key) => localStorage.getItem(STORAGE[key]);
+        const json = (key) => { try { return JSON.parse(raw(key)); } catch { return null; } };
+        const payload = {
+            notes: json("notes"), folders: json("folders"), entries: json("entries"),
+            kanbanTasks: json("kanbanTasks"), kanbanColumns: json("kanbanColumns"),
+            city: raw("city"), avatar: raw("avatar"), aboCancelled: raw("aboCancelled"),
+            dashboardLayout: json("dashboardLayout"),
+        };
+        const hasData = Object.values(payload).some(v => v !== null && v !== "");
+        try {
+            if (hasData) showToast("Deine bisherigen Daten werden übernommen …", "info");
+            const result = await api(urls.import, { method: "POST", body: hasData ? payload : {} });
+            ["notes", "folders", "entries", "kanbanTasks", "kanbanColumns", "city", "avatar", "aboCancelled",
+             "dashboardLayout", "friends", "requests"].forEach(key => localStorage.removeItem(STORAGE[key]));
+            ["wb_kanban_tasks", "wb_dashboard_important_tasks"].forEach(key => localStorage.removeItem(key)); // noch ältere Reste
+            if (hasData && result.importiert) window.location.reload();
+        } catch (error) {
+            showToast("Alte Daten konnten nicht übernommen werden: " + error.message, "error");
+        }
     }
 
     // ---------------------------------------------------------------- Anmelden / Registrieren (Navbar-Button öffnet das Pop-up, darin Reiter zum Wechseln)
@@ -167,6 +215,9 @@
 
     window.VZ = Object.assign(window.VZ || {}, {
         STORAGE, loadJson, saveJson,
-        $, el, iconEl, showToast, openModal, closeModal, isModalOpen, openConfirm, api, csrfToken,
+        $, el, iconEl, showToast, openModal, closeModal, isModalOpen, openConfirm, api, csrfToken, beacon,
+        data, urls,
     });
+
+    if (data && !data.profil.importiert) importLocalData();
 })();

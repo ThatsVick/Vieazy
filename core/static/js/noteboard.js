@@ -5,9 +5,10 @@
    Whiteboard-Elemente (Notizblatt, Textfeld, Form, Bild) liegen frei platzierbar darüber (#layer_noteboard),
    lassen sich verschieben, skalieren, drehen und einfärben.
 
-   Speichern: "Speichern" legt die Notiz im Archiv (bzw. ihrem Ordner) ab, "Speichern unter" fragt nach dem
-   Ordner. Ungespeicherte Änderungen werden laufend als Entwurf im localStorage gesichert (STORAGE.noteDraft)
-   und beim nächsten Öffnen wiederhergestellt – beim Verlassen der Seite geht also nichts verloren.
+   Speichern: "Speichern" schickt die Notiz an den Server (Archiv bzw. ihr Ordner), "Speichern unter" fragt nach
+   dem Ordner (neue Ordner legt der Server an). Bilder werden dort zu Dateien, die Antwort enthält ihre URLs.
+   Ungespeicherte Änderungen werden laufend als Entwurf im localStorage dieses Geräts gesichert
+   (STORAGE.noteDraft) und beim nächsten Öffnen wiederhergestellt – beim Verlassen geht also nichts verloren.
 
    Zustand eines Elements (siehe snapshot()):
      { id, type: "sticky" | "text" | "shape" | "image", x, y, w, h, rot, z,
@@ -73,6 +74,8 @@
     let currentFolder = null;        // Ordner dieser Notiz
     let draftOk = true;              // false, wenn der Entwurf nicht gesichert werden konnte (Speicher voll)
     let draftTimer = null;
+    let changeCount = 0;             // Zählt Änderungen – so merkt saveNote(), ob während des Speicherns weitergeschrieben wurde
+    let saving = false;
     let savedRange = null;           // Letzte Textauswahl (für die Formatierungs-Buttons)
 
     const byId = (id) => elements.find(e => e.id === id);
@@ -82,6 +85,7 @@
 
     function markDirty() {
         dirty = true;
+        changeCount++;
         clearTimeout(draftTimer);
         draftTimer = setTimeout(saveDraft, 600); // Entwurf kurz nach der letzten Änderung sichern
     }
@@ -1006,7 +1010,7 @@
         renderTags();
         doc.innerHTML = window.VZ.sanitizeHtml(state.content || "");
         (state.board?.elements || []).forEach(saved => {
-            if (saved.type === "image" && !/^data:image\//.test(saved.src || "")) return;
+            if (saved.type === "image" && !window.VZ.IMAGE_SRC.test(saved.src || "")) return;
             if (saved.type === "shape" && !SHAPES[saved.shape]) return;
             addElement(saved);
         });
@@ -1022,8 +1026,9 @@
         history.replaceState(null, "", url);
     }
 
-    function saveNote(folder) {
+    async function saveNote(folder) {
         if (DEMO) { showToast(DEMO_HINT, "info"); return false; }
+        if (saving) return false;
         stopEdit();
         const state = snapshot();
         if (!state.theme) {
@@ -1033,30 +1038,63 @@
         }
         if (!state.date) state.date = window.VZ.toIso(new Date());
 
-        const notes = window.VZ.store.notes;
-        let note = currentNoteId ? notes.find(n => String(n.id) === String(currentNoteId)) : null;
-        if (!note) {
-            note = { id: Date.now(), thumbnail: "" };
-            notes.push(note);
-        }
-        Object.assign(note, state, { folder: folder || note.folder || currentFolder || ARCHIVE });
-
-        if (!window.VZ.store.save()) {
-            showToast("Speicher voll – bitte Bilder verkleinern oder entfernen.", "error");
+        const body = { ...state, folder: folder || currentFolder || ARCHIVE };
+        const changesAtStart = changeCount;
+        saving = true;
+        setDraftStatus("Speichert …");
+        try {
+            let result;
+            try {
+                result = currentNoteId
+                    ? await window.VZ.api(`${window.VZ.urls.notizen}${currentNoteId}/`, { method: "PUT", body })
+                    : await window.VZ.api(window.VZ.urls.notizen, { method: "POST", body });
+            } catch (error) {
+                if (error.status !== 404 || !currentNoteId) throw error;
+                // Notiz wurde inzwischen gelöscht (z. B. in einem anderen Tab) -> als neue Notiz speichern
+                result = await window.VZ.api(window.VZ.urls.notizen, { method: "POST", body });
+            }
+            const note = window.VZ.store.upsert(result.notiz);
+            window.VZ.data.ordner = result.ordner;
+            applyServerImages(note);
+            setCurrentNote(note.id, note.folder);
+            if (changeCount === changesAtStart) {
+                dirty = false;
+                clearDraft();
+                setDraftStatus(`Gespeichert ${timeNow()}`);
+            } else {
+                saveDraft();                         // Während des Speicherns weitergeschrieben -> bleibt Entwurf
+            }
+            showToast(`Notiz in „${note.folder}“ gespeichert.`, "success");
+            return true;
+        } catch (error) {
+            setDraftStatus("Nicht gespeichert – Entwurf bleibt erhalten", true);
+            showToast("Nicht gespeichert: " + error.message, "error");
             return false;
+        } finally {
+            saving = false;
         }
-        setCurrentNote(note.id, note.folder);
-        dirty = false;
-        clearDraft();
-        setDraftStatus(`Gespeichert ${timeNow()}`);
-        showToast(`Notiz in „${note.folder}“ gespeichert.`, "success");
-        return true;
+    }
+
+    // Neue Bilder hat der Server als Dateien abgelegt: deren URLs übernehmen (statt der großen Data-URLs)
+    function applyServerImages(note) {
+        const serverImages = new Map(((note.board && note.board.elements) || [])
+            .filter(e => e.type === "image").map(e => [e.id, e.src]));
+        elements.forEach(data => {
+            const src = serverImages.get(data.id);
+            if (data.type !== "image" || !src || src === data.src) return;
+            data.src = src;
+            const img = nodes.get(data.id)?.querySelector("img");
+            if (img) img.src = src;
+        });
+        if (doc.innerHTML.includes("data:image") && editingId === null && document.activeElement !== doc) {
+            doc.innerHTML = window.VZ.sanitizeHtml(note.content || "");
+        }
     }
 
     // ---------------------------------------------------------------- Speichern unter
     function openSaveAs() {
         if (DEMO) return showToast(DEMO_HINT, "info");
-        const folders = loadJson(STORAGE.folders, []).map(f => (typeof f === "string" ? f : f.name));
+        const folders = ((window.VZ.data && window.VZ.data.ordner) || []).map(f => f.name);
         const select = $("folder_select_noteboard");
         select.innerHTML = "";
         [ARCHIVE, ...folders].forEach(name => {
@@ -1076,7 +1114,8 @@
         let folder = $("folder_select_noteboard").value;
 
         if (newName) {
-            const folders = loadJson(STORAGE.folders, []).map(f => (typeof f === "string" ? { id: Date.now(), name: f } : f));
+            // Den neuen Ordner legt der Server beim Speichern an
+            const folders = (window.VZ.data && window.VZ.data.ordner) || [];
             const fixedNames = [ARCHIVE, window.VZ.QUICK_FOLDER || "Schnellnotizen"].map(n => n.toLowerCase());
             const exists = fixedNames.includes(newName.toLowerCase()) || folders.some(f => f.name.toLowerCase() === newName.toLowerCase());
             if (exists) {
@@ -1084,8 +1123,6 @@
                 error.classList.remove("hidden_base");
                 return;
             }
-            folders.push({ id: Date.now(), name: newName });
-            saveJson(STORAGE.folders, folders);
             folder = newName;
         }
         closeModal("save_as_modal_noteboard");
