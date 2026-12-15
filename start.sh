@@ -2,6 +2,14 @@
 # Vieazy starten (Linux-Desktop) – Gegenstück zu start.bat
 cd "$(dirname "$0")"
 
+# Läuft Vieazy schon (z. B. in einem anderen Terminal)? Dann nicht doppelt starten.
+if (exec 3<>/dev/tcp/127.0.0.1/8000) 2>/dev/null; then
+    echo "Vieazy läuft schon (Port 8000 ist belegt) – öffne nur den Browser."
+    echo "Neu starten: im anderen Terminal Strg+C drücken (oder: pkill -f 'manage.py runserver'), dann ./start.sh"
+    xdg-open http://127.0.0.1:8000/ >/dev/null 2>&1
+    exit 0
+fi
+
 echo "[1/4] Neuesten Stand von GitHub holen..."
 if ! git pull; then
     echo

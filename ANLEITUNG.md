@@ -80,6 +80,11 @@ Das ist alles. Wichtig ist nur die Reihenfolge: **erst sichern, dann drüben sta
 **Das schwarze Fenster geht sofort wieder zu / „Python wurde nicht gefunden“**
 - Python ist nicht installiert oder nicht im PATH. Siehe „Einmalig einrichten“ unten.
 
+**„Error: That port is already in use“ / „Vieazy läuft schon“**
+- Vieazy läuft bereits, irgendwo ist noch ein altes Fenster offen. Du kannst einfach im Browser weiterarbeiten.
+- Zum Sichern trotzdem erst dieses alte Fenster suchen und dort **Strg + C** drücken.
+- PC, wenn du das Fenster nicht findest: im Terminal `pkill -f 'manage.py runserver'` eingeben.
+
 **Browser zeigt „Seite nicht erreichbar“**
 - Läuft das schwarze Fenster noch? Wenn nicht: `start` ausführen.
 
