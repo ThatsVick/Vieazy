@@ -91,6 +91,39 @@
                 <i class="fas fa-camera"></i>
             </button>
             <input type="file" id="image_input_noteboard" accept="image/*" hidden>
+
+            <button type="button" class="tool_noteboard" id="word_btn_noteboard" data-tip="Word-Datei einlesen (.docx) – Inhalt wird ins Dokument kopiert" data-tip-pos="right"
+                    data-src="{% static 'js/vendor/mammoth.browser.min.js' %}">
+                <i class="fas fa-file-word"></i>
+            </button>
+            <input type="file" id="word_input_noteboard" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+
+            <div class="pop_wrap_noteboard">
+                <button type="button" class="tool_noteboard" id="table_btn_noteboard" data-pop="pop_table_noteboard" data-tip="Tabelle" data-tip-pos="right">
+                    <i class="fas fa-table"></i>
+                </button>
+                <div class="pop_noteboard pop_right_noteboard pop_up_noteboard" id="pop_table_noteboard">
+                    <p class="pop_title_noteboard">Neue Tabelle</p>
+                    <div class="table_size_noteboard">
+                        <label>Spalten <input type="number" id="table_cols_noteboard" min="1" max="20" value="3"></label>
+                        <label>Zeilen <input type="number" id="table_rows_noteboard" min="1" max="100" value="3"></label>
+                    </div>
+                    <label class="table_check_noteboard"><input type="checkbox" id="table_head_noteboard" checked> Kopfzeile</label>
+                    <button type="button" class="pop_btn_noteboard" id="table_insert_noteboard"><i class="fas fa-plus"></i> Tabelle einfügen</button>
+
+                    <p class="pop_title_noteboard table_edit_title_noteboard">Tabelle bearbeiten</p>
+                    <p class="pop_sub_noteboard" id="table_hint_noteboard">Klicke zuerst in eine Tabellenzelle.</p>
+                    <div class="table_actions_noteboard" id="table_actions_noteboard">
+                        <button type="button" class="pop_btn_noteboard" data-table="row_above"><i class="fas fa-arrow-up"></i> Zeile darüber</button>
+                        <button type="button" class="pop_btn_noteboard" data-table="row_below"><i class="fas fa-arrow-down"></i> Zeile darunter</button>
+                        <button type="button" class="pop_btn_noteboard" data-table="col_left"><i class="fas fa-arrow-left"></i> Spalte links</button>
+                        <button type="button" class="pop_btn_noteboard" data-table="col_right"><i class="fas fa-arrow-right"></i> Spalte rechts</button>
+                        <button type="button" class="pop_btn_noteboard pop_btn_reset_noteboard" data-table="row_delete"><i class="fas fa-minus"></i> Zeile löschen</button>
+                        <button type="button" class="pop_btn_noteboard pop_btn_reset_noteboard" data-table="col_delete"><i class="fas fa-minus"></i> Spalte löschen</button>
+                        <button type="button" class="pop_btn_noteboard pop_btn_reset_noteboard table_delete_noteboard" data-table="table_delete"><i class="fas fa-trash"></i> Tabelle löschen</button>
+                    </div>
+                </div>
+            </div>
         </aside>
 
         <!-- ---------- MITTE: DOKUMENT + WHITEBOARD ---------- -->

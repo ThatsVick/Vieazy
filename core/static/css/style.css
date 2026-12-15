@@ -4056,6 +4056,7 @@ button.crumb_ordner:hover {
 
 .pop_right_noteboard { left: calc(100% + 14px); }
 .pop_left_noteboard  { right: calc(100% + 14px); }
+.pop_up_noteboard    { top: auto; bottom: 0; }   /* klappt nach oben auf (Icons weit unten in der Leiste) */
 
 @keyframes wbPopIn {
     from { opacity: 0; transform: scale(0.96); }
@@ -4288,6 +4289,96 @@ button.crumb_ordner:hover {
 .el_text_noteboard ul, .el_text_noteboard ol {
     margin: 0.3em 0;
     padding-left: 1.5em;
+}
+
+/* Tabellen im Dokument (eigene, aus Word oder aus alten Notizen) – im Noteboard und in der Vorschau */
+.document_noteboard table,
+.preview_doc_base table {
+    border-collapse: collapse;
+    margin: 0.6em 0;
+    max-width: 100%;
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+.document_noteboard th,
+.document_noteboard td,
+.preview_doc_base th,
+.preview_doc_base td {
+    min-width: 60px;
+    padding: 6px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    vertical-align: top;
+    text-align: left;
+}
+
+.document_noteboard th,
+.preview_doc_base th {
+    background: rgba(64, 201, 255, 0.12);
+    color: #fff;
+    font-weight: 700;
+}
+
+.document_noteboard td p,
+.document_noteboard th p,
+.preview_doc_base td p,
+.preview_doc_base th p {
+    margin: 0;
+}
+
+/* Tabellen-Menü (linke Leiste) */
+.table_size_noteboard {
+    display: flex;
+    gap: 8px;
+}
+
+.table_size_noteboard label,
+.table_check_noteboard {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #b0b5c0;
+}
+
+.table_size_noteboard input {
+    width: 64px;
+    padding: 6px 8px;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.06);
+    color: #f0f0f0;
+    font-family: inherit;
+    font-size: 0.9rem;
+}
+
+.table_check_noteboard {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+.table_edit_title_noteboard {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.table_actions_noteboard {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+}
+
+.table_delete_noteboard {
+    grid-column: 1 / -1;
+}
+
+.table_disabled_noteboard {
+    opacity: 0.35;
+    pointer-events: none;
 }
 
 /* Ebene für Whiteboard-Elemente (Klicks gehen ans Dokument durch) */

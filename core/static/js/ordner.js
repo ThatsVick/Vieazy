@@ -424,7 +424,9 @@
         if (text) box.appendChild(el("p", "empty_text_base", text));
         if (withButton) {
             const btn = el("a", "button_neon_base empty_btn_base");
-            btn.href = window.VZ.NOTEBOARD_URL;
+            // Aus einem eigenen Ordner heraus: neue Notiz direkt in diesem Ordner speichern
+            const inFolder = view.type === "notes" && view.folder && view.folder !== ARCHIVE;
+            btn.href = window.VZ.NOTEBOARD_URL + (inFolder ? `?ordner=${encodeURIComponent(view.folder)}` : "");
             btn.append(iconEl("fas fa-pen"), document.createTextNode("  Neue Notiz"));
             box.appendChild(btn);
         }

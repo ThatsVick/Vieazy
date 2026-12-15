@@ -658,6 +658,254 @@
         e.target.value = "";
     });
 
+    // =====================================================================================================
+    //                    Word-Datei (.docx) einlesen – nur der Inhalt wird ins Dokument kopiert
+    // =====================================================================================================
+
+    // mammoth.js erst beim ersten Gebrauch laden (ca. 400 KB, liegt lokal im Projekt)
+    let mammothLaden = null;
+    function ladeMammoth() {
+        if (window.mammoth) return Promise.resolve(window.mammoth);
+        if (!mammothLaden) {
+            mammothLaden = new Promise((resolve, reject) => {
+                const script = document.createElement("script");
+                script.src = $("word_btn_noteboard").dataset.src;
+                script.onload = () => resolve(window.mammoth);
+                script.onerror = () => { mammothLaden = null; reject(new Error("mammoth")); };
+                document.head.appendChild(script);
+            });
+        }
+        return mammothLaden;
+    }
+
+    // Fügt HTML an der Cursor-Position im Dokument ein, sonst am Ende des Dokuments
+    function insertIntoDocument(html) {
+        const host = savedRange && editableHost(savedRange.startContainer);
+        if (host === doc && savedRange.startContainer.isConnected) {
+            doc.focus({ preventScroll: true });
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(savedRange);
+            document.execCommand("insertHTML", false, html);
+        } else {
+            doc.insertAdjacentHTML("beforeend", html);
+        }
+        markDirty();
+    }
+
+    // Cursor an den Anfang eines Knotens setzen (z. B. in eine Tabellenzelle)
+    function placeCaret(node) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        range.collapse(true);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        savedRange = range.cloneRange();
+    }
+
+    // =====================================================================================================
+    //                                      Tabellen (im Dokument)
+    // =====================================================================================================
+
+    const TABLE_MAX_COLS = 20;
+    const TABLE_MAX_ROWS = 100;
+
+    function newCell(tag) {
+        const cell = document.createElement(tag);
+        cell.innerHTML = "<br>";                       // damit der Cursor in leere Zellen gesetzt werden kann
+        return cell;
+    }
+
+    // Zelle, in der der Cursor gerade steht (nur Tabellen im Dokument)
+    function currentCell() {
+        const node = savedRange && savedRange.startContainer;
+        const elNode = node && (node.nodeType === 3 ? node.parentElement : node);
+        const cell = elNode && elNode.closest("td, th");
+        return cell && doc.contains(cell) ? cell : null;
+    }
+
+    function updateTableMenu() {
+        const cell = currentCell();
+        $("table_actions_noteboard").classList.toggle("table_disabled_noteboard", !cell);
+        $("table_hint_noteboard").classList.toggle("hidden_base", !!cell);
+    }
+
+    function insertTable() {
+        const cols = clamp(parseInt($("table_cols_noteboard").value, 10) || 3, 1, TABLE_MAX_COLS);
+        const rows = clamp(parseInt($("table_rows_noteboard").value, 10) || 3, 1, TABLE_MAX_ROWS);
+        const head = $("table_head_noteboard").checked;
+        $("table_cols_noteboard").value = cols;
+        $("table_rows_noteboard").value = rows;
+
+        const table = document.createElement("table");
+        table.dataset.neu = "1";
+        for (let r = 0; r < rows; r++) {
+            const tr = document.createElement("tr");
+            for (let c = 0; c < cols; c++) tr.appendChild(newCell(head && r === 0 ? "th" : "td"));
+            table.appendChild(tr);
+        }
+        if (currentCell()) savedRange = null;          // keine Tabelle in der Tabelle -> ans Ende
+        insertIntoDocument(table.outerHTML + "<p><br></p>");
+
+        const inserted = doc.querySelector('table[data-neu="1"]');
+        if (inserted) {
+            inserted.removeAttribute("data-neu");
+            doc.focus({ preventScroll: true });
+            placeCaret(inserted.querySelector("td, th"));
+            inserted.scrollIntoView({ block: "nearest" });
+        }
+        closePopovers();
+        showToast(`Tabelle mit ${cols} × ${rows} eingefügt. Erweitern über das Tabellen-Icon oder mit Tab in der letzten Zelle.`, "success");
+    }
+
+    function addRow(cell, below) {
+        const tr = cell.parentElement;
+        const table = tr.closest("table");
+        if (table.rows.length >= TABLE_MAX_ROWS) return showToast(`Höchstens ${TABLE_MAX_ROWS} Zeilen.`, "info");
+        const count = Math.max(...[...table.rows].map(r => r.cells.length));
+        const row = document.createElement("tr");
+        for (let i = 0; i < count; i++) row.appendChild(newCell("td"));
+        tr.parentNode.insertBefore(row, below ? tr.nextSibling : tr);
+        return row;
+    }
+
+    function addColumn(cell, right) {
+        const table = cell.closest("table");
+        if (Math.max(...[...table.rows].map(r => r.cells.length)) >= TABLE_MAX_COLS) {
+            return showToast(`Höchstens ${TABLE_MAX_COLS} Spalten.`, "info");
+        }
+        const index = cell.cellIndex + (right ? 1 : 0);
+        [...table.rows].forEach(row => {
+            const tag = row.cells[0] && row.cells[0].tagName === "TH" ? "th" : "td";
+            row.insertBefore(newCell(tag), row.cells[index] || null);
+        });
+    }
+
+    function tableAction(action) {
+        const cell = currentCell();
+        if (!cell) return showToast("Klicke zuerst in eine Tabellenzelle.", "info");
+        const tr = cell.parentElement;
+        const table = cell.closest("table");
+        const index = cell.cellIndex;
+        let focus = cell;
+
+        if (action === "row_above" || action === "row_below") {
+            const row = addRow(cell, action === "row_below");
+            if (row) focus = row.cells[Math.min(index, row.cells.length - 1)];
+        } else if (action === "col_left" || action === "col_right") {
+            addColumn(cell, action === "col_right");
+            focus = tr.cells[action === "col_right" ? index + 1 : index] || cell;
+        } else if (action === "row_delete") {
+            if (table.rows.length === 1) return tableAction("table_delete");
+            const next = tr.nextElementSibling || tr.previousElementSibling;
+            tr.remove();
+            focus = next && next.cells[Math.min(index, next.cells.length - 1)];
+        } else if (action === "col_delete") {
+            if (Math.max(...[...table.rows].map(r => r.cells.length)) === 1) return tableAction("table_delete");
+            [...table.rows].forEach(row => row.cells[Math.min(index, row.cells.length - 1)]?.remove());
+            [...table.rows].forEach(row => { if (!row.cells.length) row.remove(); });
+            focus = tr.isConnected ? tr.cells[Math.min(index, tr.cells.length - 1)] : null;
+        } else if (action === "table_delete") {
+            const after = table.nextElementSibling;
+            table.remove();
+            focus = after && doc.contains(after) ? after : null;
+        }
+
+        markDirty();
+        if (focus && focus.isConnected) {
+            doc.focus({ preventScroll: true });
+            placeCaret(focus);
+        } else {
+            savedRange = null;
+        }
+        updateTableMenu();
+        if (action === "table_delete") closePopovers();
+    }
+
+    $("table_btn_noteboard").addEventListener("click", updateTableMenu);
+    $("table_insert_noteboard").addEventListener("click", insertTable);
+    [$("table_cols_noteboard"), $("table_rows_noteboard")].forEach(input => {
+        input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); insertTable(); } });
+    });
+    document.querySelectorAll("[data-table]").forEach(btn => {
+        btn.addEventListener("mousedown", (e) => e.preventDefault());   // Cursor in der Zelle behalten
+        btn.addEventListener("click", () => tableAction(btn.dataset.table));
+    });
+
+    // Tab / Umschalt+Tab springt zwischen den Zellen; Tab in der letzten Zelle hängt eine neue Zeile an
+    doc.addEventListener("keydown", (e) => {
+        if (e.key !== "Tab") return;
+        const sel = window.getSelection();
+        if (!sel.rangeCount) return;
+        savedRange = sel.getRangeAt(0).cloneRange();
+        const cell = currentCell();
+        if (!cell) return;
+        e.preventDefault();
+        const cells = [...cell.closest("table").querySelectorAll("td, th")];
+        const i = cells.indexOf(cell);
+        let target = cells[i + (e.shiftKey ? -1 : 1)];
+        if (!target && !e.shiftKey) {
+            const row = addRow(cells[cells.length - 1], true);
+            target = row && row.cells[0];
+            if (target) markDirty();
+        }
+        if (target) placeCaret(target);
+    });
+
+    async function importWord(file) {
+        if (!file) return;
+        if (!/\.docx$/i.test(file.name)) {
+            return showToast("Bitte eine .docx-Datei wählen. Alte .doc-Dateien vorher in Word als .docx speichern.", "error");
+        }
+        setStatus("Word-Datei wird eingelesen …");
+        let bilder = 0, bilderFehler = 0;
+        try {
+            const mammoth = await ladeMammoth();
+            const ergebnis = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() }, {
+                // Bilder wie beim Bild-Werkzeug verkleinern (max. 1280×720, kleinstes Format)
+                convertImage: mammoth.images.imgElement(async (image) => {
+                    try {
+                        const blob = new Blob([await image.read()], { type: image.contentType });
+                        const bild = await compressImage(blob);
+                        bilder++;
+                        return { src: bild.src };
+                    } catch {
+                        bilderFehler++;                    // z. B. EMF/WMF-Grafiken, die der Browser nicht kennt
+                        return { src: "" };
+                    }
+                }),
+            });
+
+            const tmp = document.createElement("div");
+            tmp.innerHTML = window.VZ.sanitizeHtml(ergebnis.value);
+            tmp.querySelectorAll('img[src=""], img:not([src])').forEach(img => img.remove());
+            if (!tmp.textContent.trim() && !tmp.querySelector("img")) {
+                setStatus("");
+                return showToast("Die Word-Datei enthält keinen Text.", "info");
+            }
+            insertIntoDocument(tmp.innerHTML);
+            setStatus("");
+
+            let meldung = `„${file.name}“ eingefügt`;
+            if (bilder) meldung += ` – ${bilder} ${bilder === 1 ? "Bild" : "Bilder"}`;
+            if (bilderFehler) meldung += `, ${bilderFehler} ${bilderFehler === 1 ? "Grafik" : "Grafiken"} nicht lesbar`;
+            showToast(meldung, bilderFehler ? "info" : "success");
+        } catch {
+            setStatus("");
+            showToast("Die Word-Datei konnte nicht gelesen werden.", "error");
+        }
+    }
+
+    $("word_btn_noteboard").addEventListener("click", () => {
+        closePopovers();
+        $("word_input_noteboard").click();
+    });
+    $("word_input_noteboard").addEventListener("change", (e) => {
+        importWord(e.target.files[0]);
+        e.target.value = "";
+    });
+
     // Bild per Drag & Drop auf das Board
     board.addEventListener("dragover", (e) => {
         if ([...e.dataTransfer.types].includes("Files")) {
@@ -670,6 +918,16 @@
     });
     board.addEventListener("drop", (e) => {
         board.classList.remove("drop_target_noteboard");
+        const word = [...e.dataTransfer.files].find(f => /\.docx?$/i.test(f.name));
+        if (word) {
+            e.preventDefault();
+            // Cursor an die Stelle im Dokument setzen, an der losgelassen wurde
+            const pos = document.caretPositionFromPoint?.(e.clientX, e.clientY);
+            const range = pos ? document.createRange() : document.caretRangeFromPoint?.(e.clientX, e.clientY);
+            if (pos) range.setStart(pos.offsetNode, pos.offset);
+            savedRange = range && editableHost(range.startContainer) === doc ? range : null;
+            return importWord(word);
+        }
         const file = [...e.dataTransfer.files].find(f => f.type.startsWith("image/"));
         if (!file) return;
         e.preventDefault();
@@ -1023,6 +1281,7 @@
         const url = new URL(window.location.href);
         if (id) url.searchParams.set("note", id);
         else url.searchParams.delete("note");
+        url.searchParams.delete("ordner");           // Ordner steht ab jetzt in currentFolder bzw. an der Notiz
         history.replaceState(null, "", url);
     }
 
@@ -1312,6 +1571,14 @@
             dirty = true;
             setDraftStatus("Entwurf wiederhergestellt");
             showToast("Dein letzter Entwurf wurde wiederhergestellt.", "info");
+        }
+
+        // Neue Notiz aus einem Ordner heraus (ordner.html -> ?ordner=Name): dort speichern
+        const ordner = new URLSearchParams(window.location.search).get("ordner");
+        const vorhanden = ((window.VZ.data && window.VZ.data.ordner) || []).find(f => f.name === ordner);
+        if (vorhanden) {
+            currentFolder = vorhanden.name;
+            if (!draftMatches) showToast(`Neue Notiz – wird im Ordner „${vorhanden.name}“ gespeichert.`, "info");
         }
     }
 
