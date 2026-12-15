@@ -83,6 +83,7 @@ class Profil(models.Model):
     abo_gekuendigt = models.BooleanField(default=False)
     dashboard_layout = models.JSONField(null=True, blank=True)                # [{ id, x, y, w, h }] – null = Standard
     importiert = models.BooleanField(default=False)                           # Browserdaten (localStorage) schon übernommen?
+    aufgaben_erledigt = models.PositiveIntegerField(default=0)               # Über "Fertig – ablegen zum Löschen" gelöscht (Statistik)
 
     class Meta:
         verbose_name = 'Profil'

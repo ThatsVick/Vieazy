@@ -44,7 +44,7 @@
     /* Kalender-Typen (Legende, Punkte, Einträge – auch im Modal und auf der Tools-Seite) */
     --kalender_event: #2ee59d;
     --kalender_task: #a78bfa;
-    --kalender_note: #9ea3b0;
+    --kalender_note: #22c7d6;                  /* Türkis – hebt sich vom Grün der Ereignisse ab */
     --kalender_important: #ff4d6d;
 
     /* Flächen */
@@ -2088,8 +2088,8 @@ a {
     color: var(--color_warning);
 }
 
-/* --- KANBAN-ÜBERBLICK --- */
-.kanban_stats_dashboard {
+/* --- KANBAN-ÜBERBLICK · DEINE BILANZ (Kacheln mit Zahl) --- */
+.stats_grid_dashboard {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
     gap: 10px;
@@ -2118,6 +2118,17 @@ a {
 
 .stat_done_dashboard .stat_count_dashboard {
     color: var(--color_success);
+}
+
+.stat_storage_dashboard .stat_count_dashboard {
+    color: #c084fc;
+    font-size: 1.3rem;                          /* "12,34 MB" passt so in eine schmale Kachel */
+    white-space: nowrap;
+}
+
+.stat_icon_dashboard {
+    color: var(--text_muted);
+    font-size: 0.9rem;
 }
 
 .stat_label_dashboard {
@@ -2679,7 +2690,12 @@ a {
     font-weight: 700;
 }
 
-.quick_delete_ordner {
+.quick_actions_ordner {
+    display: flex;
+    gap: 6px;
+}
+
+.quick_btn_ordner {
     width: 28px;
     height: 28px;
     flex-shrink: 0;
@@ -2692,13 +2708,22 @@ a {
     transition: opacity 0.2s, background 0.2s, color 0.2s;
 }
 
-.quick_card_ordner:hover .quick_delete_ordner {
+.quick_card_ordner:hover .quick_btn_ordner {
     opacity: 1;
+}
+
+.quick_edit_ordner:hover {
+    background: #1d1d24;
+    color: #fff;
 }
 
 .quick_delete_ordner:hover {
     background: #b0102e;
     color: #fff;
+}
+
+.quick_input_ordner {
+    min-height: 220px;
 }
 
 .quick_text_ordner {

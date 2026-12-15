@@ -59,13 +59,24 @@ class SchnellnotizApiTests(TestCase):
         notiz = Schnellnotiz.objects.create(user=self.other, text='Geheim')
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(self.url).json()['notizen'], [])
-        loeschen = reverse('schnellnotiz_loeschen_api', args=[notiz.pk])
+        loeschen = reverse('schnellnotiz_api', args=[notiz.pk])
         self.assertEqual(self.client.delete(loeschen).status_code, 404)
         self.assertTrue(Schnellnotiz.objects.filter(pk=notiz.pk).exists())
 
         eigene = Schnellnotiz.objects.create(user=self.user, text='Meins')
-        self.assertEqual(self.client.delete(reverse('schnellnotiz_loeschen_api', args=[eigene.pk])).status_code, 200)
+        self.assertEqual(self.client.delete(reverse('schnellnotiz_api', args=[eigene.pk])).status_code, 200)
         self.assertFalse(Schnellnotiz.objects.filter(pk=eigene.pk).exists())
+
+    def test_schnellnotiz_bearbeiten(self):
+        eigene = Schnellnotiz.objects.create(user=self.user, text='Alt')
+        fremde = Schnellnotiz.objects.create(user=self.other, text='Fremd')
+        self.client.force_login(self.user)
+        senden = lambda pk, daten: self.client.put(reverse('schnellnotiz_api', args=[pk]), json.dumps(daten), content_type='application/json')
+        self.assertEqual(senden(fremde.pk, {'text': 'Hack'}).status_code, 404)
+        self.assertEqual(senden(eigene.pk, {'text': '   '}).status_code, 400)
+        self.assertEqual(senden(eigene.pk, {'text': ' Neu '}).json()['text'], 'Neu')
+        fremde.refresh_from_db()
+        self.assertEqual(fremde.text, 'Fremd')
 
 
 # =========================================================================================================
@@ -257,6 +268,19 @@ class BackendTests(TestCase):
         wieder = self.send('put', reverse('notiz_api', args=[notiz['id']]), {**notiz, 'theme': 'Neu'}).json()['notiz']
         self.assertEqual(wieder['content'], notiz['content'])
         self.assertEqual(NotizBild.objects.filter(notiz_id=notiz['id']).count(), 1)
+
+    # ---------------------------------------------------------------- Statistik (Dashboard "Deine Bilanz")
+    def test_statistik_und_erledigt_zaehler(self):
+        self.notiz(content=f'<img src="{PNG}">')
+        daten = self.client.get(reverse('dashboard')).context['nutzerdaten']
+        self.assertGreater(daten['statistik']['speicher'], NotizBild.objects.get().groesse)   # Bild + Text
+        self.assertEqual(daten['profil']['aufgaben_erledigt'], 0)
+        self.send('post', reverse('profil_api'), {'stadt': 'Hamburg'})
+        antwort = self.send('post', reverse('profil_api'), {'aufgaben_erledigt_dazu': 1})
+        self.send('post', reverse('profil_api'), {'aufgaben_erledigt_dazu': 1})
+        self.assertEqual(antwort.json()['aufgaben_erledigt'], 1)
+        profil = Profil.objects.get(user=self.anna)
+        self.assertEqual((profil.aufgaben_erledigt, profil.stadt), (2, 'Hamburg'))
 
     # ---------------------------------------------------------------- Notizen teilen
     def befreunden(self):

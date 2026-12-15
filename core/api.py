@@ -25,7 +25,7 @@ from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q, Sum
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
@@ -296,6 +296,7 @@ def profil_dict(profil):
         'abo_gekuendigt': profil.abo_gekuendigt,
         'dashboard_layout': profil.dashboard_layout,
         'importiert': profil.importiert,
+        'aufgaben_erledigt': profil.aufgaben_erledigt,
     }
 
 
@@ -328,6 +329,25 @@ def geteilt_liste(user):
     return [geteilt_dict(g) for g in user.notizen_erhalten.select_related('von')]
 
 
+def statistik(user):
+    """Für das Dashboard-Widget "Deine Bilanz": belegter Speicher (Bytes) und Anzahl Schnellnotizen."""
+    groesse = lambda text: len((text or '').encode())
+    speicher = NotizBild.objects.filter(user=user).aggregate(s=Sum('groesse'))['s'] or 0
+    speicher += sum(groesse(n.inhalt) + groesse(json.dumps(n.board)) for n in user.notizen.only('inhalt', 'board'))
+    speicher += sum(groesse(g.inhalt) + groesse(json.dumps(g.board)) for g in user.notizen_erhalten.only('inhalt', 'board'))
+    speicher += sum(groesse(t) for t in user.schnellnotizen.values_list('text', flat=True))
+    speicher += sum(groesse(t) + groesse(i) for t, i in user.kalender_eintraege.values_list('titel', 'info'))
+    entwurf = SchnellnotizEntwurf.objects.filter(user=user).first()
+    speicher += groesse(entwurf.text) if entwurf else 0
+    profil = profil_von(user)
+    if profil.avatar:
+        try:
+            speicher += profil.avatar.size
+        except OSError:                                   # Datei fehlt (z. B. anderer Rechner ohne media/)
+            pass
+    return {'speicher': speicher, 'schnellnotizen': user.schnellnotizen.count()}
+
+
 def nutzerdaten(user):
     """Alles, was die Seiten im VIP-Bereich zum Start brauchen."""
     notizen = user.notizen.select_related('ordner').prefetch_related('bilder')
@@ -338,6 +358,7 @@ def nutzerdaten(user):
         'profil': profil_dict(profil_von(user)),
         'freunde': freunde_dict(user),
         'geteilt': geteilt_liste(user),
+        'statistik': statistik(user),
         'urls': {
             'notizen': reverse('notizen_api'),
             'ordner': reverse('ordner_api'),
@@ -628,16 +649,26 @@ def _layout(wert):
 
 @api_view(['POST'])
 def profil_api(request):
-    """POST {stadt?, abo_gekuendigt?, dashboard_layout?}: nur die gesendeten Felder werden geändert."""
+    """POST {stadt?, abo_gekuendigt?, dashboard_layout?, aufgaben_erledigt_dazu?}: nur die gesendeten Felder werden geändert.
+    aufgaben_erledigt_dazu = n: Zähler für die Statistik um n erhöhen (Kanban: Karte auf "Fertig – ablegen zum Löschen")."""
     daten = lese_daten(request)
     profil = profil_von(request.user)
+    felder = []
     if 'stadt' in daten:
         profil.stadt = text(daten['stadt'], 80, pflicht=True, name='Stadt')
+        felder.append('stadt')
     if 'abo_gekuendigt' in daten:
         profil.abo_gekuendigt = bool(daten['abo_gekuendigt'])
+        felder.append('abo_gekuendigt')
     if 'dashboard_layout' in daten:
         profil.dashboard_layout = _layout(daten['dashboard_layout'])
-    profil.save()
+        felder.append('dashboard_layout')
+    if felder:
+        profil.save(update_fields=felder)
+    if 'aufgaben_erledigt_dazu' in daten:
+        # Direkt in der Datenbank hochzählen – so geht nichts verloren, wenn zwei Anfragen gleichzeitig kommen
+        Profil.objects.filter(pk=profil.pk).update(aufgaben_erledigt=F('aufgaben_erledigt') + int(zahl(daten['aufgaben_erledigt_dazu'], 0, 0, 1000)))
+        profil.refresh_from_db()
     return JsonResponse(profil_dict(profil))
 
 
@@ -954,8 +985,16 @@ def schnellnotiz_entwurf_api(request):
     return JsonResponse({'ok': True})
 
 
-@api_view(['DELETE'])
-def schnellnotiz_loeschen_api(request, pk):
-    """DELETE: eigene Schnellnotiz löschen (fremde gibt es für den Benutzer nicht -> 404)."""
-    get_object_or_404(Schnellnotiz, pk=pk, user=request.user).delete()
-    return JsonResponse({'ok': True})
+@api_view(['PUT', 'DELETE'])
+def schnellnotiz_api(request, pk):
+    """PUT {text}: eigene Schnellnotiz bearbeiten.  DELETE: löschen.  (Fremde gibt es für den Benutzer nicht -> 404.)"""
+    notiz = get_object_or_404(Schnellnotiz, pk=pk, user=request.user)
+    if request.method == 'DELETE':
+        notiz.delete()
+        return JsonResponse({'ok': True})
+    inhalt = text(lese_daten(request).get('text'), SCHNELLNOTIZ_MAX, name='Schnellnotiz')
+    if not inhalt:
+        raise Fehler('Die Schnellnotiz ist leer.')
+    notiz.text = inhalt
+    notiz.save(update_fields=['text'])
+    return JsonResponse(_schnellnotiz_dict(notiz))

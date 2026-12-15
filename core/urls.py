@@ -42,5 +42,5 @@ urlpatterns = [
     path('api/import/', api.import_api, name='import_api'),
     path('api/schnellnotizen/', api.schnellnotizen_api, name='schnellnotizen_api'),
     path('api/schnellnotizen/entwurf/', api.schnellnotiz_entwurf_api, name='schnellnotiz_entwurf_api'),
-    path('api/schnellnotizen/<int:pk>/', api.schnellnotiz_loeschen_api, name='schnellnotiz_loeschen_api'),
+    path('api/schnellnotizen/<int:pk>/', api.schnellnotiz_api, name='schnellnotiz_api'),
 ]

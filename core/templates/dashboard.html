@@ -166,7 +166,19 @@
                 </div>
                 <a href="{% url 'kanban' %}" class="icon_btn_base" title="Zum Kanban"><i class="fas fa-arrow-right"></i></a>
             </header>
-            <div class="kanban_stats_dashboard" id="kanban_dashboard"></div>
+            <div class="stats_grid_dashboard" id="kanban_dashboard"></div>
+        </section>
+
+        <!-- Deine Bilanz: was bisher geschafft wurde -->
+        <section class="card_base widget_dashboard hidden_base" data-widget="stats">
+            <header class="card_header_base">
+                <span class="card_icon_base"><i class="fas fa-chart-simple"></i></span>
+                <div class="card_heading_base">
+                    <h2 class="card_title_base">Deine Bilanz</h2>
+                    <span class="card_subtitle_base">Was du bisher geschafft hast</span>
+                </div>
+            </header>
+            <div class="stats_grid_dashboard" id="stats_dashboard"></div>
         </section>
     </div>
 </div>

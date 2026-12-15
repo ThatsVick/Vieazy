@@ -5,7 +5,7 @@
    Raster: 12 Spalten, feste Zeilenhöhe. Layout im Profil auf dem Server (VZ.data.profil.dashboard_layout):
    [{ id, x, y, w, h }] – null bedeutet Standard-Anordnung. Wetter-Stadt ebenfalls aus dem Profil.
    Widgets: Uhrzeit, Begrüßung, Wetter (Open-Meteo), wichtige Aufgaben, Updates, nächste Termine,
-            letzte Notizen, Schnellnotiz, Kanban-Überblick.
+            letzte Notizen, Schnellnotiz, Kanban-Überblick, Deine Bilanz (Statistik).
 ======================================================================================================= */
 
 (function () {
@@ -170,6 +170,33 @@
         });
     }
 
+    // Deine Bilanz: Notizen, Schnellnotizen, erledigte Aufgaben, Ereignisse, belegter Speicher.
+    // Erledigt = Karten in "Fertig" + Aufgaben, die schon über "Fertig – ablegen zum Löschen" gelöscht wurden
+    // (Zähler im Profil, siehe kanban.js). Speicher + Schnellnotizen rechnet der Server beim Seitenaufruf aus.
+    function renderStats() {
+        const box = $("stats_dashboard");
+        box.innerHTML = "";
+        const data = window.VZ.data || {};
+        const stats = data.statistik || { speicher: 0, schnellnotizen: 0 };
+        const tasks = window.VZ.tasks;
+        const doneCards = tasks ? tasks.loadTasks().filter(c => c.column === tasks.DONE).length : 0;
+        const events = tasks ? tasks.loadEntries().filter(e => e.type === "event").length : 0;
+        const mb = (stats.speicher / (1024 * 1024)).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+        [
+            ["fas fa-file-lines",   window.VZ.store ? window.VZ.store.notes.length : 0, "Notizen gespeichert", ""],
+            ["fas fa-note-sticky",  stats.schnellnotizen, "Schnellnotizen", ""],
+            ["fas fa-circle-check", doneCards + ((data.profil && data.profil.aufgaben_erledigt) || 0), "Aufgaben erledigt", "stat_done_dashboard"],
+            ["fas fa-calendar-day", events, "Ereignisse", ""],
+            ["fas fa-hard-drive",   mb + " MB", "Speicher belegt", "stat_storage_dashboard"],
+        ].forEach(([icon, value, label, extra]) => {
+            const stat = el("div", "stat_dashboard" + (extra ? " " + extra : ""));
+            stat.append(iconEl(icon + " stat_icon_dashboard"), el("span", "stat_count_dashboard", String(value)),
+                        el("span", "stat_label_dashboard", label));
+            box.appendChild(stat);
+        });
+    }
+
     // Schnellnotiz: Text liegt pro Benutzer auf dem Server (Entwurf), "Als Notiz speichern" legt ihn
     // im festen Ordner "Schnellnotizen" ab. Gespeichert wird automatisch kurz nach dem Tippen.
     const quickNote = $("quicknote_dashboard");
@@ -263,6 +290,7 @@
         renderEvents();
         renderNotes();
         renderKanban();
+        renderStats();
     }
 
     // =====================================================================================================
@@ -283,6 +311,7 @@
         notes:     { title: "Letzte Notizen",        icon: "fas fa-note-sticky",        min: [3, 3], size: [4, 5] },
         quicknote: { title: "Schnellnotiz",          icon: "fas fa-pen",                min: [3, 4], size: [4, 5] },
         kanban:    { title: "Kanban-Überblick",      icon: "fas fa-table-columns",      min: [3, 3], size: [4, 3] },
+        stats:     { title: "Deine Bilanz",          icon: "fas fa-chart-simple",       min: [3, 3], size: [6, 3] },
     };
 
     const DEFAULT_LAYOUT = [

@@ -339,19 +339,63 @@
 
             const head = el("header", "quick_head_ordner");
             head.appendChild(el("span", "quick_date_ordner", formatStamp(note.erstellt)));
-            const del = el("button", "quick_delete_ordner");
-            del.type = "button";
-            del.title = "Schnellnotiz löschen";
-            del.setAttribute("aria-label", "Schnellnotiz löschen");
-            del.appendChild(iconEl("fas fa-trash"));
-            del.addEventListener("click", () => confirmDeleteQuick(note));
-            head.appendChild(del);
+            const actions = el("span", "quick_actions_ordner");
+            [["fas fa-pen", "Schnellnotiz bearbeiten", () => openQuickEdit(note), "quick_edit_ordner"],
+             ["fas fa-trash", "Schnellnotiz löschen", () => confirmDeleteQuick(note), "quick_delete_ordner"]]
+                .forEach(([icon, label, handler, extra]) => {
+                    const btn = el("button", "quick_btn_ordner " + extra);
+                    btn.type = "button";
+                    btn.title = label;
+                    btn.setAttribute("aria-label", label);
+                    btn.appendChild(iconEl(icon));
+                    btn.addEventListener("click", handler);
+                    actions.appendChild(btn);
+                });
+            head.appendChild(actions);
 
             card.append(head, el("p", "quick_text_ordner", note.text));
             wall.appendChild(card);
         });
         contentBody.appendChild(wall);
     }
+
+    // Bearbeiten: Text im Modal ändern (Farbe und Datum bleiben)
+    let editingQuick = null;
+
+    function openQuickEdit(note) {
+        editingQuick = note;
+        $("quick_input_ordner").value = note.text;
+        $("quick_error_ordner").classList.add("hidden_base");
+        openModal("quick_modal_ordner");
+        setTimeout(() => $("quick_input_ordner").focus(), 60);
+    }
+
+    async function saveQuickEdit() {
+        const note = editingQuick;
+        const text = $("quick_input_ordner").value.trim();
+        const error = $("quick_error_ordner");
+        if (!note) return;
+        if (!text) {
+            error.textContent = "Die Schnellnotiz darf nicht leer sein.";
+            error.classList.remove("hidden_base");
+            return;
+        }
+        if (text === note.text) return closeModal("quick_modal_ordner");
+        try {
+            const saved = await api(`${quickUrl}${note.id}/`, { method: "PUT", body: { text } });
+            Object.assign(note, saved);
+            closeModal("quick_modal_ordner");
+            showToast("Schnellnotiz gespeichert.", "success");
+            render();
+        } catch (err) {
+            error.textContent = "Nicht gespeichert: " + err.message;
+            error.classList.remove("hidden_base");
+        }
+    }
+
+    $("quick_save_ordner").addEventListener("click", saveQuickEdit);
+    // Strg+Enter speichert (Enter allein macht eine neue Zeile)
+    $("quick_input_ordner").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.ctrlKey) saveQuickEdit(); });
 
     function confirmDeleteQuick(note) {
         const preview = note.text.length > 60 ? note.text.slice(0, 60) + " …" : note.text;

@@ -71,6 +71,21 @@
     </div>
 </div>
 
+<!-- ================= MODAL: SCHNELLNOTIZ BEARBEITEN ================= -->
+<div class="modal_overlay_base hidden_base" id="quick_modal_ordner">
+    <div class="modal_card_base modal_wide_base">
+        <button type="button" class="modal_close_base" data-close-modal title="Schließen"><i class="fas fa-times"></i></button>
+        <h3>Schnellnotiz bearbeiten</h3>
+        <textarea id="quick_input_ordner" class="input_base textarea_base quick_input_ordner" maxlength="5000"
+                  aria-label="Text der Schnellnotiz" autocomplete="off"></textarea>
+        <p class="modal_error_base hidden_base" id="quick_error_ordner"></p>
+        <div class="modal_buttons_base">
+            <button type="button" class="button_neon_base" data-close-modal>Abbrechen</button>
+            <button type="button" class="button_neon_base" id="quick_save_ordner">Speichern</button>
+        </div>
+    </div>
+</div>
+
 {% include 'partials/notiz_modals_base.html' %}
 
 {% endblock %}

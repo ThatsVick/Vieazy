@@ -184,6 +184,8 @@
         if (!task) return;
         tasks = tasks.filter(t => t !== task);
         if (task.entryId) store.deleteEntry(task.entryId); // Fertig -> auch aus dem Kalender löschen
+        // Für die Statistik im Dashboard ("Aufgaben erledigt") mitzählen
+        window.VZ.api(window.VZ.urls.profil, { method: "POST", body: { aufgaben_erledigt_dazu: 1 } }).catch(() => {});
         save();
         render();
         showToast(task.entryId ? `„${task.text}“ erledigt und gelöscht – auch im Kalender.` : `„${task.text}“ erledigt und gelöscht.`, "success");
