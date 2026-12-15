@@ -1582,6 +1582,33 @@
         }
     }
 
+    // Geteilte Notiz eines Freundes öffnen (Einstellungen -> "Im Noteboard öffnen", ?geteilt=<id>):
+    // wird eine neue, noch nicht gespeicherte Notiz mit dem Datum, an dem sie angekommen ist.
+    async function openSharedFromUrl() {
+        const id = new URLSearchParams(window.location.search).get("geteilt");
+        if (!id || DEMO) return;
+        const url = new URL(window.location.href);
+        url.searchParams.delete("geteilt");
+        history.replaceState(null, "", url);
+
+        let shared;
+        try {
+            shared = (await window.VZ.api(`${window.VZ.urls.geteilt}${encodeURIComponent(id)}/`)).geteilt;
+        } catch (error) {
+            return showToast("Geteilte Notiz nicht gefunden: " + error.message, "error");
+        }
+        const from = shared.von.split("#")[0];
+        const apply = () => {
+            setCurrentNote(null, null);
+            applyState({ ...shared, date: shared.erhalten.slice(0, 10) });
+            dirty = true;
+            saveDraft();
+            showToast(`„${shared.theme}“ von ${from.charAt(0).toUpperCase() + from.slice(1)} geöffnet – mit „Speichern“ landet sie in deinen Notizen.`, "info");
+        };
+        if (!dirty) return apply();
+        openConfirm("Entwurf ersetzen?", "Du hast noch ungespeicherte Änderungen. Sie werden durch die geteilte Notiz ersetzt.", "Ersetzen", apply);
+    }
+
     // Für andere Skripte / spätere Backend-Anbindung
     window.WB = { getState() { stopEdit(); return snapshot(); } };
 
@@ -1594,4 +1621,5 @@
     renderTags();
     updateBoardSize();
     loadInitialState();
+    openSharedFromUrl();
 })();

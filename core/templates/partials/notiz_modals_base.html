@@ -1,7 +1,7 @@
 {% comment %}
     Gemeinsame Modals für Notiz-Aktionen (Vorschau, Teilen, Download).
     Bestätigung + Toast kommen aus partials/modals_base.html (in base.html).
-    Wird von ordner.html und kalender.html eingebunden; die Logik liegt in static/js/notizen_base.js.
+    Wird von ordner.html, kalender.html und einstellungen.html eingebunden; die Logik liegt in static/js/notizen_base.js.
 {% endcomment %}
 
 <div id="note_modals_base" data-noteboard-url="{% url 'noteboard' %}">
@@ -13,7 +13,7 @@
             <h3 id="preview_title_base">Vorschau</h3>
             <div class="preview_meta_base" id="preview_meta_base"></div>
             <div class="preview_frame_base" id="preview_frame_base"></div>
-            <div class="modal_buttons_base">
+            <div class="modal_buttons_base" id="preview_buttons_base">
                 <button type="button" class="button_neon_base" id="preview_edit_btn_base"><i class="fas fa-pen"></i>&nbsp; Bearbeiten</button>
             </div>
         </div>
@@ -24,18 +24,21 @@
         <div class="modal_card_base">
             <button type="button" class="modal_close_base" data-close-modal title="Schließen"><i class="fas fa-times"></i></button>
             <h3>Notiz teilen</h3>
-            <p class="modal_text_base" id="share_text_base"></p>
-            <div class="share_row_base">
-                <input type="text" id="share_link_base" class="input_base" readonly>
-                <button type="button" class="icon_btn_base" id="share_copy_btn_base" title="Link kopieren"><i class="fas fa-copy"></i></button>
+            <!-- Welche Datei: Datum · Thema -->
+            <div class="share_file_base">
+                <i class="fas fa-file-lines"></i>
+                <span id="share_file_base"></span>
             </div>
             <div class="field_base">
-                <label for="share_friend_input_base">Mit Freund teilen</label>
-                <input type="text" id="share_friend_input_base" class="input_base" placeholder="Benutzername eingeben...">
+                <label for="share_friend_select_base">Mit Freund teilen</label>
+                <select id="share_friend_select_base" class="input_base select_base"></select>
+                <p class="share_hint_base hidden_base" id="share_hint_base">
+                    Du hast noch keine Freunde. Füge sie in den <a href="{% url 'einstellungen' %}">Einstellungen</a> über ihre UserID hinzu.
+                </p>
             </div>
             <div class="modal_buttons_base">
                 <button type="button" class="button_neon_base" data-close-modal>Abbrechen</button>
-                <button type="button" class="button_neon_base" id="share_send_btn_base">Teilen</button>
+                <button type="button" class="button_neon_base" id="share_send_btn_base"><i class="fas fa-paper-plane"></i>&nbsp; Teilen</button>
             </div>
         </div>
     </div>

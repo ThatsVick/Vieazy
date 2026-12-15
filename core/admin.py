@@ -1,7 +1,7 @@
 from django.contrib import admin
 
 from .models import (
-    Freundschaft, KalenderEintrag, KanbanKarte, KanbanSpalte, Notiz, NotizBild, Ordner, Profil, Schnellnotiz,
+    Freundschaft, GeteilteNotiz, KalenderEintrag, KanbanKarte, KanbanSpalte, Notiz, NotizBild, Ordner, Profil, Schnellnotiz,
     SchnellnotizEntwurf,
 )
 
@@ -24,4 +24,4 @@ class NotizAdmin(admin.ModelAdmin):
     search_fields = ('thema',)
 
 
-admin.site.register([Profil, Ordner, NotizBild, KalenderEintrag, KanbanSpalte, KanbanKarte, Freundschaft])
+admin.site.register([Profil, Ordner, NotizBild, KalenderEintrag, KanbanSpalte, KanbanKarte, Freundschaft, GeteilteNotiz])

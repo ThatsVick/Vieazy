@@ -196,8 +196,10 @@
     // ---------------------------------------------------------------- Vorschau
     let previewNote = null;
 
-    function openPreview(note) {
+    // options.buttons: [[icon, text, handler, extraClass]] statt "Bearbeiten" (z. B. für geteilte Notizen)
+    function openPreview(note, options = {}) {
         previewNote = note;
+        note = normalize(note);
         $("preview_title_base").textContent = note.theme || "Ohne Thema";
 
         const meta = $("preview_meta_base");
@@ -220,6 +222,17 @@
         } else {
             frame.appendChild(el("p", "empty_text_base", "Für diese Notiz gibt es noch keine Vorschau."));
         }
+        const buttons = $("preview_buttons_base");
+        buttons.querySelectorAll(".preview_custom_base").forEach(b => b.remove());
+        $("preview_edit_btn_base").classList.toggle("hidden_base", !!options.buttons);
+        (options.buttons || []).forEach(([icon, label, handler, extra]) => {
+            const btn = el("button", "button_neon_base preview_custom_base" + (extra ? " " + extra : ""));
+            btn.type = "button";
+            btn.append(iconEl(icon), document.createTextNode("  " + label));
+            btn.addEventListener("click", handler);
+            buttons.appendChild(btn);
+        });
+
         openModal("preview_modal_base");
         if (board) fitBoardPreview(board);
     }
@@ -312,39 +325,46 @@
     }
 
     // ---------------------------------------------------------------- Teilen
+    // Nur an Freunde: Auswahl aus der Freundesliste. Der Freund bekommt eine Kopie (core/api.py: geteilt_api).
+    let shareNote = null;
+    const friendName = (id) => { const name = id.split("#")[0]; return name.charAt(0).toUpperCase() + name.slice(1); };
+
     function openShare(note) {
-        $("share_text_base").textContent = noteLabel(note);
-        $("share_link_base").value = `${window.location.origin}${NOTEBOARD_URL}?note=${encodeURIComponent(note.id)}`;
-        $("share_friend_input_base").value = "";
+        shareNote = note;
+        $("share_file_base").textContent = `${formatDate(note.date)} · ${note.theme || "Ohne Thema"}`;
+
+        const friends = ((window.VZ.data && window.VZ.data.freunde && window.VZ.data.freunde.freunde) || [])
+            .map(f => f.id).sort();
+        const select = $("share_friend_select_base");
+        select.innerHTML = "";
+        friends.forEach(id => {
+            const option = el("option", "", `${friendName(id)} (${id})`);
+            option.value = id;
+            select.appendChild(option);
+        });
+        select.classList.toggle("hidden_base", !friends.length);
+        $("share_hint_base").classList.toggle("hidden_base", friends.length > 0);
+        $("share_send_btn_base").disabled = !friends.length;
         openModal("share_modal_base");
     }
 
-    async function copyShareLink() {
-        const input = $("share_link_base");
+    async function sendShare() {
+        const friend = $("share_friend_select_base").value;
+        if (!shareNote || !friend) return;
+        const button = $("share_send_btn_base");
+        button.disabled = true;
         try {
-            await navigator.clipboard.writeText(input.value);
-        } catch {
-            input.select();
-            document.execCommand("copy");
+            await window.VZ.api(window.VZ.urls.geteilt, { method: "POST", body: { notiz: shareNote.id, an: friend } });
+            closeModal("share_modal_base");
+            showToast(`${noteLabel(shareNote)} an ${friendName(friend)} geschickt.`, "success");
+        } catch (error) {
+            showToast("Nicht geteilt: " + error.message, "error");
+        } finally {
+            button.disabled = false;
         }
-        showToast("Link in die Zwischenablage kopiert.", "success");
     }
 
-    function sendShare() {
-        const input = $("share_friend_input_base");
-        const friend = input.value.trim();
-        if (!friend) {
-            input.focus();
-            return showToast("Bitte gib einen Benutzernamen ein.", "error");
-        }
-        closeModal("share_modal_base");
-        // TODO Backend: Notiz serverseitig für den Benutzer freigeben
-        showToast(`Teilen mit „${friend}“ ist verfügbar, sobald das Backend steht.`, "info");
-    }
-
-    $("share_copy_btn_base").addEventListener("click", copyShareLink);
     $("share_send_btn_base").addEventListener("click", sendShare);
-    $("share_friend_input_base").addEventListener("keydown", (e) => { if (e.key === "Enter") sendShare(); });
 
     // ---------------------------------------------------------------- Download
     let downloadNote = null;

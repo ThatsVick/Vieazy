@@ -5,6 +5,7 @@
    - Feste Spalten: Aufgaben, In Bearbeitung, Wichtig, Fertig (in "Fertig" wird nichts gelöscht)
    - Eigene Spalten: anlegen, umbenennen, löschen (Karten wandern dann nach "Aufgaben")
    - Löschen: Karte auf die Zone "Fertig – hier ablegen zum Löschen" außerhalb der Spalten ziehen
+     (Karten aus dem Kalender werden dabei auch dort gelöscht)
 ======================================================================================================= */
 
 (function () {
@@ -182,10 +183,10 @@
         const task = tasks.find(t => t.id === id);
         if (!task) return;
         tasks = tasks.filter(t => t !== task);
-        if (task.entryId) store.setEntryDone(task.entryId, true); // Im Kalender bleibt sie als erledigt stehen
+        if (task.entryId) store.deleteEntry(task.entryId); // Fertig -> auch aus dem Kalender löschen
         save();
         render();
-        showToast(`„${task.text}“ erledigt und gelöscht.`, "success");
+        showToast(task.entryId ? `„${task.text}“ erledigt und gelöscht – auch im Kalender.` : `„${task.text}“ erledigt und gelöscht.`, "success");
     }
 
     // Ablage-Zone außerhalb der Spalten

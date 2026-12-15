@@ -540,6 +540,87 @@ a {
     max-width: 760px;
 }
 
+/* --- MODAL: KALENDER-EINTRAG (Kalender + Dashboard) --- */
+.entry_type_switch_base {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.entry_type_btn_base {
+    padding: 10px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: #b0b5c0;
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.entry_type_task_base  { --entry_color: var(--kalender_task); }
+.entry_type_event_base { --entry_color: var(--kalender_event); }
+
+.entry_type_btn_base:hover {
+    border-color: var(--entry_color);
+    color: #fff;
+}
+
+.entry_type_active_base {
+    border-color: var(--entry_color);
+    background: color-mix(in srgb, var(--entry_color) 22%, transparent);
+    color: #fff;
+    box-shadow: 0 0 10px color-mix(in srgb, var(--entry_color) 50%, transparent);
+}
+
+.entry_label_row_base {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.entry_label_row_base > label:first-child {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text_soft);
+}
+
+.entry_hint_base {
+    margin: -4px 0 0;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--text_muted);
+}
+
+.entry_hint_base i {
+    margin-right: 4px;
+    color: var(--kalender_task);
+}
+
+.entry_range_row_base {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.entry_range_sep_base {
+    color: var(--text_muted);
+}
+
+.entry_range_disabled_base {
+    opacity: 0.35;
+}
+
+.entry_important_check_base {
+    color: #ff8fa3;
+}
+
+.entry_important_check_base input {
+    accent-color: var(--kalender_important);
+}
+
 @keyframes modalPopIn {
     from { opacity: 0; transform: scale(0.9); }
     to   { opacity: 1; transform: scale(1); }
@@ -1006,20 +1087,30 @@ a {
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
 }
 
-.share_row_base {
+.share_file_base {
     display: flex;
     align-items: center;
     gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border_soft);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text_main);
+    font-weight: 600;
 }
 
-.share_row_base .input_base {
-    font-size: 0.85rem;
+.share_file_base i {
     color: var(--neon_cyan);
 }
 
-.share_row_base .icon_btn_base {
-    width: 42px;
-    height: 42px;
+.share_hint_base {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text_muted);
+}
+
+.share_hint_base a {
+    color: var(--neon_cyan);
 }
 
 .download_options_base {
@@ -1753,6 +1844,12 @@ a {
     margin-left: auto;
 }
 
+/* Neue geteilte Datei: leuchtet, damit sie auffällt */
+.shared_btn_dashboard {
+    text-decoration: none;
+    box-shadow: 0 0 10px rgba(64, 201, 255, 0.6);
+}
+
 /* --- WIDGET-RASTER: 12 Spalten, Position/Größe setzt dashboard.js (grid-column / grid-row) --- */
 .grid_dashboard {
     display: grid;
@@ -1914,6 +2011,18 @@ a {
     display: flex;
     flex-direction: column;
     gap: 8px;
+}
+
+/* Zeile mit Link + Bearbeiten-Knopf (Nächste Termine) */
+.item_edit_row_dashboard {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.item_edit_row_dashboard > .item_link_dashboard {
+    flex: 1;
+    min-width: 0;
 }
 
 .item_link_dashboard {
@@ -2933,6 +3042,7 @@ button.crumb_ordner:hover {
 
 /* Buchstaben-Punkte (N / A / E) */
 .markers_kalender {
+    margin-top: auto;                           /* nach unten, direkt über die Balken */
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -2970,6 +3080,64 @@ button.crumb_ordner:hover {
     font-size: 0.7rem;
     font-weight: 700;
     color: var(--text_muted);
+}
+
+/* Balken für mehrtägige Einträge – immer ganz unten in der Zelle, Punkte darüber.
+   Läuft ein Balken in den Nachbartag weiter, geht er auf dieser Seite bis an den Zellrand (ohne Rundung),
+   bleibt aber innerhalb des Tages – zwischen den Tagen ist die normale Lücke. */
+.spans_kalender {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column-reverse;             /* Spur 0 unten */
+    gap: 3px;
+    margin-top: auto;
+}
+
+.markers_kalender + .spans_kalender {
+    margin-top: 5px;
+}
+
+.span_kalender,
+.span_empty_kalender {
+    height: 16px;
+}
+
+.span_kalender {
+    display: block;
+    padding: 0 6px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--kalender_color) 75%, transparent);
+    color: #0d0d12;
+    font-size: 0.68rem;
+    font-weight: 800;
+    line-height: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.span_event_kalender { --kalender_color: var(--kalender_event); }
+.span_task_kalender  { --kalender_color: var(--kalender_task); }
+
+.span_from_left_kalender {
+    margin-left: -8px;
+    padding-left: 14px;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+
+.span_to_right_kalender {
+    margin-right: -8px;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.span_important_kalender {
+    box-shadow: inset 0 2px 0 var(--kalender_important), inset 0 -2px 0 var(--kalender_important);
+}
+
+.span_done_kalender {
+    opacity: 0.4;
 }
 
 /* --- TAGESÜBERSICHT (rechts) --- */
@@ -3084,6 +3252,12 @@ button.crumb_ordner:hover {
     box-shadow: 0 0 6px rgba(255, 77, 109, 0.3);
 }
 
+/* Aus dem Dashboard angesprungen: kurz aufleuchten */
+.entry_highlight_kalender {
+    background: color-mix(in srgb, var(--kalender_color) 28%, transparent);
+    box-shadow: 0 0 14px var(--kalender_color);
+}
+
 .entry_icon_kalender {
     margin-top: 3px;
     color: var(--kalender_color);
@@ -3175,87 +3349,6 @@ button.crumb_ordner:hover {
 
 .entry_kalender:hover .entry_edit_kalender {
     opacity: 1;
-}
-
-/* --- MODAL: EINTRAG --- */
-.type_switch_kalender {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-}
-
-.type_btn_kalender {
-    padding: 10px;
-    border-radius: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.04);
-    color: #b0b5c0;
-    font-family: inherit;
-    font-size: 0.95rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 0.2s;
-}
-
-.type_btn_task_kalender  { --kalender_color: var(--kalender_task); }
-.type_btn_event_kalender { --kalender_color: var(--kalender_event); }
-
-.type_btn_kalender:hover {
-    border-color: var(--kalender_color);
-    color: #fff;
-}
-
-.type_active_kalender {
-    border-color: var(--kalender_color);
-    background: color-mix(in srgb, var(--kalender_color) 22%, transparent);
-    color: #fff;
-    box-shadow: 0 0 10px color-mix(in srgb, var(--kalender_color) 50%, transparent);
-}
-
-.label_row_kalender {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-
-.label_row_kalender > label:first-child {
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: var(--text_soft);
-}
-
-.hint_kalender {
-    margin: -4px 0 0;
-    font-size: 0.8rem;
-    font-weight: 500;
-    color: var(--text_muted);
-}
-
-.hint_kalender i {
-    margin-right: 4px;
-    color: var(--kalender_task);
-}
-
-.range_row_kalender {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.range_sep_kalender {
-    color: var(--text_muted);
-}
-
-.range_disabled_kalender {
-    opacity: 0.35;
-}
-
-.check_important_kalender {
-    color: #ff8fa3;
-}
-
-.check_important_kalender input {
-    accent-color: var(--kalender_important);
 }
 
 
@@ -3486,7 +3579,7 @@ button.crumb_ordner:hover {
     color: var(--text_muted);
 }
 
-.status_online_einstellungen   { --status_dot_einstellungen: #2ee59d; color: #2ee59d; }
+.status_friend_einstellungen   { color: #fff; }
 .status_offline_einstellungen  { --status_dot_einstellungen: #5a5f70; }
 .status_pending_einstellungen  { --status_dot_einstellungen: #ffb347; }
 .status_request_einstellungen  { --status_dot_einstellungen: #ff4d6d; }
@@ -3503,6 +3596,76 @@ button.crumb_ordner:hover {
 
 .status_dot_off_einstellungen {
     --status_dot_einstellungen: #ff4d6d;
+}
+
+/* Freund + darunter die Notizen, die er geschickt hat */
+.friend_wrap_einstellungen {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.shared_list_einstellungen {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-left: 28px;
+    padding-left: 12px;
+    border-left: 2px solid rgba(167, 139, 250, 0.3);
+}
+
+.shared_item_einstellungen {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border_soft);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text_main);
+    font-family: inherit;
+    font-size: 0.85rem;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.shared_item_einstellungen:hover {
+    border-color: rgba(64, 201, 255, 0.5);
+    background: rgba(64, 201, 255, 0.06);
+}
+
+.shared_item_einstellungen > i {
+    color: var(--neon_cyan);
+}
+
+.shared_new_einstellungen {
+    border-color: rgba(64, 201, 255, 0.6);
+}
+
+.shared_name_einstellungen {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+
+.shared_time_einstellungen {
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    color: var(--text_muted);
+}
+
+.shared_badge_einstellungen {
+    flex-shrink: 0;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: var(--neon_cyan);
+    color: #0d0d12;
+    font-size: 0.7rem;
+    font-weight: 800;
 }
 
 .person_actions_einstellungen {

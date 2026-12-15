@@ -4,7 +4,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
-from django.db.models.signals import post_delete
+from django.db.models.signals import post_delete, pre_delete
 from django.dispatch import receiver
 
 SCHNELLNOTIZ_MAX = 5000          # Maximale Länge einer Schnellnotiz (Zeichen)
@@ -139,6 +139,8 @@ class NotizBild(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notizbilder')
     notiz = models.ForeignKey(Notiz, on_delete=models.CASCADE, null=True, blank=True, related_name='bilder')
     datei = models.FileField(upload_to='notizbilder/%Y/%m/')
+    # Kopie für eine geteilte Notiz (gehört dem Empfänger, solange er sie nicht als eigene Notiz speichert)
+    geteilt = models.ForeignKey('GeteilteNotiz', on_delete=models.SET_NULL, null=True, blank=True, related_name='bilder')
     typ = models.CharField(max_length=40)               # MIME-Typ, z. B. image/jpeg
     groesse = models.PositiveIntegerField(default=0)    # Bytes
     erstellt = models.DateTimeField(auto_now_add=True)
@@ -238,6 +240,28 @@ class Freundschaft(models.Model):
         return f'{self.von} → {self.an}' + (' (befreundet)' if self.angenommen else ' (offen)')
 
 
+class GeteilteNotiz(models.Model):
+    """Notiz, die ein Freund geschickt hat – eine Kopie vom Zeitpunkt des Teilens (spätere Änderungen
+    am Original kommen nicht mit). Bilder werden für den Empfänger kopiert (NotizBild.geteilt)."""
+    von = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notizen_gesendet')
+    an = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notizen_erhalten')
+    datum = models.DateField()                            # Datum der Original-Notiz
+    thema = models.CharField(max_length=80)
+    tags = models.JSONField(default=list, blank=True)
+    inhalt = models.TextField(blank=True)
+    board = models.JSONField(default=dict, blank=True)
+    erhalten = models.DateTimeField(auto_now_add=True)
+    gesehen = models.BooleanField(default=False)          # False = "Neue geteilte Datei" im Dashboard
+
+    class Meta:
+        ordering = ['-erhalten', '-id']
+        verbose_name = 'Geteilte Notiz'
+        verbose_name_plural = 'Geteilte Notizen'
+
+    def __str__(self):
+        return f'{self.von} → {self.an}: {self.thema}'
+
+
 # ---------------------------------------------------------------------------------------------------------
 #   Dateien mitlöschen, wenn der Datensatz gelöscht wird
 # ---------------------------------------------------------------------------------------------------------
@@ -246,6 +270,13 @@ class Freundschaft(models.Model):
 def _bilddatei_loeschen(sender, instance, **kwargs):
     if instance.datei:
         instance.datei.delete(save=False)
+
+
+@receiver(pre_delete, sender=GeteilteNotiz)
+def _geteilte_bilder_loeschen(sender, instance, **kwargs):
+    """Bild-Kopien, die noch zu keiner eigenen Notiz gehören, mitlöschen (die anderen bleiben bei ihrer Notiz)."""
+    for bild in instance.bilder.filter(notiz__isnull=True):
+        bild.delete()
 
 
 @receiver(post_delete, sender=Profil)

@@ -19,14 +19,18 @@
 
    Verknüpfung: Jede Kalender-Aufgabe hat genau eine Kanban-Karte. Wird die Karte in "Fertig"
    gezogen, ist die Aufgabe im Kalender erledigt (und umgekehrt). Rein in "Wichtig" = wichtig,
-   raus aus "Wichtig" (außer nach "Fertig") = nicht mehr wichtig.
+   raus aus "Wichtig" (außer nach "Fertig") = nicht mehr wichtig. Wird die Karte auf die Lösch-Zone
+   gezogen, verschwindet die Aufgabe auch aus dem Kalender.
+
+   Eintrag-Modal (partials/eintrag_modal_base.html): VZ.tasks.openEntryModal(entry, { date, onSaved, onDeleted })
+   – genutzt vom Kalender und vom Dashboard-Widget "Nächste Termine".
 ======================================================================================================= */
 
 (function () {
     "use strict";
 
     if (!window.VZ) return;
-    const { api, beacon, showToast, urls } = window.VZ;
+    const { $, api, beacon, showToast, openModal, closeModal, openConfirm, urls } = window.VZ;
     const data = window.VZ.data || { eintraege: [], spalten: [], karten: [] };
 
     const DONE = "done";
@@ -173,13 +177,12 @@
         saveEntries(entries);
     }
 
-    // Wird vom Kanban beim Löschen einer verknüpften Karte aufgerufen
-    function setEntryDone(entryId, done) {
+    // Wird vom Kanban aufgerufen, wenn eine verknüpfte Karte auf die Lösch-Zone gezogen wird:
+    // Die Aufgabe ist fertig und wird auch aus dem Kalender gelöscht.
+    function deleteEntry(entryId) {
         const entries = loadEntries();
-        const entry = entries.find(e => String(e.id) === String(entryId));
-        if (!entry || entry.done === done) return;
-        entry.done = done;
-        saveEntries(entries);
+        const rest = entries.filter(e => String(e.id) !== String(entryId));
+        if (rest.length !== entries.length) saveEntries(rest);
     }
 
     // Ruft callback auf, wenn Kalender/Kanban-Daten woanders geändert worden sein könnten:
@@ -197,10 +200,140 @@
         document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") run(); });
     }
 
+    // =====================================================================================================
+    //                                      Modal: Eintrag erstellen / bearbeiten
+    // =====================================================================================================
+
+    const TYPE_LABEL = { task: "Aufgabe", event: "Ereignis" };
+    let editingId = null;      // id des bearbeiteten Eintrags, null = neuer Eintrag
+    let formType = "task";
+    let modalOptions = {};
+
+    function setFormType(type) {
+        formType = type;
+        $("entry_kanban_hint_base").classList.toggle("hidden_base", type !== "task");
+        document.querySelectorAll(".entry_type_btn_base").forEach(btn => {
+            btn.classList.toggle("entry_type_active_base", btn.dataset.type === type);
+            btn.setAttribute("aria-selected", btn.dataset.type === type);
+        });
+    }
+
+    function updateTimeInputs() {
+        const allDay = $("entry_allday_input_base").checked;
+        $("entry_start_input_base").disabled = allDay;
+        $("entry_end_input_base").disabled = allDay;
+        $("entry_time_row_base").classList.toggle("entry_range_disabled_base", allDay);
+    }
+
+    // entry: vorhandener Eintrag (oder null für neu); options.date = Vorgabe-Datum für neue Einträge,
+    // options.onSaved(entry) / options.onDeleted(entry) = danach neu zeichnen usw.
+    function openEntryModal(entry, options) {
+        modalOptions = options || {};
+        editingId = entry ? entry.id : null;
+        const date = modalOptions.date || toIso(new Date());
+        $("entry_modal_title_base").textContent = entry ? "Eintrag bearbeiten" : "Eintrag erstellen";
+        $("entry_delete_btn_base").classList.toggle("hidden_base", !entry);
+        $("entry_error_base").classList.add("hidden_base");
+
+        setFormType(entry ? entry.type : (modalOptions.type || "task"));
+        $("entry_title_input_base").value = entry ? entry.title : "";
+        $("entry_date_input_base").value = entry ? entry.date : date;
+        $("entry_date_end_input_base").value = entry ? (entry.dateEnd || entry.date) : date;
+        $("entry_allday_input_base").checked = entry ? entry.allDay : false;
+        $("entry_start_input_base").value = entry ? entry.start : "";
+        $("entry_end_input_base").value = entry ? entry.end : "";
+        $("entry_important_input_base").checked = entry ? entry.important : false;
+        $("entry_info_input_base").value = entry ? entry.info : "";
+        updateTimeInputs();
+
+        openModal("entry_modal_base");
+    }
+
+    function saveEntryForm() {
+        const error = $("entry_error_base");
+        const showError = (msg, field) => {
+            error.textContent = msg;
+            error.classList.remove("hidden_base");
+            if (field) field.focus();
+        };
+
+        const title = $("entry_title_input_base").value.trim();
+        const date = $("entry_date_input_base").value;
+        const dateEnd = $("entry_date_end_input_base").value || date;
+        const start = $("entry_start_input_base").value;
+        const end = $("entry_end_input_base").value;
+        // Ohne Startzeit gilt der Eintrag automatisch als ganztägig
+        const allDay = $("entry_allday_input_base").checked || !start;
+
+        if (!title) return showError("Bitte gib einen Titel ein.", $("entry_title_input_base"));
+        if (!date) return showError("Bitte wähle ein Datum.", $("entry_date_input_base"));
+        if (dateEnd < date) return showError("Das End-Datum darf nicht vor dem Start-Datum liegen.", $("entry_date_end_input_base"));
+        if (!allDay && end && dateEnd === date && end < start) return showError("Das Ende muss nach dem Beginn liegen.", $("entry_end_input_base"));
+
+        const values = {
+            type: formType,
+            title,
+            date,
+            dateEnd,
+            allDay,
+            start: allDay ? "" : start,
+            end: allDay ? "" : end,
+            important: $("entry_important_input_base").checked,
+            info: $("entry_info_input_base").value.trim(),
+        };
+
+        const entries = loadEntries();
+        let saved = editingId !== null ? entries.find(e => String(e.id) === String(editingId)) : null;
+        if (saved) {
+            Object.assign(saved, values);
+            showToast("Eintrag gespeichert.", "success");
+        } else {
+            // Neu – oder der Eintrag wurde inzwischen woanders gelöscht: dann neu anlegen
+            saved = { id: newId(), done: false, ...values };
+            entries.push(saved);
+            showToast(formType === "task" ? "Aufgabe erstellt – auch im Kanban." : "Ereignis erstellt.", "success");
+        }
+
+        saveEntries(entries);
+        syncEntry(saved); // Aufgabe -> Kanban-Karte anlegen/aktualisieren (Ereignis -> Karte entfernen)
+        closeModal("entry_modal_base");
+        if (modalOptions.onSaved) modalOptions.onSaved(clone(saved));
+    }
+
+    function deleteEditingEntry() {
+        const entry = loadEntries().find(e => String(e.id) === String(editingId));
+        const { onDeleted } = modalOptions;
+        closeModal("entry_modal_base");
+        if (!entry) return;
+        const label = TYPE_LABEL[entry.type] || "Eintrag";
+        openConfirm(`${label} löschen?`, `„${entry.title}“ wird endgültig gelöscht.`, "Löschen", () => {
+            deleteEntry(entry.id);
+            removeEntry(entry.id);
+            showToast(`${label} gelöscht.`, "success");
+            if (onDeleted) onDeleted(entry);
+        });
+    }
+
+    // Nur auf Seiten, die das Modal einbinden
+    if (document.getElementById("entry_modal_base")) {
+        document.querySelectorAll(".entry_type_btn_base").forEach(btn => btn.addEventListener("click", () => setFormType(btn.dataset.type)));
+        $("entry_allday_input_base").addEventListener("change", updateTimeInputs);
+        $("entry_save_btn_base").addEventListener("click", saveEntryForm);
+        $("entry_title_input_base").addEventListener("keydown", (e) => { if (e.key === "Enter") saveEntryForm(); });
+        // End-Datum folgt dem Start-Datum, solange es davor liegen würde
+        $("entry_date_input_base").addEventListener("change", () => {
+            const startDate = $("entry_date_input_base").value;
+            const endInput = $("entry_date_end_input_base");
+            if (!endInput.value || endInput.value < startDate) endInput.value = startDate;
+        });
+        $("entry_delete_btn_base").addEventListener("click", deleteEditingEntry);
+    }
+
     window.VZ.tasks = {
         DONE, toIso,
         loadEntries, saveEntries,
         loadColumns, saveColumns, loadTasks, saveTasks, newId,
-        syncEntry, removeEntry, setEntryColumn, setEntryDone, onExternalChange,
+        syncEntry, removeEntry, deleteEntry, setEntryColumn, onExternalChange,
+        openEntryModal,
     };
 })();

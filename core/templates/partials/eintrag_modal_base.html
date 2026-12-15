@@ -1,0 +1,81 @@
+{% comment %}
+    Gemeinsames Modal: Kalender-Eintrag (Aufgabe/Ereignis) erstellen oder bearbeiten.
+    Eingebunden in kalender.html und dashboard.html; die Logik liegt in static/js/aufgaben_base.js
+    (VZ.tasks.openEntryModal).
+{% endcomment %}
+
+<!-- ================= MODAL: EINTRAG ERSTELLEN / BEARBEITEN ================= -->
+<div class="modal_overlay_base hidden_base" id="entry_modal_base">
+    <div class="modal_card_base modal_wide_base">
+        <button type="button" class="modal_close_base" data-close-modal title="Schließen"><i class="fas fa-times"></i></button>
+        <h3 id="entry_modal_title_base">Eintrag erstellen</h3>
+
+        <!-- Typ-Auswahl -->
+        <div class="entry_type_switch_base" role="tablist">
+            <button type="button" class="entry_type_btn_base entry_type_task_base" data-type="task" role="tab">
+                <i class="fas fa-list-check"></i> Aufgabe
+            </button>
+            <button type="button" class="entry_type_btn_base entry_type_event_base" data-type="event" role="tab">
+                <i class="fas fa-calendar-day"></i> Ereignis
+            </button>
+        </div>
+
+        <div class="form_base">
+            <div class="field_base">
+                <label for="entry_title_input_base">Titel / Name</label>
+                <input type="text" id="entry_title_input_base" class="input_base" placeholder="z. B. Hausaufgabe oder Meeting" maxlength="80">
+            </div>
+
+            <!-- Datum von – bis -->
+            <div class="field_base">
+                <label for="entry_date_input_base">Datum (von – bis)</label>
+                <div class="entry_range_row_base">
+                    <input type="date" id="entry_date_input_base" class="input_base" aria-label="Datum von">
+                    <span class="entry_range_sep_base">–</span>
+                    <input type="date" id="entry_date_end_input_base" class="input_base" aria-label="Datum bis">
+                </div>
+            </div>
+
+            <!-- Uhrzeit von – bis -->
+            <div class="field_base">
+                <div class="entry_label_row_base">
+                    <label for="entry_start_input_base">Uhrzeit (von – bis)</label>
+                    <label class="check_base check_small_base">
+                        <input type="checkbox" id="entry_allday_input_base"> Ganztägig
+                    </label>
+                </div>
+                <div class="entry_range_row_base" id="entry_time_row_base">
+                    <input type="time" id="entry_start_input_base" class="input_base" aria-label="Uhrzeit von">
+                    <span class="entry_range_sep_base">–</span>
+                    <input type="time" id="entry_end_input_base" class="input_base" aria-label="Uhrzeit bis">
+                </div>
+            </div>
+
+            <label class="check_base entry_important_check_base">
+                <input type="checkbox" id="entry_important_input_base">
+                <span>Als „Wichtig“ markieren</span>
+            </label>
+
+            <p class="entry_hint_base" id="entry_kanban_hint_base">
+                <i class="fas fa-table-columns"></i> Aufgaben erscheinen automatisch auch im Kanban.
+            </p>
+
+            <div class="field_base">
+                <label for="entry_info_input_base">Notizen / Infos</label>
+                <textarea id="entry_info_input_base" class="input_base textarea_base" placeholder="Zusätzliche Informationen eingeben..."></textarea>
+            </div>
+
+            <p class="modal_error_base hidden_base" id="entry_error_base"></p>
+        </div>
+
+        <div class="modal_footer_base">
+            <button type="button" class="icon_btn_base icon_btn_danger_base hidden_base" id="entry_delete_btn_base" title="Eintrag löschen">
+                <i class="fas fa-trash"></i>
+            </button>
+            <div class="modal_buttons_base">
+                <button type="button" class="button_neon_base" data-close-modal>Abbrechen</button>
+                <button type="button" class="button_neon_base" id="entry_save_btn_base">Speichern</button>
+            </div>
+        </div>
+    </div>
+</div>

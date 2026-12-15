@@ -102,27 +102,41 @@
         list.appendChild(el("li", "tasks_empty_dashboard", text));
     }
 
+    // Nur Ereignisse (Aufgaben stehen im Kanban). Klick -> Kalender am Tag des Ereignisses, Stift -> bearbeiten.
     function renderEvents() {
         const list = $("events_dashboard");
         list.innerHTML = "";
         if (!window.VZ.tasks) return;
         const today = window.VZ.tasks.toIso(new Date());
         const upcoming = window.VZ.tasks.loadEntries()
-            .filter(e => !e.done && (e.dateEnd || e.date) >= today)
+            .filter(e => e.type === "event" && (e.dateEnd || e.date) >= today)
             .sort((a, b) => (a.date + (a.start || "")).localeCompare(b.date + (b.start || "")))
             .slice(0, 6);
-        if (!upcoming.length) return emptyItem(list, "Nichts geplant.");
+        if (!upcoming.length) return emptyItem(list, "Keine Ereignisse geplant.");
         upcoming.forEach(entry => {
-            const item = el("li", "item_dashboard" + (entry.important ? " item_important_dashboard" : ""));
+            const item = el("li", "item_dashboard item_edit_row_dashboard" + (entry.important ? " item_important_dashboard" : ""));
             const link = el("a", "item_link_dashboard");
-            link.href = page.dataset.kalenderUrl;
-            const when = entry.date < today ? "läuft" : shortDate(entry.date);
+            link.href = `${page.dataset.kalenderUrl}?eintrag=${encodeURIComponent(entry.id)}`;
+            link.title = "Im Kalender öffnen";
+            // Mehrtägig: "15.12. – 18.12." (bzw. "bis 18.12.", wenn es schon läuft)
+            const multiDay = entry.dateEnd && entry.dateEnd !== entry.date;
+            let when = entry.date < today ? (multiDay ? "bis " + shortDate(entry.dateEnd) : "läuft") : shortDate(entry.date);
+            if (multiDay && entry.date >= today) when += " – " + shortDate(entry.dateEnd);
+            const time = entry.allDay || !entry.start || multiDay ? "" : " " + entry.start;
             link.append(
-                iconEl(entry.type === "task" ? "fas fa-list-check" : "fas fa-calendar-day"),
-                el("span", "item_date_dashboard", when + (entry.allDay || !entry.start ? "" : " " + entry.start)),
+                iconEl("fas fa-calendar-day"),
+                el("span", "item_date_dashboard", when + time),
                 el("span", "item_text_dashboard", entry.title));
             if (entry.important) link.appendChild(iconEl("fas fa-circle-exclamation item_flag_dashboard"));
-            item.appendChild(link);
+
+            const edit = el("button", "icon_btn_base icon_btn_small_base");
+            edit.type = "button";
+            edit.title = "Ereignis bearbeiten";
+            edit.setAttribute("aria-label", "Ereignis bearbeiten");
+            edit.appendChild(iconEl("fas fa-pen"));
+            edit.addEventListener("click", () => window.VZ.tasks.openEntryModal(entry, { onSaved: renderData, onDeleted: renderData }));
+
+            item.append(link, edit);
             list.appendChild(item);
         });
     }
@@ -236,7 +250,15 @@
         navigator.sendBeacon(draftUrl, form);
     });
 
+    // Knopf "Neue geteilte Datei" neben "Dashboard anpassen" (Freunde haben Notizen geschickt, noch nicht angesehen)
+    function renderShared() {
+        const count = ((window.VZ.data && window.VZ.data.geteilt) || []).filter(g => g.neu).length;
+        $("shared_btn_dashboard").classList.toggle("hidden_base", !count);
+        $("shared_text_dashboard").textContent = count === 1 ? "Neue geteilte Datei" : `${count} neue geteilte Dateien`;
+    }
+
     function renderData() {
+        renderShared();
         renderImportantTasks();
         renderEvents();
         renderNotes();

@@ -77,8 +77,9 @@ import shutil
 import tempfile
 
 from django.test import override_settings
+from django.utils import timezone
 
-from .models import Freundschaft, KalenderEintrag, KanbanKarte, Notiz, NotizBild, Ordner, Profil
+from .models import Freundschaft, GeteilteNotiz, KalenderEintrag, KanbanKarte, Notiz, NotizBild, Ordner, Profil
 
 # 1×1-PNG als Data-URL
 PNG = 'data:image/png;base64,' + base64.b64encode(bytes.fromhex(
@@ -249,6 +250,67 @@ class BackendTests(TestCase):
         self.assertEqual([f['id'] for f in antwort['freunde']], [anna_id])
         self.assertEqual(self.send('post', url, {'aktion': 'entfernen', 'user_id': anna_id}).json()['freunde'], [])
         self.assertEqual(Freundschaft.objects.count(), 0)
+
+    def test_bild_im_text_bleibt_beim_zweiten_speichern(self):
+        notiz = self.notiz(content=f'<p><img src="{PNG}"></p>').json()['notiz']
+        self.assertRegex(notiz['content'], r'/bilder/[0-9a-f-]{36}/')
+        wieder = self.send('put', reverse('notiz_api', args=[notiz['id']]), {**notiz, 'theme': 'Neu'}).json()['notiz']
+        self.assertEqual(wieder['content'], notiz['content'])
+        self.assertEqual(NotizBild.objects.filter(notiz_id=notiz['id']).count(), 1)
+
+    # ---------------------------------------------------------------- Notizen teilen
+    def befreunden(self):
+        Freundschaft.objects.create(von=self.anna, an=self.ben, angenommen=True)
+
+    def test_teilen_nur_an_freunde(self):
+        notiz = self.notiz().json()['notiz']
+        daten = {'notiz': notiz['id'], 'an': f'ben#{self.ben.pk:04d}'}
+        self.assertEqual(self.send('post', reverse('geteilt_api'), daten).status_code, 403)
+        self.befreunden()
+        self.assertEqual(self.send('post', reverse('geteilt_api'), daten).status_code, 201)
+        self.client.force_login(self.ben)                           # Ben kann Annas Notiz nicht weiterschicken
+        self.assertEqual(self.send('post', reverse('geteilt_api'), {'notiz': notiz['id'], 'an': f'anna#{self.anna.pk:04d}'}).status_code, 404)
+
+    def test_teilen_ablauf_mit_bildern(self):
+        self.befreunden()
+        notiz = self.notiz(content=f'<img src="{PNG}">', board={'width': 900, 'elements': [
+            {'id': 1, 'type': 'image', 'x': 0, 'y': 0, 'w': 10, 'h': 10, 'src': PNG}]}).json()['notiz']
+        self.send('post', reverse('geteilt_api'), {'notiz': notiz['id'], 'an': f'ben#{self.ben.pk:04d}'})
+        fremd = reverse('geteilt_einzeln_api', args=[GeteilteNotiz.objects.get().pk])
+        self.assertEqual(self.client.get(fremd).status_code, 404)  # nur der Empfänger sieht sie
+
+        self.client.force_login(self.ben)
+        liste = self.client.get(reverse('dashboard')).context['nutzerdaten']['geteilt']
+        self.assertEqual([(g['von'], g['theme'], g['neu']) for g in liste], [(f'anna#{self.anna.pk:04d}', 'Test', True)])
+        url = reverse('geteilt_einzeln_api', args=[liste[0]['id']])
+        voll = self.client.get(url).json()['geteilt']
+        self.assertTrue(GeteilteNotiz.objects.get().gesehen)
+        # Bilder sind Kopien, die Ben gehören (Annas Bilder darf er nicht abrufen)
+        bild_url = voll['board']['elements'][0]['src']
+        self.assertNotIn(bild_url, notiz['board']['elements'][0]['src'])
+        self.assertEqual(self.client.get(bild_url).status_code, 200)
+        self.assertEqual(self.client.get(notiz['board']['elements'][0]['src']).status_code, 404)
+
+        gespeichert = self.send('post', url, {'aktion': 'speichern'}).json()
+        self.assertEqual(gespeichert['geteilt'], [])
+        neu = Notiz.objects.get(user=self.ben)
+        self.assertEqual(neu.datum, timezone.localdate())          # Tag, an dem sie angekommen ist
+        self.assertEqual(neu.bilder.count(), 2)
+        self.assertEqual(self.client.get(bild_url).status_code, 200)   # Bild gehört jetzt zur Notiz
+        self.assertEqual(Notiz.objects.filter(user=self.anna).count(), 1)
+
+    def test_geteilt_loeschen_und_freund_entfernen(self):
+        self.befreunden()
+        notiz = self.notiz(content=f'<img src="{PNG}">').json()['notiz']
+        for _ in range(2):
+            self.send('post', reverse('geteilt_api'), {'notiz': notiz['id'], 'an': f'ben#{self.ben.pk:04d}'})
+        self.client.force_login(self.ben)
+        erste = GeteilteNotiz.objects.first()
+        self.assertEqual(len(self.send('delete', reverse('geteilt_einzeln_api', args=[erste.pk])).json()['geteilt']), 1)
+        self.assertEqual(NotizBild.objects.filter(user=self.ben).count(), 1)    # Bild-Kopie ist mitgelöscht
+        self.send('post', reverse('freunde_api'), {'aktion': 'entfernen', 'user_id': f'anna#{self.anna.pk:04d}'})
+        self.assertEqual(GeteilteNotiz.objects.count(), 0)
+        self.assertEqual(NotizBild.objects.filter(user=self.ben).count(), 0)
 
     # ---------------------------------------------------------------- Übernahme aus dem Browser
     def test_import_aus_zwei_browsern(self):

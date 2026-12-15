@@ -4,6 +4,8 @@
    Nutzt window.VZ aus base.js (Modals, Bestätigung, Toast, API).
    Alles liegt pro Benutzer auf dem Server (core/api.py) und kommt beim Seitenaufruf mit (VZ.data):
      freunde : { freunde: [{ id: "sarah#1024", seit: "YYYY-MM-DD" }], eingehend: [id], ausgehend: [id] }
+     geteilt : [{ id, von: "sarah#1024", date, theme, tags, erhalten: "YYYY-MM-DDTHH:MM…", neu: bool }]
+               – Notizen, die Freunde geschickt haben; stehen unter dem jeweiligen Freund (Vorschau über notizen_base.js)
      profil  : { stadt, avatar (URL oder ""), abo_gekuendigt, ... }
    Konto (Username/E-Mail) und Passwort werden über eigene Endpunkte geändert.
 ======================================================================================================= */
@@ -28,10 +30,13 @@
 
     let friends = [];
     let requests = { incoming: [], outgoing: [] };
+    let shared = (window.VZ.data && window.VZ.data.geteilt) || [];
 
     // Antwort des Servers ({ freunde, eingehend, ausgehend }) übernehmen
     function applyFriends(data) {
         friends = data.freunde || [];
+        // Beim Entfernen eines Freundes löscht der Server die geteilten Notizen zwischen euch
+        shared = shared.filter(s => friends.some(f => f.id === s.von));
         requests = { incoming: data.eingehend || [], outgoing: data.ausgehend || [] };
         renderFriends();
     }
@@ -115,10 +120,14 @@
         [...friends]
             .sort((a, b) => a.id.localeCompare(b.id))
             .forEach(friend => {
-                friendList.appendChild(createPersonRow(friend.id, `befreundet seit ${formatDate(friend.seit)}`,
-                    "status_online_einstellungen", [
+                const wrap = el("div", "friend_wrap_einstellungen");
+                wrap.appendChild(createPersonRow(friend.id, `befreundet seit ${formatDate(friend.seit)}`,
+                    "status_friend_einstellungen", [
                         ["fas fa-trash", "Löschen", () => confirmRemoveFriend(friend), "icon_btn_danger_base", true],
-                    ]));
+                    ], false, false));
+                const fromFriend = shared.filter(s => s.von === friend.id);
+                if (fromFriend.length) wrap.appendChild(createSharedList(fromFriend));
+                friendList.appendChild(wrap);
             });
 
         // Gesendete Anfragen
@@ -133,7 +142,7 @@
     }
 
     // actions: [[icon, title, handler, extraClass, withLabel]]
-    function createPersonRow(id, statusText, statusClass, actions, highlight) {
+    function createPersonRow(id, statusText, statusClass, actions, highlight, withDot = true) {
         const row = el("div", "person_einstellungen" + (highlight ? " person_request_einstellungen" : ""));
         const { name, number } = displayName(id);
 
@@ -141,7 +150,8 @@
         const nameEl = el("span", "person_name_einstellungen", name);
         nameEl.appendChild(el("span", "person_number_einstellungen", "#" + number));
         const status = el("span", "person_status_einstellungen " + statusClass);
-        status.append(el("span", "status_dot_einstellungen"), document.createTextNode(statusText));
+        if (withDot) status.appendChild(el("span", "status_dot_einstellungen"));
+        status.appendChild(document.createTextNode(statusText));
         info.append(nameEl, status);
 
         const actionBox = el("div", "person_actions_einstellungen");
@@ -196,6 +206,76 @@
     const acceptRequest = (id) => runFriendAction("annehmen", id, `${displayName(id).name} ist jetzt dein Freund.`);
     const declineRequest = (id) => runFriendAction("ablehnen", id, "Anfrage abgelehnt.", "info");
     const cancelRequest = (id) => runFriendAction("zurueckziehen", id, "Anfrage zurückgezogen.", "info");
+
+    // =====================================================================================================
+    //                                      Geteilte Notizen (von Freunden)
+    // =====================================================================================================
+
+    const receivedLabel = (iso) => `${formatDate(iso.slice(0, 10))}, ${iso.slice(11, 16)} Uhr`;
+
+    function createSharedList(items) {
+        const list = el("div", "shared_list_einstellungen");
+        items.forEach(item => {
+            const btn = el("button", "shared_item_einstellungen" + (item.neu ? " shared_new_einstellungen" : ""));
+            btn.type = "button";
+            btn.title = "Vorschau öffnen";
+            btn.append(iconEl("fas fa-file-lines"),
+                       el("span", "shared_name_einstellungen", `${formatDate(item.date)} · ${item.theme || "Ohne Thema"}`),
+                       el("span", "shared_time_einstellungen", "erhalten " + receivedLabel(item.erhalten)));
+            if (item.neu) btn.appendChild(el("span", "shared_badge_einstellungen", "Neu"));
+            btn.addEventListener("click", () => openShared(item));
+            list.appendChild(btn);
+        });
+        return list;
+    }
+
+    const sharedUrl = (item) => `${urls.geteilt}${item.id}/`;
+
+    async function openShared(item) {
+        let note;
+        try {
+            note = (await api(sharedUrl(item))).geteilt;   // Gilt danach als gesehen
+        } catch (err) {
+            return showToast("Konnte nicht geladen werden: " + err.message, "error");
+        }
+        if (item.neu) {
+            item.neu = false;
+            renderFriends();
+        }
+        window.VZ.openPreview(note, { buttons: [
+            ["fas fa-pen-to-square", "Im Noteboard öffnen", () => {
+                window.location.href = `${window.VZ.NOTEBOARD_URL}?geteilt=${encodeURIComponent(item.id)}`;
+            }],
+            ["fas fa-floppy-disk", "Speichern", () => saveShared(item)],
+            ["fas fa-trash", "Löschen", () => deleteShared(item), "button_danger_base"],
+        ] });
+    }
+
+    async function saveShared(item) {
+        try {
+            const result = await api(sharedUrl(item), { method: "POST", body: { aktion: "speichern" } });
+            shared = result.geteilt;
+            if (window.VZ.store) window.VZ.store.upsert(result.notiz);
+            closeModal("preview_modal_base");
+            renderFriends();
+            showToast(`„${result.notiz.theme}“ im Archiv gespeichert (${formatDate(result.notiz.date)}).`, "success");
+        } catch (err) {
+            showToast("Nicht gespeichert: " + err.message, "error");
+        }
+    }
+
+    function deleteShared(item) {
+        closeModal("preview_modal_base");
+        openConfirm("Geteilte Notiz löschen?", `„${item.theme}“ von ${displayName(item.von).name} wird verworfen.`, "Löschen", async () => {
+            try {
+                shared = (await api(sharedUrl(item), { method: "DELETE" })).geteilt;
+                renderFriends();
+                showToast("Geteilte Notiz gelöscht.", "info");
+            } catch (err) {
+                showToast("Nicht gelöscht: " + err.message, "error");
+            }
+        });
+    }
 
     function confirmRemoveFriend(friend) {
         const { name } = displayName(friend.id);

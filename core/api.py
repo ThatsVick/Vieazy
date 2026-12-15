@@ -32,7 +32,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import (
-    SCHNELLNOTIZ_MAX, Freundschaft, KalenderEintrag, KanbanKarte, KanbanSpalte, Notiz, NotizBild, Ordner,
+    SCHNELLNOTIZ_MAX, Freundschaft, GeteilteNotiz, KalenderEintrag, KanbanKarte, KanbanSpalte, Notiz, NotizBild, Ordner,
     Profil, Schnellnotiz, SchnellnotizEntwurf,
 )
 
@@ -49,7 +49,9 @@ BILD_MAX = 8 * 1024 * 1024            # pro Bild
 AVATAR_MAX = 2 * 1024 * 1024
 DATA_URL_RE = re.compile(r'^data:(image/[a-z+.-]+);base64,([A-Za-z0-9+/=\s]+)$', re.I)
 BILD_URL_RE = re.compile(r'^/bilder/([0-9a-f-]{36})/$')
-INHALT_DATA_URL_RE = re.compile(r'''src=(["'])(data:image/[a-z+.-]+;base64,[A-Za-z0-9+/=\s]+)\1''', re.I)
+# Bilder im Dokumenttext: neu eingefügt (Data-URL) oder schon als Datei gespeichert (/bilder/<id>/)
+INHALT_BILD_RE = re.compile(r'''src=(["'])(data:image/[a-z+.-]+;base64,[A-Za-z0-9+/=\s]+|/bilder/[0-9a-f-]{36}/)\1''', re.I)
+BILD_ID_RE = re.compile(r'/bilder/([0-9a-f-]{36})/')
 HEX_FARBE_RE = re.compile(r'^#[0-9a-f]{3,8}$', re.I)
 ZEIT_RE = re.compile(r'^\d{2}:\d{2}$')
 USER_ID_RE = re.compile(r'^([^#\s]{2,150})#(\d{1,7})$')
@@ -311,6 +313,21 @@ def freunde_dict(user):
     return {'freunde': freunde, 'eingehend': eingehend, 'ausgehend': ausgehend}
 
 
+def geteilt_dict(g, voll=False):
+    """Geteilte Notiz für den Empfänger. voll=True: mit Inhalt (für Vorschau / Noteboard)."""
+    daten = {
+        'id': g.id, 'von': user_id(g.von), 'date': g.datum.isoformat(), 'theme': g.thema, 'tags': g.tags,
+        'erhalten': timezone.localtime(g.erhalten).isoformat(timespec='minutes'), 'neu': not g.gesehen,
+    }
+    if voll:
+        daten.update({'content': g.inhalt, 'board': g.board, 'folder': ARCHIV, 'thumbnail': ''})
+    return daten
+
+
+def geteilt_liste(user):
+    return [geteilt_dict(g) for g in user.notizen_erhalten.select_related('von')]
+
+
 def nutzerdaten(user):
     """Alles, was die Seiten im VIP-Bereich zum Start brauchen."""
     notizen = user.notizen.select_related('ordner').prefetch_related('bilder')
@@ -320,6 +337,7 @@ def nutzerdaten(user):
         **aufgaben_dict(user),
         'profil': profil_dict(profil_von(user)),
         'freunde': freunde_dict(user),
+        'geteilt': geteilt_liste(user),
         'urls': {
             'notizen': reverse('notizen_api'),
             'ordner': reverse('ordner_api'),
@@ -329,6 +347,7 @@ def nutzerdaten(user):
             'konto': reverse('konto_api'),
             'passwort': reverse('passwort_api'),
             'freunde': reverse('freunde_api'),
+            'geteilt': reverse('geteilt_api'),
             'import': reverse('import_api'),
             'schnellnotizen': reverse('schnellnotizen_api'),
         },
@@ -449,11 +468,12 @@ def notiz_speichern(user, notiz, daten):
                     continue
             elemente.append(element)
 
-        # Eingefügte Bilder im Dokumenttext ebenfalls als Dateien ablegen
+        # Bilder im Dokumenttext ebenfalls als Dateien ablegen – und vorhandene behalten
+        # (sonst würden sie beim nächsten Speichern als "nicht mehr benutzt" gelöscht)
         def ersetzen(treffer):
             url = bild_uebernehmen(user, notiz, treffer.group(2), behalten)
             return f'src="{url}"' if url else 'src=""'
-        inhalt = INHALT_DATA_URL_RE.sub(ersetzen, inhalt)
+        inhalt = INHALT_BILD_RE.sub(ersetzen, inhalt)
         if len(inhalt) > 5_000_000:
             raise Fehler('Der Text der Notiz ist zu lang.')
 
@@ -734,9 +754,104 @@ def freunde_api(request):
         if not beziehung:
             raise Fehler('Ihr seid nicht befreundet.', status=404)
         beziehung.delete()
+        # Noch nicht gespeicherte geteilte Notizen zwischen beiden verschwinden mit
+        GeteilteNotiz.objects.filter(Q(von=ich, an=anderer) | Q(von=anderer, an=ich)).delete()
     else:
         raise Fehler('Unbekannte Aktion.')
     return JsonResponse(freunde_dict(ich))
+
+
+# =========================================================================================================
+#   Notizen mit Freunden teilen
+# =========================================================================================================
+
+def sind_befreundet(a, b):
+    return Freundschaft.objects.filter(Q(von=a, an=b) | Q(von=b, an=a), angenommen=True).exists()
+
+
+def _bild_ids(inhalt, board):
+    """Alle Bild-IDs, auf die Dokumenttext und Board-Elemente verweisen."""
+    quellen = [inhalt] + [e.get('src') or '' for e in (board or {}).get('elements', []) if isinstance(e, dict)]
+    return {i for q in quellen for i in BILD_ID_RE.findall(q)}
+
+
+def _bild_kopie(bild, user, notiz=None, geteilt=None):
+    neu = NotizBild(user=user, notiz=notiz, geteilt=geteilt, typ=bild.typ, groesse=bild.groesse)
+    with bild.datei.open('rb') as datei:
+        neu.datei.save(f'{neu.id}.{BILD_TYPEN.get(bild.typ, "png")}', ContentFile(datei.read()), save=False)
+    neu.save()
+    return neu
+
+
+def _urls_ersetzen(inhalt, board, neue_urls):
+    """Bild-URLs in Text und Board austauschen ({alte URL: neue URL})."""
+    for alt, neu in neue_urls.items():
+        inhalt = inhalt.replace(alt, neu)
+    board = dict(board or {})
+    board['elements'] = [
+        {**e, 'src': neue_urls.get(e.get('src'), e.get('src'))} if isinstance(e, dict) and e.get('type') == 'image' else e
+        for e in board.get('elements', [])
+    ]
+    return inhalt, board
+
+
+@api_view(['POST'])
+def geteilt_api(request):
+    """POST {notiz, an}: eigene Notiz (id) an einen Freund (UserID) schicken – als Kopie inkl. Bilder."""
+    daten = lese_daten(request)
+    notiz = get_object_or_404(Notiz, pk=int(zahl(daten.get('notiz'), 0, 0, 1e12)), user=request.user)
+    an = finde_user(daten.get('an'))
+    if an == request.user:
+        raise Fehler('Das bist du selbst 😉')
+    if not sind_befreundet(request.user, an):
+        raise Fehler('Ihr seid nicht befreundet.', status=403)
+
+    with transaction.atomic():
+        geteilt = GeteilteNotiz.objects.create(von=request.user, an=an, datum=notiz.datum, thema=notiz.thema,
+                                               tags=notiz.tags, inhalt=notiz.inhalt, board=notiz.board)
+        neue_urls = {}
+        for bild in NotizBild.objects.filter(user=request.user, id__in=_bild_ids(notiz.inhalt, notiz.board)):
+            neue_urls[bild_url(bild)] = bild_url(_bild_kopie(bild, an, geteilt=geteilt))
+        geteilt.inhalt, geteilt.board = _urls_ersetzen(notiz.inhalt, notiz.board, neue_urls)
+        geteilt.save(update_fields=['inhalt', 'board'])
+    return JsonResponse({'ok': True}, status=201)
+
+
+@api_view(['GET', 'POST', 'DELETE'])
+def geteilt_einzeln_api(request, pk):
+    """Nur für den Empfänger.
+    GET: mit Inhalt (Vorschau / im Noteboard öffnen) – gilt danach als gesehen.
+    POST {aktion: "speichern"}: als eigene Notiz ins Archiv, Datum = Tag, an dem sie angekommen ist.
+    DELETE: geteilte Notiz verwerfen."""
+    geteilt = get_object_or_404(GeteilteNotiz.objects.select_related('von'), pk=pk, an=request.user)
+
+    if request.method == 'GET':
+        if not geteilt.gesehen:
+            geteilt.gesehen = True
+            geteilt.save(update_fields=['gesehen'])
+        return JsonResponse({'geteilt': geteilt_dict(geteilt, voll=True)})
+
+    if request.method == 'DELETE':
+        geteilt.delete()
+        return JsonResponse({'geteilt': geteilt_liste(request.user)})
+
+    if lese_daten(request).get('aktion') != 'speichern':
+        raise Fehler('Unbekannte Aktion.')
+    with transaction.atomic():
+        notiz = Notiz.objects.create(user=request.user, ordner=None, datum=timezone.localtime(geteilt.erhalten).date(), thema=geteilt.thema,
+                                     tags=geteilt.tags, inhalt='', board={})
+        neue_urls = {}
+        for bild in NotizBild.objects.filter(user=request.user, id__in=_bild_ids(geteilt.inhalt, geteilt.board)):
+            if bild.notiz_id is None:                     # Kopie aus dem Teilen -> gehört jetzt zur Notiz
+                bild.notiz, bild.geteilt = notiz, None
+                bild.save(update_fields=['notiz', 'geteilt'])
+            else:                                         # schon in einer anderen Notiz (z. B. über das Noteboard gespeichert)
+                neue_urls[bild_url(bild)] = bild_url(_bild_kopie(bild, request.user, notiz=notiz))
+        notiz.inhalt, notiz.board = _urls_ersetzen(geteilt.inhalt, geteilt.board, neue_urls)
+        notiz.save(update_fields=['inhalt', 'board'])
+        geteilt.delete()
+    notiz = Notiz.objects.select_related('ordner').prefetch_related('bilder').get(pk=notiz.pk)
+    return JsonResponse({'notiz': notiz_dict(notiz), 'geteilt': geteilt_liste(request.user)}, status=201)
 
 
 # =========================================================================================================
