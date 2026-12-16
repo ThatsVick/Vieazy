@@ -21,4 +21,4 @@ echo "Hochladen zu GitHub..."
 git push || { echo "FEHLER: Hochladen hat nicht geklappt."; exit 1; }
 
 echo
-echo "Fertig - alles gesichert."
+echo "Fertig - alles gesichert und hochgeladen."
