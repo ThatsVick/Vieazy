@@ -12,7 +12,18 @@
 
    Zustand eines Elements (siehe snapshot()):
      { id, type: "sticky" | "text" | "shape" | "image", x, y, w, h, rot, z,
-       color, shape, html, src, iw, ih }
+       color, shape, html, src, iw, ih,
+       fill,     // nur geschlossene Formen: Innenfarbe, "none" = keine, fehlt = Standard (leicht durchsichtig)
+       attach,   // nur Linie/Pfeile: { id, u, v } – Spitze hängt an Element id, Punkt u/v (0–1) auf dessen Rand
+       attachTail, // dasselbe für das andere Ende (Anfang)
+       lh }      // nur Elemente mit Text: eigener Zeilenabstand (fehlt = Standard)
+   Zum Dokument gehört board.lineHeight (Zeilenabstand). Notizen im Text sind <mark class="textnote_base" data-note="…">.
+
+   Fester Platz am Text: Jedes Element merkt sich den Absatz (bzw. Listenpunkt, Tabellenzeile), neben dem es liegt,
+   und den Abstand dazu. Ändert sich der Text darüber, rutscht das Element mit seinem Absatz mit (siehe followText()).
+
+   Mehrfachauswahl: Shift/Strg+Klick oder Werkzeug "Mehrere auswählen" (Rahmen aufziehen) -> gemeinsam verschieben,
+   duplizieren, löschen. Pfeile/Linien haben Griffe an beiden Enden; beide rasten an Elementen ein (Alt = nicht).
 ======================================================================================================= */
 
 (function () {
@@ -43,6 +54,10 @@
 
     const DEFAULT_SIZE = { sticky: [200, 200], text: [260, 56] };
     const MIN_SIZE = 24;
+    const END_PAD = 4;              // Abstand der gezeichneten Linien-Enden zum Rand (wie in shapeSvg)
+    const SNAP_DISTANCE = 16;       // So nah muss die Pfeilspitze an ein Element, damit sie einrastet
+    const LINE_HEIGHT = 1.7;        // Standard-Zeilenabstand des Dokuments
+    const LINE_HEIGHT_EL = 1.45;    // Standard-Zeilenabstand in Notizblättern, Textfeldern und Formen (wie im CSS)
 
     // Bilder: maximal HD (1280×720), möglichst klein gespeichert
     const IMAGE_MAX_W = 1280;
@@ -64,7 +79,8 @@
     let elements = [];               // Datenmodell aller Elemente
     const nodes = new Map();         // id -> DOM-Knoten
     let nextId = 1;
-    let selectedId = null;
+    let selectedId = null;           // Einzeln ausgewähltes Element (Griffe, Farben, Text)
+    const selection = new Set();     // Alle ausgewählten Elemente (bei Mehrfachauswahl mehrere)
     let editingId = null;
     let tool = { name: "select" };   // { name: "select" | "sticky" | "text" | "shape", color, shape }
     let stickyColor = STICKY_COLORS[5];
@@ -79,7 +95,11 @@
     let savedRange = null;           // Letzte Textauswahl (für die Formatierungs-Buttons)
 
     const byId = (id) => elements.find(e => e.id === id);
+    const viewWidth = () => scroll.clientWidth;   // Sichtbare Breite (das Board selbst kann breiter werden)
     const hasText = (data) => data.type === "sticky" || data.type === "text" || (data.type === "shape" && SHAPES[data.shape].closed);
+    const isConnector = (data) => data.type === "shape" && !SHAPES[data.shape].closed;   // Linie, Pfeil, gewinkelter Pfeil
+    const isFillable = (data) => data.type === "shape" && SHAPES[data.shape].closed;
+    const round1 = (v) => Math.round(v * 10) / 10;
     const isHexColor = (c) => /^#[0-9a-f]{3,8}$/i.test(c || "");
     const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
 
@@ -128,10 +148,11 @@
     function addElement(partial) {
         const { id: _ignored, ...rest } = partial; // Immer eine neue ID vergeben
         const data = Object.assign({ x: 0, y: 0, w: 100, h: 100, rot: 0, z: topZ(), color: "#ffffff", html: "" }, rest, { id: nextId++ });
-        data.x = Math.round(clamp(data.x, 0, Math.max(0, board.clientWidth - data.w)));
+        data.x = Math.round(clamp(data.x, 0, Math.max(0, viewWidth() - data.w)));
         data.y = Math.round(Math.max(0, data.y));
         elements.push(data);
         buildNode(data);
+        anchorElement(data);
         updateBoardSize();
         markDirty();
         return data;
@@ -141,7 +162,7 @@
         const node = el("div", `el_noteboard type_${data.type}_noteboard`);
         node.dataset.id = data.id;
 
-        const body = el("div", "el_body_noteboard");
+        const body = el("div", "el_body_noteboard" + (data.type === "sticky" ? " paper_sticky_base" : ""));
         node.appendChild(body);
 
         if (data.type === "image") {
@@ -165,17 +186,24 @@
             }
         }
 
-        // Griffe: 4 Ecken zum Skalieren + 1 zum Drehen
-        ["nw", "ne", "sw", "se"].forEach(pos => {
-            const handle = el("span", `handle_noteboard handle_${pos}_noteboard`);
-            handle.dataset.handle = pos;
-            node.appendChild(handle);
-        });
-        const rotate = el("span", "handle_rotate_noteboard");
-        rotate.dataset.handle = "rotate";
-        rotate.title = "Drehen (Shift = 15°-Schritte)";
-        rotate.appendChild(iconEl("fas fa-rotate-right"));
-        node.appendChild(rotate);
+        if (isConnector(data)) {
+            // Linien & Pfeile: je ein Griff am Anfang und an der Spitze (Länge, Richtung, Einrasten)
+            [["tail", "Anfang ziehen – rastet an Notizen & Formen ein (Alt = frei)"], ["tip", "Spitze ziehen – rastet an Notizen & Formen ein (Alt = frei)"]].forEach(([end, title]) => {
+                const handle = el("span", `handle_end_noteboard`);
+                handle.dataset.handle = end;
+                handle.title = title;
+                node.appendChild(handle);
+            });
+            if (data.shape === "elbow") node.appendChild(rotateHandle());   // Richtung nur über Drehen änderbar
+        } else {
+            // Griffe: 4 Ecken zum Skalieren + 1 zum Drehen
+            ["nw", "ne", "sw", "se"].forEach(pos => {
+                const handle = el("span", `handle_noteboard handle_${pos}_noteboard`);
+                handle.dataset.handle = pos;
+                node.appendChild(handle);
+            });
+            node.appendChild(rotateHandle());
+        }
 
         node.addEventListener("pointerdown", (e) => onElementPointerDown(e, data));
         node.addEventListener("dblclick", () => { if (hasText(data)) startEdit(data.id); });
@@ -183,6 +211,14 @@
         layer.appendChild(node);
         nodes.set(data.id, node);
         updateNode(data);
+    }
+
+    function rotateHandle() {
+        const rotate = el("span", "handle_rotate_noteboard");
+        rotate.dataset.handle = "rotate";
+        rotate.title = "Drehen (Shift = 15°-Schritte)";
+        rotate.appendChild(iconEl("fas fa-rotate-right"));
+        return rotate;
     }
 
     function updateNode(data) {
@@ -197,9 +233,145 @@
 
         const color = isHexColor(data.color) ? data.color : "#ffffff";
         const body = node.querySelector(".el_body_noteboard");
-        if (data.type === "sticky") body.style.background = color;
+        if (data.type === "sticky") body.style.backgroundColor = color;
         if (data.type === "text") node.style.color = color;
-        if (data.type === "shape") node.querySelector(".el_svg_noteboard").innerHTML = window.VZ.shapeSvg(data.shape, data.w, data.h, color);
+        const text = node.querySelector(".el_text_noteboard");
+        if (text) text.style.lineHeight = data.lh || "";
+        if (data.type === "shape") {
+            node.querySelector(".el_svg_noteboard").innerHTML = window.VZ.shapeSvg(data.shape, data.w, data.h, color, data.fill);
+            // Eigene Füllung -> Beschriftung in gut lesbarer Farbe
+            if (isFillable(data)) node.style.color = data.fill && data.fill !== "none" ? window.VZ.readableOn(data.fill) : "";
+        }
+
+        if (isConnector(data)) {
+            // Griffe an die (lokalen) Enden setzen, die Spitze leuchtet, wenn sie eingerastet ist
+            const ends = localEnds(data);
+            node.querySelectorAll(".handle_end_noteboard").forEach(handle => {
+                const p = ends[handle.dataset.handle];
+                handle.style.left = (p.x + data.w / 2) + "px";
+                handle.style.top = (p.y + data.h / 2) + "px";
+                handle.classList.toggle("handle_attached_noteboard", !!data[END_KEY[handle.dataset.handle]]);
+            });
+        } else {
+            followAttached(data);
+        }
+    }
+
+    // =====================================================================================================
+    //                          Linien & Pfeile: Enden, Einrasten an Elementen
+    // =====================================================================================================
+    // Die Form ist ein (gedrehtes) Rechteck. Anfang und Spitze liegen an festen Stellen darin (wie in shapeSvg);
+    // setEnds() rechnet aus zwei Punkten Position, Größe und Drehung zurück.
+
+    const rotatePoint = (x, y, deg) => {
+        const rad = deg * Math.PI / 180;
+        return { x: x * Math.cos(rad) - y * Math.sin(rad), y: x * Math.sin(rad) + y * Math.cos(rad) };
+    };
+    const center = (data) => ({ x: data.x + data.w / 2, y: data.y + data.h / 2 });
+
+    function elbowHead(w, h) { return Math.min(16, w / 3, h) * 0.6; }
+
+    // Enden relativ zum Mittelpunkt, ungedreht
+    function localEnds(data) {
+        const { w, h } = data;
+        if (data.shape === "elbow") {
+            return {
+                tail: { x: -w / 2 + END_PAD, y: -h / 2 + END_PAD + 6 },
+                tip: { x: w / 2 - END_PAD, y: h / 2 - END_PAD - elbowHead(w, h) },
+            };
+        }
+        return { tail: { x: -w / 2 + END_PAD, y: 0 }, tip: { x: w / 2 - END_PAD, y: 0 } };
+    }
+
+    function worldEnds(data) {
+        const c = center(data);
+        const ends = localEnds(data);
+        const toWorld = (p) => { const r = rotatePoint(p.x, p.y, data.rot); return { x: c.x + r.x, y: c.y + r.y }; };
+        return { tail: toWorld(ends.tail), tip: toWorld(ends.tip) };
+    }
+
+    function setEnds(data, tail, tip) {
+        if (data.shape === "elbow") {
+            // Gewinkelter Pfeil behält seine Drehung, Breite/Höhe folgen der Spitze
+            const d = rotatePoint(tip.x - tail.x, tip.y - tail.y, -data.rot);
+            const w = Math.max(MIN_SIZE, d.x + 2 * END_PAD);
+            const h = Math.max(MIN_SIZE, d.y + 2 * END_PAD + 6 + elbowHead(w, MIN_SIZE * 4));
+            const off = rotatePoint(-w / 2 + END_PAD, -h / 2 + END_PAD + 6, data.rot);
+            data.w = round1(w);
+            data.h = round1(h);
+            data.x = round1(tail.x - off.x - w / 2);
+            data.y = round1(tail.y - off.y - h / 2);
+            return;
+        }
+        const dx = tip.x - tail.x, dy = tip.y - tail.y;
+        const w = Math.max(MIN_SIZE, Math.hypot(dx, dy) + 2 * END_PAD);
+        data.rot = round1(((Math.atan2(dy, dx) * 180 / Math.PI) + 360) % 360);
+        data.w = round1(w);
+        data.x = round1((tail.x + tip.x) / 2 - w / 2);
+        data.y = round1((tail.y + tip.y) / 2 - data.h / 2);
+    }
+
+    // Punkt u/v (0–1) auf einem (gedrehten) Element in Board-Koordinaten
+    function anchorPoint(target, u, v) {
+        const c = center(target);
+        const r = rotatePoint((u - 0.5) * target.w, (v - 0.5) * target.h, target.rot);
+        return { x: c.x + r.x, y: c.y + r.y };
+    }
+
+    // Sucht das oberste Element in der Nähe von p und den nächsten Punkt auf seinem Rand
+    function findSnap(p, connector) {
+        let best = null;
+        elements.forEach(target => {
+            if (target === connector || isConnector(target)) return;
+            const c = center(target);
+            const q = rotatePoint(p.x - c.x, p.y - c.y, -target.rot);
+            const hw = target.w / 2, hh = target.h / 2;
+            if (Math.abs(q.x) > hw + SNAP_DISTANCE || Math.abs(q.y) > hh + SNAP_DISTANCE) return;
+            // Auf den Rand legen: außen -> nächster Randpunkt, innen -> auf die nächste Kante schieben
+            let x = clamp(q.x, -hw, hw), y = clamp(q.y, -hh, hh);
+            if (Math.abs(q.x) < hw && Math.abs(q.y) < hh) {
+                if (hw - Math.abs(q.x) < hh - Math.abs(q.y)) x = Math.sign(q.x || 1) * hw;
+                else y = Math.sign(q.y || 1) * hh;
+            }
+            if (!best || target.z > best.target.z) best = { target, u: x / target.w + 0.5, v: y / target.h + 0.5 };
+        });
+        return best;
+    }
+
+    // Welches Feld zu welchem Ende gehört
+    const END_KEY = { tip: "attach", tail: "attachTail" };
+    const isAttachedTo = (data, id) => (data.attach && data.attach.id === id) || (data.attachTail && data.attachTail.id === id);
+
+    // Enden eines Pfeils: angedockte Enden sitzen auf ihrem Element, freie bleiben, wo sie sind
+    function snappedEnds(data) {
+        const ends = worldEnds(data);
+        Object.entries(END_KEY).forEach(([end, key]) => {
+            const target = data[key] && byId(data[key].id);
+            if (target) ends[end] = anchorPoint(target, data[key].u, data[key].v);
+        });
+        return ends;
+    }
+
+    // Element wurde verschoben/skaliert/gedreht -> angedockte Pfeil-Enden gehen mit (freie Enden bleiben)
+    function followAttached(target) {
+        elements.forEach(data => {
+            if (!isAttachedTo(data, target.id)) return;
+            const ends = snappedEnds(data);
+            setEnds(data, ends.tail, ends.tip);
+            updateNode(data);
+        });
+    }
+
+    // Löst die Enden, die an einem Element hängen, das nicht in keep liegt (ohne keep: alle Enden)
+    function detachEnds(data, keep) {
+        Object.values(END_KEY).forEach(key => {
+            if (data[key] && !(keep && keep.has(data[key].id))) delete data[key];
+        });
+    }
+
+    function detach(data, id) {
+        Object.values(END_KEY).forEach(key => { if (data[key] && data[key].id === id) delete data[key]; });
+        updateNode(data);
     }
 
     // Textfelder wachsen mit ihrem Inhalt nach unten
@@ -214,22 +386,103 @@
         }
     }
 
+    // =====================================================================================================
+    //                      Fester Platz am Text: Elemente rutschen mit ihrem Absatz mit
+    // =====================================================================================================
+    // anchors: Element-ID -> { node, dy } – node ist der Absatz (DOM-Knoten) im Dokument, dy der Abstand von
+    // dessen Oberkante zum Element. Wird nicht gespeichert, sondern nach dem Laden aus den Positionen neu ermittelt.
+
+    const ANCHOR_BLOCKS = "p, div, li, h1, h2, h3, h4, h5, h6, tr, blockquote, pre";
+    const anchors = new Map();
+    let textReady = true;      // false, solange eine geladene Notiz noch Bilder im Text lädt (Text springt noch)
+
+    // Oberkante eines Absatzes (oder einer losen Textzeile direkt im Dokument) in Board-Koordinaten
+    function topOf(node) {
+        let rect;
+        if (node.nodeType === 3) {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            rect = range.getBoundingClientRect();
+        } else {
+            rect = node.getBoundingClientRect();
+        }
+        return rect.top - board.getBoundingClientRect().top;
+    }
+
+    // Alle möglichen Anker von oben nach unten
+    function anchorCandidates() {
+        const list = [...doc.querySelectorAll(ANCHOR_BLOCKS)];
+        doc.childNodes.forEach(n => { if (n.nodeType === 3 && n.textContent.trim()) list.push(n); });
+        return list.map(node => ({ node, top: topOf(node) })).sort((a, b) => a.top - b.top);
+    }
+
+    // Anker = letzter Absatz, der auf Höhe des Elements oder darüber beginnt
+    function anchorElement(data, candidates = anchorCandidates()) {
+        if (!candidates.length) return anchors.delete(data.id);
+        let best = candidates[0];
+        candidates.forEach(c => { if (c.top <= data.y + 1) best = c; });
+        anchors.set(data.id, { node: best.node, dy: data.y - best.top });
+    }
+
+    function anchorAll() {
+        if (!textReady) return;
+        const candidates = anchorCandidates();
+        elements.forEach(data => anchorElement(data, candidates));
+    }
+
+    // Text hat sich geändert -> Elemente zu ihren Absätzen nachziehen
+    function followText() {
+        if (!textReady || !elements.length) return;
+        let changed = false;
+        // Erst alle neuen Positionen setzen, dann zeichnen (angedockte Pfeile rechnen mit den neuen Positionen)
+        elements.forEach(data => {
+            const anchor = anchors.get(data.id);
+            if (!anchor || !doc.contains(anchor.node)) return;
+            const y = Math.max(0, Math.round(topOf(anchor.node) + anchor.dy));
+            if (y !== data.y) {
+                data.y = y;
+                changed = true;
+            }
+        });
+        if (changed) {
+            elements.forEach(updateNode);
+            updateBoardSize();
+            updateToolbar();
+        }
+        // Danach jedes Element an den Absatz hängen, der jetzt neben ihm steht (z. B. wenn darunter weitergeschrieben
+        // wurde oder sein Absatz gelöscht ist) – die nächste Änderung darüber nimmt es dann richtig mit
+        anchorAll();
+    }
+
+    // Jede Änderung im Dokument (Tippen, Formatieren, Tabellen, Word-Import, Notizen im Text …)
+    new MutationObserver((records) => {
+        // Stil-Änderungen am Dokument selbst (Höhe/Breite vom Board) verschieben keinen Text
+        if (records.every(r => r.type === "attributes" && r.target === doc)) return;
+        followText();
+    }).observe(doc, { childList: true, characterData: true, subtree: true, attributes: true });
+    // Bilder im Text verschieben ihn erst, wenn sie geladen sind
+    doc.addEventListener("load", followText, true);
+
     function removeElement(id) {
         if (editingId === id) stopEdit();
-        if (selectedId === id) deselect();
+        if (selection.has(id)) deselect();
         nodes.get(id)?.remove();
         nodes.delete(id);
         elements = elements.filter(e => e.id !== id);
+        elements.forEach(e => { if (isAttachedTo(e, id)) detach(e, id); });   // Pfeile lösen sich
+        anchors.delete(id);
         updateBoardSize();
         markDirty();
     }
 
-    function duplicateElement(id) {
-        const src = byId(id);
-        if (!src) return;
-        const copy = addElement({ ...src, x: src.x + 24, y: src.y + 24, z: topZ() });
-        select(copy.id);
-        showToast("Element dupliziert.", "success");
+    function duplicateElements(ids) {
+        const copies = ids.map(byId).filter(Boolean).map(src => {
+            const { attach: _attach, attachTail: _attachTail, ...rest } = src;   // Kopie hängt nirgends fest
+            return addElement({ ...rest, x: src.x + 24, y: src.y + 24, z: topZ() });
+        });
+        if (!copies.length) return;
+        setSelection(copies.map(c => c.id));
+        showToast(copies.length === 1 ? "Element dupliziert." : `${copies.length} Elemente dupliziert.`, "success");
     }
 
     // =====================================================================================================
@@ -237,18 +490,33 @@
     // =====================================================================================================
 
     function select(id) {
-        if (selectedId === id) return updateToolbar();
-        if (editingId && editingId !== id) stopEdit();
-        nodes.get(selectedId)?.classList.remove("selected_noteboard");
-        selectedId = id;
-        nodes.get(id)?.classList.add("selected_noteboard");
+        if (selectedId === id && selection.size === 1) return updateToolbar();
+        setSelection([id]);
+    }
+
+    // Setzt die Auswahl neu. Ein Element: Griffe + Farben; mehrere: gemeinsam verschieben/duplizieren/löschen
+    function setSelection(ids) {
+        if (editingId && !(ids.length === 1 && ids[0] === editingId)) stopEdit();
+        selection.forEach(id => nodes.get(id)?.classList.remove("selected_noteboard", "grouped_noteboard"));
+        selection.clear();
+        ids.forEach(id => { if (nodes.has(id)) selection.add(id); });
+        selectedId = selection.size === 1 ? [...selection][0] : null;
+        selection.forEach(id => nodes.get(id).classList.add(selection.size === 1 ? "selected_noteboard" : "grouped_noteboard"));
+        closePopovers();
+        if (!selection.size) return toolbar.classList.add("hidden_base");
         renderToolbarColors();
         updateToolbar();
     }
 
+    // Shift/Strg+Klick: Element zur Auswahl hinzufügen bzw. herausnehmen
+    function toggleSelect(id) {
+        const ids = [...selection];
+        setSelection(selection.has(id) ? ids.filter(i => i !== id) : [...ids, id]);
+    }
+
     function deselect() {
         stopEdit();
-        nodes.get(selectedId)?.classList.remove("selected_noteboard");
+        if (selection.size) setSelection([]);
         selectedId = null;
         toolbar.classList.add("hidden_base");
     }
@@ -292,7 +560,8 @@
     //                                      Verschieben / Skalieren / Drehen
     // =====================================================================================================
 
-    let gesture = null; // { kind: "move" | "resize" | "rotate", ... }
+    let gesture = null; // { kind: "move" | "resize" | "rotate" | "end", ... }
+    let snapNode = null; // Element, an dem die Pfeilspitze gerade einrasten würde (leuchtet)
 
     function onElementPointerDown(e, data) {
         if (e.button !== 0) return;
@@ -305,7 +574,14 @@
         e.stopPropagation();
         closePopovers();
         if (tool.name !== "select") setTool("select");
-        select(data.id);
+
+        // Shift/Strg+Klick: Mehrfachauswahl ändern; Klick in eine bestehende Mehrfachauswahl: Gruppe ziehen
+        if (e.shiftKey || e.ctrlKey || e.metaKey) {
+            toggleSelect(data.id);
+            if (!selection.has(data.id)) return;
+        } else if (!(selection.size > 1 && selection.has(data.id))) {
+            select(data.id);
+        }
 
         const node = nodes.get(data.id);
         node.setPointerCapture(e.pointerId);
@@ -313,7 +589,12 @@
         const start = { x: data.x, y: data.y, w: data.w, h: data.h, rot: data.rot, px: p.x, py: p.y };
 
         if (!handle) {
-            gesture = { kind: "move", data, start, offX: p.x - data.x, offY: p.y - data.y, moved: false };
+            // Alle ausgewählten Elemente ziehen mit (Startpositionen merken)
+            const group = [...selection].map(byId).filter(Boolean).map(item => ({ item, x: item.x, y: item.y }));
+            gesture = { kind: "move", data, start, group, moved: false };
+        } else if (handle.dataset.handle === "tail" || handle.dataset.handle === "tip") {
+            const ends = worldEnds(data);
+            gesture = { kind: "end", data, start, end: handle.dataset.handle, tail: ends.tail, tip: ends.tip };
         } else if (handle.dataset.handle === "rotate") {
             gesture = { kind: "rotate", data, start, cx: data.x + data.w / 2, cy: data.y + data.h / 2 };
         } else {
@@ -331,8 +612,41 @@
         if (gesture.kind === "move") {
             if (!gesture.moved && Math.hypot(p.x - start.px, p.y - start.py) < 3) return;
             gesture.moved = true;
-            data.x = Math.round(clamp(p.x - gesture.offX, 0, Math.max(0, board.clientWidth - data.w)));
-            data.y = Math.round(Math.max(0, p.y - gesture.offY));
+            // Gruppe bleibt als Ganzes im Board (links/rechts/oben)
+            const minX = Math.min(...gesture.group.map(g => g.x));
+            const maxX = Math.max(...gesture.group.map(g => g.x + g.item.w));
+            const minY = Math.min(...gesture.group.map(g => g.y));
+            const lowX = -Math.max(0, minX);           // Schräge Pfeile dürfen etwas über den Rand ragen
+            const dx = clamp(p.x - start.px, lowX, Math.max(lowX, viewWidth() - maxX));
+            const dy = Math.max(-Math.max(0, minY), p.y - start.py);
+            const moving = new Set(gesture.group.map(g => g.item.id));
+            gesture.group.forEach(g => {
+                g.item.x = Math.round(g.x + dx);
+                g.item.y = Math.round(g.y + dy);
+                // Pfeil allein verschoben -> Spitze löst sich; zieht sein Ziel mit, bleibt sie dran
+                detachEnds(g.item, moving);
+            });
+            // Erst alle verschieben, dann zeichnen – sonst rechnen angedockte Pfeile mit alten Positionen
+            gesture.group.forEach(g => { if (g.item !== data) updateNode(g.item); });
+            autoScroll(e);
+            if (gesture.group.length > 1) {
+                updateNode(data);
+                updateToolbar();
+                return updateBoardSize();
+            }
+        }
+
+        if (gesture.kind === "end") {
+            // Ein Ende ziehen, das andere bleibt stehen. Beide Enden rasten an Elementen ein (Alt = frei).
+            let point = p;
+            const snap = !e.altKey ? findSnap(p, data) : null;
+            if (snap) point = anchorPoint(snap.target, snap.u, snap.v);
+            gesture.snap = snap;
+            highlightSnap(snap && nodes.get(snap.target.id));
+            if (gesture.end === "tip") gesture.tip = point;
+            else gesture.tail = point;
+            setEnds(data, gesture.tail, gesture.tip);
+            delete data[END_KEY[gesture.end]];
             autoScroll(e);
         }
 
@@ -345,6 +659,7 @@
                 if (Math.abs(angle - snap) < 4) angle = snap;
             }
             data.rot = Math.round(((angle % 360) + 360) % 360);
+            detachEnds(data);
         }
 
         if (gesture.kind === "resize") {
@@ -373,6 +688,7 @@
             data.h = Math.round(h);
             data.x = Math.round(cx - w / 2);
             data.y = Math.round(cy - h / 2);
+            detachEnds(data);
         }
 
         updateNode(data);
@@ -382,14 +698,30 @@
 
     function onPointerUp() {
         if (!gesture) return;
-        const { data, kind, moved } = gesture;
+        const { data, kind, moved, snap } = gesture;
         nodes.get(data.id)?.classList.remove("dragging_noteboard");
-        if (data.x < 0) data.x = 0;
-        if (data.y < 0) data.y = 0;
+        if (kind === "end") {
+            highlightSnap(null);
+            if (snap) data[END_KEY[gesture.end]] = { id: snap.target.id, u: round1(snap.u * 100) / 100, v: round1(snap.v * 100) / 100 };
+        } else {
+            if (data.x < 0) data.x = 0;
+            if (data.y < 0) data.y = 0;
+        }
         updateNode(data);
-        if (kind !== "move" || moved) markDirty();
+        if (kind !== "move" || moved) {
+            markDirty();
+            anchorAll();                     // neuer Platz -> neuer Absatz
+        }
         gesture = null;
         updateToolbar();
+        updateBoardSize();
+    }
+
+    function highlightSnap(node) {
+        if (snapNode === node) return;
+        snapNode?.classList.remove("snap_target_noteboard");
+        snapNode = node || null;
+        snapNode?.classList.add("snap_target_noteboard");
     }
 
     // Beim Ziehen an den unteren/oberen Rand automatisch scrollen
@@ -399,12 +731,17 @@
         else if (e.clientY < rect.top + 40) scroll.scrollTop -= 14;
     }
 
-    // Board wächst nach unten mit (unendliche Fläche)
+    // Board wächst nach unten mit (unendliche Fläche). Ragt ein Element rechts hinaus (z. B. nach dem Skalieren),
+    // wird das Board breiter -> unten erscheint eine Scrollleiste. Das Dokument behält die sichtbare Breite.
     function updateBoardSize() {
         const maxBottom = elements.reduce((max, e) => Math.max(max, e.y + Math.max(e.w, e.h)), 0);
+        const maxRight = elements.reduce((max, e) => Math.max(max, e.x + Math.max(e.w, e.h)), 0);
         const height = Math.max(scroll.clientHeight, maxBottom + 240);
         board.style.minHeight = height + "px";
         doc.style.minHeight = height + "px";
+        const wider = maxRight > viewWidth();
+        board.style.minWidth = wider ? (maxRight + 40) + "px" : "";
+        doc.style.width = wider ? viewWidth() + "px" : "";
     }
 
     // =====================================================================================================
@@ -412,26 +749,46 @@
     // =====================================================================================================
 
     function renderToolbarColors() {
-        const data = byId(selectedId);
-        if (!data) return;
-        const isImage = data.type === "image";
-        $("el_colors_noteboard").classList.toggle("hidden_base", isImage);
-        $("el_custom_color_noteboard").closest("label").classList.toggle("hidden_base", isImage);
-        $("el_color_sep_noteboard").classList.toggle("hidden_base", isImage);
-        if (isImage) return;
+        const data = byId(selectedId);              // null bei Mehrfachauswahl -> keine Farben
+        const noColor = !data || data.type === "image";
+        $("el_colors_noteboard").classList.toggle("hidden_base", noColor);
+        $("el_custom_color_noteboard").closest("label").classList.toggle("hidden_base", noColor);
+        $("el_color_sep_noteboard").classList.toggle("hidden_base", noColor);
+        $("el_fill_wrap_noteboard").classList.toggle("hidden_base", !data || !isFillable(data));
+        $("el_count_noteboard").classList.toggle("hidden_base", selection.size < 2);
+        $("el_count_noteboard").textContent = `${selection.size} ausgewählt`;
+        if (noColor) return;
 
         const colors = data.type === "sticky" ? STICKY_COLORS : ELEMENT_COLORS;
         renderSwatches($("el_colors_noteboard"), colors, (color) => setElementColor(data, color));
         $("el_custom_color_noteboard").value = toSixDigitHex(data.color);
+        if (isFillable(data)) {
+            renderSwatches($("el_fill_colors_noteboard"), ELEMENT_COLORS, (color) => setElementFill(data, color));
+            $("el_fill_custom_noteboard").value = toSixDigitHex(isHexColor(data.fill) ? data.fill : data.color);
+        }
         markActiveSwatch();
     }
 
     function markActiveSwatch() {
         const data = byId(selectedId);
         if (!data) return;
-        $("el_colors_noteboard").querySelectorAll(".swatch_noteboard").forEach(sw => {
-            sw.classList.toggle("swatch_active_noteboard", sw.dataset.color.toLowerCase() === (data.color || "").toLowerCase());
+        const mark = (box, value) => box.querySelectorAll(".swatch_noteboard").forEach(sw => {
+            sw.classList.toggle("swatch_active_noteboard", sw.dataset.color.toLowerCase() === (value || "").toLowerCase());
         });
+        mark($("el_colors_noteboard"), data.color);
+        mark($("el_fill_colors_noteboard"), data.fill);
+        document.querySelectorAll("[data-fill]").forEach(btn => {
+            btn.classList.toggle("pop_btn_active_noteboard", btn.dataset.fill === "none" ? data.fill === "none" : !data.fill);
+        });
+    }
+
+    // Innenfarbe einer Form: Farbe, "none" (keine Füllung) oder null (Standard: Randfarbe, leicht durchsichtig)
+    function setElementFill(data, fill) {
+        if (fill) data.fill = fill;
+        else delete data.fill;
+        updateNode(data);
+        markActiveSwatch();
+        markDirty();
     }
 
     function toSixDigitHex(color) {
@@ -449,12 +806,18 @@
     }
 
     function updateToolbar() {
-        const node = nodes.get(selectedId);
-        if (!node) return toolbar.classList.add("hidden_base");
+        const selected = [...selection].map(id => nodes.get(id)).filter(Boolean);
+        if (!selected.length) return toolbar.classList.add("hidden_base");
         toolbar.classList.remove("hidden_base");
 
+        // Über dem Element bzw. über der ganzen Gruppe
         const boardRect = board.getBoundingClientRect();
-        const rect = node.getBoundingClientRect();
+        const rects = selected.map(n => n.getBoundingClientRect());
+        const rect = {
+            left: Math.min(...rects.map(r => r.left)), right: Math.max(...rects.map(r => r.right)),
+            top: Math.min(...rects.map(r => r.top)), bottom: Math.max(...rects.map(r => r.bottom)),
+        };
+        rect.width = rect.right - rect.left;
         const tbW = toolbar.offsetWidth, tbH = toolbar.offsetHeight;
 
         let top = rect.top - boardRect.top - tbH - 40;                 // Platz für den Dreh-Griff
@@ -468,20 +831,21 @@
 
     toolbar.addEventListener("mousedown", (e) => { if (!e.target.closest("input")) e.preventDefault(); });
     toolbar.addEventListener("pointerdown", (e) => e.stopPropagation());
+    // Aktionen gelten für alle ausgewählten Elemente (Reihenfolge untereinander bleibt erhalten)
     toolbar.querySelectorAll("[data-action]").forEach(btn => {
         btn.addEventListener("click", () => {
-            const data = byId(selectedId);
-            if (!data) return;
+            const list = [...selection].map(byId).filter(Boolean).sort((a, b) => a.z - b.z);
+            if (!list.length) return;
             switch (btn.dataset.action) {
-                case "front": data.z = topZ(); break;
+                case "front": list.forEach(data => { data.z = topZ(); }); break;
                 case "back":
-                    elements.forEach(e => { e.z += 1; updateNode(e); });
-                    data.z = 1;
+                    elements.forEach(e => { e.z += list.length; });
+                    list.forEach((data, i) => { data.z = i + 1; });
                     break;
-                case "duplicate": return duplicateElement(data.id);
-                case "delete": return removeElement(data.id);
+                case "duplicate": return duplicateElements(list.map(d => d.id));
+                case "delete": return deleteSelection();
             }
-            updateNode(data);
+            elements.forEach(updateNode);
             markDirty();
         });
     });
@@ -489,6 +853,23 @@
         const data = byId(selectedId);
         if (data) setElementColor(data, e.target.value);
     });
+    $("el_fill_custom_noteboard").addEventListener("input", (e) => {
+        const data = byId(selectedId);
+        if (data) setElementFill(data, e.target.value);
+    });
+    document.querySelectorAll("[data-fill]").forEach(btn => {
+        btn.addEventListener("click", () => {
+            const data = byId(selectedId);
+            if (data) setElementFill(data, btn.dataset.fill === "none" ? "none" : null);
+        });
+    });
+
+    function deleteSelection() {
+        const ids = [...selection];
+        deselect();
+        ids.forEach(removeElement);
+        if (ids.length > 1) showToast(`${ids.length} Elemente gelöscht.`, "success");
+    }
 
     // =====================================================================================================
     //                                      Werkzeuge (linke Leiste)
@@ -498,6 +879,7 @@
         sticky: "Klicke auf das Board, um ein Notizblatt zu platzieren · Esc zum Abbrechen",
         text: "Klicke auf das Board, um ein Textfeld zu platzieren · Esc zum Abbrechen",
         shape: "Klicke auf das Board, um die Form zu platzieren · Esc zum Abbrechen",
+        marquee: "Rahmen um die Elemente aufziehen · Shift/Strg+Klick wählt einzeln dazu · Esc zum Abbrechen",
     };
 
     function setTool(name, options = {}) {
@@ -509,11 +891,53 @@
         $("sticky_swatch_noteboard").style.background = stickyColor;
     }
 
+    // ---------------------------------------------------------------- Auswahlrahmen (mehrere Elemente)
+    let marquee = null; // { start, box }
+
+    function startMarquee(e) {
+        const box = el("div", "marquee_noteboard");
+        board.appendChild(box);
+        marquee = { start: boardPoint(e), box };
+        layer.setPointerCapture(e.pointerId);
+        updateMarquee(e);
+    }
+
+    function marqueeRect(e) {
+        const p = boardPoint(e), s = marquee.start;
+        return { x: Math.min(p.x, s.x), y: Math.min(p.y, s.y), w: Math.abs(p.x - s.x), h: Math.abs(p.y - s.y) };
+    }
+
+    function updateMarquee(e) {
+        const r = marqueeRect(e);
+        Object.assign(marquee.box.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
+        autoScroll(e);
+    }
+
+    // Alles, was den Rahmen berührt, wird ausgewählt
+    function endMarquee(e) {
+        const r = marqueeRect(e);
+        marquee.box.remove();
+        marquee = null;
+        const boardRect = board.getBoundingClientRect();
+        const hits = elements.filter(data => {
+            const n = nodes.get(data.id).getBoundingClientRect();
+            const left = n.left - boardRect.left, top = n.top - boardRect.top;
+            return left < r.x + r.w && left + n.width > r.x && top < r.y + r.h && top + n.height > r.y;
+        });
+        setTool("select");
+        setSelection(hits.map(d => d.id));
+        if (hits.length > 1) showToast(`${hits.length} Elemente ausgewählt – zusammen verschieben, duplizieren oder löschen.`, "info");
+    }
+
+    layer.addEventListener("pointermove", (e) => { if (marquee) updateMarquee(e); });
+    layer.addEventListener("pointerup", (e) => { if (marquee) endMarquee(e); });
+
     // Klick auf das Board, während ein Werkzeug aktiv ist -> Element platzieren
     layer.addEventListener("pointerdown", (e) => {
         if (tool.name === "select" || e.target !== layer) return;
         e.preventDefault();
         e.stopPropagation(); // Sonst hebt der globale Klick-Handler die neue Auswahl sofort wieder auf
+        if (tool.name === "marquee") return startMarquee(e);
         const p = boardPoint(e);
         let data;
 
@@ -522,6 +946,7 @@
             data = addElement({
                 type: tool.name, x: p.x - w / 2, y: p.y - (tool.name === "text" ? h / 2 : 30), w, h,
                 color: tool.name === "sticky" ? (tool.color || stickyColor) : "#ffffff",
+                rot: tool.name === "sticky" ? round1(Math.random() * 2 - 1) : 0,   // Notizblätter ganz leicht schief wie echte Zettel
             });
         } else if (tool.name === "shape") {
             const def = SHAPES[tool.shape];
@@ -560,6 +985,10 @@
     });
 
     document.querySelector('[data-tool="select"]').addEventListener("click", () => setTool("select"));
+    document.querySelector('[data-tool="marquee"]').addEventListener("click", () => {
+        closePopovers();
+        setTool(tool.name === "marquee" ? "select" : "marquee");
+    });
     document.querySelector('[data-tool="text"]').addEventListener("click", () => {
         closePopovers();
         setTool(tool.name === "text" ? "select" : "text");
@@ -628,7 +1057,7 @@
             const result = await compressImage(file);
 
             // Anzeigegröße: passt in den sichtbaren Bereich, später frei skalierbar
-            let dispW = Math.min(result.w, 480, board.clientWidth * 0.6);
+            let dispW = Math.min(result.w, 480, viewWidth() * 0.6);
             let dispH = dispW * result.h / result.w;
             if (dispH > 360) { dispH = 360; dispW = dispH * result.w / result.h; }
 
@@ -944,6 +1373,44 @@
         insertImage(file);
     });
 
+    // ---------------------------------------------------------------- Text einfügen: fremde Formatierung entfernen
+    // Kopierter Text (z. B. aus Webseiten oder Chats) bringt Schriftart, Zeilenabstand und Ränder an jedem Absatz mit.
+    // Die würden den Zeilenabstand-Regler aushebeln -> entfernen. Fett, kursiv, Listen, Farben und Größe bleiben.
+    const PASTE_DROP_STYLES = ["font-family", "line-height", "margin", "margin-top", "margin-bottom", "margin-left",
+                               "margin-right", "padding", "padding-top", "padding-bottom", "padding-left", "padding-right"];
+
+    function cleanPastedHtml(html) {
+        const parsed = new DOMParser().parseFromString(html, "text/html");
+        parsed.body.querySelectorAll("*").forEach(node => {
+            if (node.hasAttribute("style")) {
+                PASTE_DROP_STYLES.forEach(prop => node.style.removeProperty(prop));
+                if (!node.getAttribute("style").trim()) node.removeAttribute("style");
+            }
+            // Fremde Klassen passen nicht zu Vieazy (eigene Notizen im Text bleiben erhalten)
+            if (node.hasAttribute("class") && !node.classList.contains("textnote_base")) node.removeAttribute("class");
+        });
+        return window.VZ.sanitizeHtml(parsed.body.innerHTML);
+    }
+
+    document.addEventListener("paste", (e) => {
+        const host = editableHost(e.target);
+        if (!host || !page.contains(host)) return;
+        if ([...(e.clipboardData?.files || [])].some(f => f.type.startsWith("image/"))) return;   // Bild: siehe oben
+        const html = e.clipboardData?.getData("text/html");
+        if (!html) return;                                       // Reiner Text: Browser fügt normal ein
+        e.preventDefault();
+        document.execCommand("insertHTML", false, cleanPastedHtml(html));
+    });
+
+    // Mitgebrachten Zeilenabstand aus Absätzen entfernen, damit der Regler überall wirkt (auch in alten Notizen)
+    function stripLineHeight(root) {
+        root.querySelectorAll("[style]").forEach(node => {
+            if (!node.style.lineHeight) return;
+            node.style.removeProperty("line-height");
+            if (!node.getAttribute("style").trim()) node.removeAttribute("style");
+        });
+    }
+
     // =====================================================================================================
     //                                      Text bearbeiten (rechte Leiste)
     // =====================================================================================================
@@ -1090,6 +1557,214 @@
     });
 
     // =====================================================================================================
+    //                                      Zeilenabstand (ganzes Dokument)
+    // =====================================================================================================
+
+    // Ausgewähltes Element mit Text -> nur dessen Zeilenabstand, sonst der des Dokuments
+    let lineHeight = LINE_HEIGHT;
+
+    const roundLineHeight = (value, fallback) => clamp(Math.round((Number(value) || fallback) * 10) / 10, 0.5, 3);
+
+    function lineHeightTarget() {
+        const data = byId(selectedId);
+        return data && hasText(data) ? data : null;
+    }
+
+    function setDocLineHeight(value) {
+        lineHeight = roundLineHeight(value, LINE_HEIGHT);
+        doc.style.lineHeight = lineHeight;
+        followText();                        // Absätze verschieben sich -> Elemente mitnehmen
+    }
+
+    // Regler & Knöpfe zeigen den Wert des aktuellen Ziels
+    function showLineHeight() {
+        const data = lineHeightTarget();
+        const value = data ? (data.lh || LINE_HEIGHT_EL) : lineHeight;
+        const label = data ? { sticky: "Notizblatt", text: "Textfeld", shape: "Form" }[data.type] : "Dokument";
+        $("lineheight_range_noteboard").value = value;
+        $("lineheight_value_noteboard").textContent = value.toLocaleString("de-DE", { minimumFractionDigits: 1 });
+        $("lineheight_title_noteboard").textContent = `Zeilenabstand – ${label}`;
+        $("lineheight_hint_noteboard").textContent = data ? `Gilt für das ausgewählte ${label === "Form" ? "Element" : label}.`
+            : "Gilt für das ganze Dokument. Für ein Notizblatt: es vorher anklicken.";
+        $("lineheight_default_noteboard").textContent = `Standard (${(data ? LINE_HEIGHT_EL : LINE_HEIGHT).toLocaleString("de-DE")})`;
+        const isDefault = data ? !data.lh : lineHeight === LINE_HEIGHT;
+        document.querySelectorAll("[data-lineheight]").forEach(btn => {
+            btn.classList.toggle("pop_btn_active_noteboard",
+                btn.dataset.lineheight === "default" ? isDefault : Number(btn.dataset.lineheight) === value);
+        });
+    }
+
+    function setLineHeight(value) {
+        const data = lineHeightTarget();
+        if (data) {
+            if (value === "default") delete data.lh;
+            else data.lh = roundLineHeight(value, LINE_HEIGHT_EL);
+            const text = nodes.get(data.id).querySelector(".el_text_noteboard");
+            stripLineHeight(text);
+            data.html = text.innerHTML;
+            updateNode(data);
+            if (data.type === "text") autoGrow(data);
+        } else {
+            stripLineHeight(doc);
+            setDocLineHeight(value === "default" ? LINE_HEIGHT : value);
+        }
+        showLineHeight();
+        markDirty();
+    }
+
+    $("lineheight_btn_noteboard").addEventListener("click", showLineHeight);
+    $("lineheight_range_noteboard").addEventListener("input", (e) => setLineHeight(e.target.value));
+    document.querySelectorAll("[data-lineheight]").forEach(btn => {
+        btn.addEventListener("click", () => setLineHeight(btn.dataset.lineheight));
+    });
+
+    // =====================================================================================================
+    //                    Notizen im Text: markierte Stelle umrahmt, Notiz erscheint beim Überfahren
+    // =====================================================================================================
+    // <mark class="textnote_base" data-note="…"> gehört zum Text und wandert beim Umbruch mit.
+
+    const notePanel = $("textnote_panel_noteboard");
+    const noteInput = $("textnote_input_noteboard");
+    const BLOCK_TAGS = "p, div, li, ul, ol, h1, h2, h3, h4, h5, h6, table, tr, td, th, blockquote, pre";
+    let noteMark = null;      // <mark>, dessen Notiz das Fenster gerade zeigt
+    let noteRange = null;     // Markierter Text, der eine neue Notiz bekommt
+    let notePinned = false;   // Angeklickt / in Bearbeitung -> bleibt offen, bis man woanders klickt
+    let noteHideTimer = null;
+
+    // Fenstergröße passend zur Länge der Notiz: eher quadratisch statt schmal und lang.
+    // Fläche ≈ Zeichen × Platz pro Zeichen, Breite = Wurzel daraus (280–640 px). Größer ziehen geht weiterhin.
+    function sizeNotePanel(text, editing) {
+        const chars = (text || "").length + ((text || "").match(/\n/g) || []).length * 40;   // Leerzeilen zählen mit
+        const width = clamp(Math.round(Math.sqrt(chars * 190) + 30), editing ? 360 : 280, 640);
+        notePanel.style.width = width + "px";
+        notePanel.style.height = "";                            // Höhe ergibt sich aus dem Text (max. 80 % Fensterhöhe)
+    }
+
+    function placeNotePanel(rect) {
+        notePanel.classList.remove("hidden_base");
+        const boardRect = board.getBoundingClientRect();
+        const left = clamp(rect.left - boardRect.left, 4, Math.max(4, board.clientWidth - notePanel.offsetWidth - 4));
+        notePanel.style.left = left + "px";
+        notePanel.style.top = (rect.bottom - boardRect.top + 8) + "px";
+    }
+
+    function showTextNote(mark, pinned, keepSize) {
+        clearTimeout(noteHideTimer);
+        noteMark = mark;
+        noteRange = null;
+        notePinned = pinned;
+        notePanel.classList.remove("textnote_editing_noteboard");
+        $("textnote_view_noteboard").textContent = mark.dataset.note || "";
+        if (!keepSize) sizeNotePanel(mark.dataset.note, false);
+        placeNotePanel(mark.getBoundingClientRect());
+    }
+
+    function editTextNote(mark, range) {
+        clearTimeout(noteHideTimer);
+        // Ist dieselbe Notiz schon offen (Klick auf „Bearbeiten“), bleibt das Fenster genau so groß wie es ist.
+        const keepSize = mark && mark === noteMark && !notePanel.classList.contains("hidden_base");
+        const keepW = notePanel.offsetWidth, keepH = notePanel.offsetHeight;
+        noteMark = mark;
+        noteRange = range;
+        notePinned = true;
+        notePanel.classList.add("textnote_editing_noteboard");
+        noteInput.value = mark ? mark.dataset.note || "" : "";
+        if (keepSize) {
+            notePanel.style.width = keepW + "px";
+            notePanel.style.height = keepH + "px";
+        } else {
+            sizeNotePanel(noteInput.value, true);
+        }
+        placeNotePanel(mark ? mark.getBoundingClientRect() : range.getBoundingClientRect());
+        noteInput.focus({ preventScroll: true });
+    }
+
+    function hideTextNote() {
+        clearTimeout(noteHideTimer);
+        notePanel.classList.add("hidden_base");
+        noteMark = null;
+        noteRange = null;
+        notePinned = false;
+    }
+
+    // Rechte Leiste: markierten Text mit einer Notiz versehen
+    function startTextNote() {
+        const range = savedRange && savedRange.cloneRange();
+        if (!range || editableHost(range.startContainer) !== doc || range.collapsed) {
+            return showToast("Markiere zuerst im Dokument den Text, an den die Notiz soll.", "info");
+        }
+        const startEl = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
+        const existing = startEl.closest(".textnote_base");
+        if (existing && doc.contains(existing)) return editTextNote(existing, null);
+        const block = startEl.closest(BLOCK_TAGS);
+        if (range.endOffset === 0 && block && block !== doc && doc.contains(block) && !block.contains(range.endContainer)) {
+            range.setEnd(block, block.childNodes.length);      // Dreifachklick reicht bis an den nächsten Absatz
+        }
+        if (range.cloneContents().querySelector(BLOCK_TAGS + ", .textnote_base")) {
+            return showToast("Eine Notiz passt nur an Text innerhalb eines Absatzes – bitte kürzer markieren.", "info");
+        }
+        editTextNote(null, range.cloneRange());
+    }
+
+    function saveTextNote() {
+        const text = noteInput.value.trim();
+        if (!text) return showToast("Schreib etwas in die Notiz – oder entferne sie.", "info");
+        if (noteMark) {
+            noteMark.dataset.note = text;
+        } else if (noteRange) {
+            const mark = document.createElement("mark");
+            mark.className = "textnote_base";
+            mark.dataset.note = text;
+            mark.appendChild(noteRange.extractContents());
+            noteRange.insertNode(mark);
+            noteMark = mark;
+        }
+        markDirty();
+        showTextNote(noteMark, false, true);          // Größe bleibt nach dem Speichern auch
+        showToast("Notiz an den Text gehängt.", "success");
+    }
+
+    function removeTextNote() {
+        if (!noteMark) return hideTextNote();
+        noteMark.replaceWith(...noteMark.childNodes);    // Text bleibt, nur die Notiz geht
+        doc.normalize();
+        hideTextNote();
+        markDirty();
+        showToast("Notiz entfernt.", "success");
+    }
+
+    $("textnote_btn_noteboard").addEventListener("mousedown", (e) => e.preventDefault());   // Textauswahl behalten
+    $("textnote_btn_noteboard").addEventListener("click", () => {
+        closePopovers();
+        startTextNote();
+    });
+    $("textnote_save_noteboard").addEventListener("click", saveTextNote);
+    $("textnote_edit_noteboard").addEventListener("click", () => { if (noteMark) editTextNote(noteMark, null); });
+    $("textnote_remove_noteboard").addEventListener("click", removeTextNote);
+    noteInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveTextNote(); }
+        if (e.key === "Escape") { e.stopPropagation(); hideTextNote(); }
+    });
+
+    // Überfahren zeigt die Notiz, Klick hält sie offen
+    doc.addEventListener("mouseover", (e) => {
+        const mark = e.target.closest(".textnote_base");
+        if (mark && !notePinned) showTextNote(mark, false);
+    });
+    doc.addEventListener("mouseout", (e) => {
+        if (notePinned || !e.target.closest(".textnote_base")) return;
+        noteHideTimer = setTimeout(hideTextNote, 250);
+    });
+    doc.addEventListener("click", (e) => {
+        const mark = e.target.closest(".textnote_base");
+        if (mark) showTextNote(mark, true);
+    });
+    notePanel.addEventListener("mouseenter", () => clearTimeout(noteHideTimer));
+    // Klick ins Fenster (z. B. zum Größerziehen) hält es offen
+    notePanel.addEventListener("pointerdown", () => { notePinned = true; });
+    notePanel.addEventListener("mouseleave", () => { if (!notePinned) noteHideTimer = setTimeout(hideTextNote, 250); });
+
+    // =====================================================================================================
     //                                      Pop-ups
     // =====================================================================================================
 
@@ -1226,7 +1901,9 @@
             theme: $("theme_noteboard").value.trim(),
             tags: [...tags],
             content: doc.innerHTML,
-            board: { width: board.clientWidth, elements: elements.map(e => ({ ...e })) },
+            board: { width: viewWidth(), lineHeight, elements: elements.map(e => ({
+                ...e, attach: e.attach && { ...e.attach }, attachTail: e.attachTail && { ...e.attachTail },
+            })) },
         };
     }
 
@@ -1248,10 +1925,13 @@
     function clearBoard() {
         stopEdit();
         deselect();
+        hideTextNote();
         [...nodes.keys()].forEach(id => nodes.get(id).remove());
         nodes.clear();
         elements = [];
+        anchors.clear();
         doc.innerHTML = "";
+        setDocLineHeight(LINE_HEIGHT);
         $("theme_noteboard").value = "";
         $("date_noteboard").value = window.VZ.toIso(new Date());
         tags = [];
@@ -1266,13 +1946,52 @@
         $("theme_noteboard").value = state.theme || "";
         tags = [...(state.tags || [])];
         renderTags();
+        textReady = false;                   // Bis die Bilder im Text geladen sind, nichts verankern
         doc.innerHTML = window.VZ.sanitizeHtml(state.content || "");
+        setDocLineHeight(state.board?.lineHeight || LINE_HEIGHT);
+        // Elemente bekommen neue IDs -> angedockte Pfeile auf die neuen IDs umstellen
+        const newIds = new Map();
         (state.board?.elements || []).forEach(saved => {
             if (saved.type === "image" && !window.VZ.IMAGE_SRC.test(saved.src || "")) return;
             if (saved.type === "shape" && !SHAPES[saved.shape]) return;
-            addElement(saved);
+            const { attach, attachTail, ...rest } = saved;
+            const data = addElement(rest);
+            if (attach) data.attach = { ...attach };
+            if (attachTail) data.attachTail = { ...attachTail };
+            newIds.set(saved.id, data.id);
+        });
+        elements.forEach(data => {
+            if (!data.attach && !data.attachTail) return;
+            Object.values(END_KEY).forEach(key => {
+                if (!data[key]) return;
+                const target = byId(newIds.get(data[key].id));
+                if (target && !isConnector(target)) data[key].id = target.id;
+                else delete data[key];
+            });
+            const ends = snappedEnds(data);
+            setEnds(data, ends.tail, ends.tip);
+            updateNode(data);
         });
         deselect();
+
+        anchorWhenTextReady();
+    }
+
+    // Erst wenn der Text fertig aufgebaut ist (Bilder geladen), die Elemente an ihre Absätze hängen
+    let loadToken = 0;
+    function anchorWhenTextReady() {
+        textReady = false;
+        const token = ++loadToken;
+        const pending = [...doc.querySelectorAll("img")].filter(img => !img.complete)
+            .map(img => new Promise(resolve => {
+                img.addEventListener("load", resolve, { once: true });
+                img.addEventListener("error", resolve, { once: true });
+            }));
+        Promise.all(pending).then(() => requestAnimationFrame(() => {
+            if (token !== loadToken) return;
+            textReady = true;
+            anchorAll();
+        }));
     }
 
     function setCurrentNote(id, folder) {
@@ -1346,7 +2065,9 @@
             if (img) img.src = src;
         });
         if (doc.innerHTML.includes("data:image") && editingId === null && document.activeElement !== doc) {
+            textReady = false;               // Text wird neu aufgebaut -> Elemente danach neu verankern
             doc.innerHTML = window.VZ.sanitizeHtml(note.content || "");
+            anchorWhenTextReady();
         }
     }
 
@@ -1420,7 +2141,8 @@
     document.addEventListener("pointerdown", (e) => {
         const t = e.target;
         if (!t.closest(".pop_wrap_noteboard")) closePopovers();
-        if (t.closest(".el_noteboard, .el_toolbar_noteboard, .sidebar_noteboard, .modal_overlay_base")) return;
+        if (notePinned && !t.closest(".textnote_panel_noteboard, .textnote_base, .sidebar_noteboard")) hideTextNote();
+        if (t.closest(".el_noteboard, .el_toolbar_noteboard, .sidebar_noteboard, .modal_overlay_base, .textnote_panel_noteboard")) return;
         deselect();
     });
 
@@ -1428,6 +2150,7 @@
     scroll.addEventListener("scroll", () => { if (selectedId) updateToolbar(); });
     window.addEventListener("resize", () => {
         updateBoardSize();
+        followText();                        // Text bricht anders um -> Elemente bleiben bei ihren Absätzen
         updateToolbar();
     });
 
@@ -1445,6 +2168,7 @@
         if (window.VZ.isModalOpen()) return;
 
         if (e.key === "Escape") {
+            if (!notePanel.classList.contains("hidden_base")) { hideTextNote(); return; }
             if (editingId) { stopEdit(); return; }
             if (tool.name !== "select") { setTool("select"); return; }
             deselect();
@@ -1454,20 +2178,26 @@
         if (typing) return;
 
         const data = byId(selectedId);
-        if (data && (e.key === "Delete" || e.key === "Backspace")) {
+        const list = [...selection].map(byId).filter(Boolean);
+        if (list.length && (e.key === "Delete" || e.key === "Backspace")) {
             e.preventDefault();
-            removeElement(data.id);
-        } else if (data && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+            deleteSelection();
+        } else if (list.length && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
             e.preventDefault();
-            duplicateElement(data.id);
-        } else if (data && e.key.startsWith("Arrow")) {
+            duplicateElements(list.map(d => d.id));
+        } else if (list.length && e.key.startsWith("Arrow")) {
             e.preventDefault();
             const step = e.shiftKey ? 10 : 1;
-            if (e.key === "ArrowLeft") data.x = Math.max(0, data.x - step);
-            if (e.key === "ArrowRight") data.x += step;
-            if (e.key === "ArrowUp") data.y = Math.max(0, data.y - step);
-            if (e.key === "ArrowDown") data.y += step;
-            updateNode(data);
+            const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+            const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+            if (Math.min(...list.map(d => d.x)) + dx < 0 || Math.min(...list.map(d => d.y)) + dy < 0) return;
+            list.forEach(d => {
+                d.x += dx;
+                d.y += dy;
+                detachEnds(d, selection);
+            });
+            list.forEach(updateNode);
+            anchorAll();
             updateToolbar();
             markDirty();
         } else if (data && e.key === "Enter" && hasText(data)) {
@@ -1476,6 +2206,7 @@
         } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
             const key = e.key.toLowerCase();
             if (key === "v") setTool("select");
+            if (key === "m") setTool("marquee");
             if (key === "n") setTool("sticky", { color: stickyColor });
             if (key === "t") setTool("text");
         }
@@ -1513,18 +2244,20 @@
             "und <span style=\"text-decoration: underline; text-decoration-color: #ff4d6d; text-decoration-thickness: 2px;\">farbig unterstrichen</span></li>" +
             "<li><span style=\"color: #40c9ff;\">Textfarbe</span> und <span style=\"background-color: #fff59d; color: #1d1d24;\">farbiger Hintergrund</span></li>" +
             "<li><font size=\"2\">klein</font>, normal, <font size=\"5\">groß</font> und <font size=\"6\">riesig</font></li></ul>" +
+            "<p>Fahr mit der Maus über das <mark class=\"textnote_base\" data-note=\"So sieht eine Notiz im Text aus – Text markieren und rechts auf die Sprechblase klicken.\">umrahmte Wort</mark>.</p>" +
             "<ol><li>Links: Notizblätter, Textfelder, Formen und Bilder hinzufügen</li>" +
             "<li>Elemente anklicken: verschieben, an den Ecken skalieren, oben drehen, einfärben</li>" +
             "<li>Maus kurz über ein Werkzeug halten – zeigt, was es macht</li></ol>" +
             "<p style=\"text-align: center;\">Ausrichtung: mittig …</p><p style=\"text-align: right;\">… oder rechts</p>",
         board: { elements: [
-            { type: "sticky", x: 40,  y: 470, w: 200, h: 170, rot: -3, z: 1, color: "#fff59d", html: "Notizblatt 📌<br>Doppelklick zum Schreiben" },
+            { id: 1, type: "sticky", x: 40,  y: 470, w: 200, h: 170, rot: -3, z: 1, color: "#fff59d", html: "Notizblatt 📌<br>Doppelklick zum Schreiben" },
             { type: "sticky", x: 270, y: 490, w: 190, h: 160, rot: 2,  z: 2, color: "#f78fe0", html: "Eigene Farben über die Farbauswahl" },
             { type: "sticky", x: 490, y: 470, w: 190, h: 160, rot: -1, z: 3, color: "#8ab4f8", html: "<b>Fett</b> und <i>kursiv</i> geht auch hier" },
             { type: "text",   x: 720, y: 470, w: 260, h: 60,  rot: 0,  z: 4, color: "#2ee59d", html: "Freies Textfeld – frei platzierbar" },
             { type: "shape",  shape: "rect",       x: 40,  y: 690, w: 200, h: 110, rot: 0, z: 5, color: "#40c9ff", html: "Rechteck mit Text" },
             { type: "shape",  shape: "arrow",      x: 250, y: 725, w: 120, h: 40,  rot: 0, z: 6, color: "#ffffff", html: "" },
-            { type: "shape",  shape: "oval",       x: 380, y: 690, w: 180, h: 110, rot: 0, z: 7, color: "#a100b8", html: "Oval" },
+            { type: "shape",  shape: "arrow",      x: 115, y: 645, w: 50, h: 40,   rot: 270, z: 14, color: "#ffffff", html: "", attach: { id: 1, u: 0.5, v: 1 } },
+            { type: "shape",  shape: "oval",       x: 380, y: 690, w: 180, h: 110, rot: 0, z: 7, color: "#a100b8", fill: "#e6b3ff", html: "Oval" },
             { type: "shape",  shape: "diamond",    x: 590, y: 680, w: 150, h: 130, rot: 0, z: 8, color: "#ffb347", html: "Raute" },
             { type: "shape",  shape: "triangle",   x: 770, y: 680, w: 140, h: 130, rot: 0, z: 9, color: "#2ee59d", html: "" },
             { type: "shape",  shape: "blockarrow", x: 40,  y: 840, w: 180, h: 90,  rot: 0, z: 10, color: "#ff4d6d", html: "Blockpfeil" },
@@ -1617,6 +2350,7 @@
     // =====================================================================================================
 
     $("sticky_swatch_noteboard").style.background = stickyColor;
+    setDocLineHeight(LINE_HEIGHT);
     setTool("select");
     renderTags();
     updateBoardSize();

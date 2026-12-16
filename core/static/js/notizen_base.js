@@ -82,6 +82,9 @@
 
     function byDateDesc(a, b) { return (b.date || "").localeCompare(a.date || ""); }
 
+    // Zuletzt gespeicherte zuerst (Feld „saved“ = Zeitpunkt des letzten Speicherns), sonst nach Datum
+    function bySavedDesc(a, b) { return (b.saved || "").localeCompare(a.saved || "") || byDateDesc(a, b); }
+
     function plural(count, one, many) { return `${count} ${count === 1 ? one : many}`; }
 
     function noteLabel(note) { return `„${note.theme || "Ohne Thema"}“ vom ${formatDate(note.date)}`; }
@@ -135,14 +138,17 @@
     };
 
 
-    // Zeichnet die Form in echten Pixel-Koordinaten, damit Pfeilspitzen beim Skalieren nicht verzerren
-    function shapeSvg(shape, w, h, color) {
+    // Zeichnet die Form in echten Pixel-Koordinaten, damit Pfeilspitzen beim Skalieren nicht verzerren.
+    // fill: fehlt = Standard (Randfarbe, leicht durchsichtig), "none" = keine Füllung, sonst eigene Farbe
+    function shapeSvg(shape, w, h, color, fill) {
         const sw = 3;                     // Strichstärke
         const p = sw + 1;                 // Innenabstand
         const a = Math.min(16, w / 3, h); // Größe der Pfeilspitze
         const head = (x, y) => `<polygon points="${x},${y} ${x - a},${y - a * 0.6} ${x - a},${y + a * 0.6}" fill="${color}" />`;
         const common = `stroke="${color}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"`;
-        const filled = `${common} fill="${color}" fill-opacity="0.18"`;
+        const filled = fill === "none" ? `${common} fill="none"`
+            : /^#[0-9a-f]{3,8}$/i.test(fill || "") ? `${common} fill="${fill}"`
+            : `${common} fill="${color}" fill-opacity="0.18"`;
         let inner = "";
 
         switch (shape) {
@@ -178,12 +184,20 @@
         return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
     }
 
+    // Gut lesbare Schriftfarbe auf einer Füllfarbe (dunkel auf hellen, weiß auf dunklen Farben)
+    function readableOn(hex) {
+        if (!/^#[0-9a-f]{3,8}$/i.test(hex || "")) return "#ffffff";
+        const full = hex.length < 7 ? [...hex.slice(1, 4)].map(c => c + c).join("") : hex.slice(1, 7);
+        const [r, g, b] = [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16));
+        return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? "#1d1d24" : "#ffffff";
+    }
+
     // Speicher & Helfer stehen immer zur Verfügung (z. B. für das Noteboard)
     Object.assign(window.VZ, {
         ARCHIVE, QUICK_FOLDER, MONTHS, WEEKDAYS, NOTEBOARD_URL, IMAGE_SRC,
         store,
-        parseDate, toIso, formatDate, formatLongDate, byDateDesc, plural, sanitizeHtml, plainText, noteSize, formatSize,
-        SHAPES, shapeSvg,
+        parseDate, toIso, formatDate, formatLongDate, byDateDesc, bySavedDesc, plural, sanitizeHtml, plainText, noteSize, formatSize,
+        SHAPES, shapeSvg, readableOn,
     });
 
     // Ohne das Partial note_modals.html keine Notiz-Aktionen
@@ -246,11 +260,15 @@
 
         const wrap = el("div", "preview_board_base");
         const canvas = el("div", "preview_canvas_base");
-        canvas.style.width = width + "px";
+        canvas.style.width = Math.max(width, rightEdge + 20) + "px";   // Elemente rechts außerhalb bleiben sichtbar
         canvas.style.minHeight = (bottom + 30) + "px";
 
         const doc = el("div", "preview_doc_base");
         doc.innerHTML = sanitizeHtml(note.content);
+        doc.style.width = width + "px";
+        if (note.board && note.board.lineHeight) doc.style.lineHeight = note.board.lineHeight;
+        // Notizen im Text: beim Überfahren anzeigen
+        doc.querySelectorAll(".textnote_base").forEach(mark => { mark.title = mark.dataset.note || ""; });
         canvas.appendChild(doc);
 
         [...elements].sort((a, b) => a.z - b.z).forEach(data => {
@@ -274,14 +292,23 @@
         const addText = (className) => {
             const text = el("div", className);
             text.innerHTML = sanitizeHtml(data.html);
+            if (data.lh) text.style.lineHeight = data.lh;
             node.appendChild(text);
         };
 
         switch (data.type) {
-            case "sticky":
-                node.style.background = color;
-                addText("preview_text_inner_base");
+            case "sticky": {
+                // Papier als eigene Ebene: die umgeknickte Ecke schneidet nur das Papier ab, nicht das Klebeband
+                const paper = el("div", "paper_sticky_base");
+                paper.style.backgroundColor = color;
+                node.appendChild(paper);
+                node.style.color = "#1d1d24";
+                const text = el("div", "preview_text_inner_base");
+                text.innerHTML = sanitizeHtml(data.html);
+                if (data.lh) text.style.lineHeight = data.lh;
+                paper.appendChild(text);
                 break;
+            }
             case "text":
                 node.style.color = color;
                 addText("preview_text_inner_base");
@@ -290,9 +317,12 @@
                 const def = SHAPES[data.shape];
                 if (!def) return null;
                 const svg = el("div", "preview_svg_base");
-                svg.innerHTML = shapeSvg(data.shape, data.w, data.h, color);
+                svg.innerHTML = shapeSvg(data.shape, data.w, data.h, color, data.fill);
                 node.appendChild(svg);
-                if (def.closed) addText("preview_label_base");
+                if (def.closed) {
+                    addText("preview_label_base");
+                    if (data.fill && data.fill !== "none") node.style.color = readableOn(data.fill);
+                }
                 break;
             }
             case "image": {
@@ -389,7 +419,9 @@
         const style = doc.createElement("style");
         style.textContent = "body{font-family:system-ui,sans-serif;margin:40px;color:#111}" +
             "header{border-bottom:2px solid #a100b8;margin-bottom:20px;padding-bottom:10px}" +
-            "h1{margin:0 0 6px}small{color:#555}";
+            "h1{margin:0 0 6px}small{color:#555}" +
+            ".textnote_base{background:#fffbe0;border:1.5px solid #c9a800;border-radius:6px;padding:0 4px}" +
+            "sup{color:#a100b8;font-weight:700}footer{margin-top:28px;border-top:1px solid #ccc;padding-top:10px}";
         doc.head.appendChild(style);
         const header = doc.createElement("header");
         const h1 = doc.createElement("h1");
@@ -407,6 +439,25 @@
             body.innerHTML = sanitizeHtml(note.content);
         }
         doc.body.append(header, body);
+
+        // Notizen im Text als Fußnoten unter dem Dokument
+        const marks = note.thumbnail ? [] : [...body.querySelectorAll(".textnote_base")];
+        if (marks.length) {
+            const footer = doc.createElement("footer");
+            const list = doc.createElement("ol");
+            marks.forEach((mark, i) => {
+                const sup = doc.createElement("sup");
+                sup.textContent = i + 1;
+                mark.after(sup);
+                const item = doc.createElement("li");
+                item.textContent = `„${mark.textContent}“: ${mark.dataset.note || ""}`;
+                list.appendChild(item);
+            });
+            const title = doc.createElement("h3");
+            title.textContent = "Notizen im Text";
+            footer.append(title, list);
+            doc.body.appendChild(footer);
+        }
         win.focus();
         setTimeout(() => win.print(), 300);
     }

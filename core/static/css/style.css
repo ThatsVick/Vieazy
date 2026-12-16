@@ -1039,18 +1039,12 @@ a {
 }
 
 .preview_text_inner_base {
+    position: relative;
     width: 100%;
     height: 100%;
     overflow: hidden;
 }
 
-.preview_sticky_base {
-    padding: 16px 14px;
-    border-radius: 3px 3px 3px 18px;
-    color: #1d1d24;
-    font-weight: 600;
-    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45), inset 0 -18px 30px -24px rgba(0, 0, 0, 0.35);
-}
 
 .preview_text_base {
     padding: 6px 8px;
@@ -1085,6 +1079,82 @@ a {
     height: 100%;
     border-radius: 4px;
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+/* --- NOTIZBLATT (Noteboard + Vorschau): Papier mit Klebestreifen und umgeknickter Ecke ---
+   Die Farbe setzt das Skript (background-color), alles andere liegt darüber. */
+.type_sticky_noteboard,
+.preview_sticky_base {
+    filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.5));     /* Schatten folgt auch der abgeschnittenen Ecke */
+}
+
+/* Klebestreifen oben – sitzt am Rahmen, damit die abgeschnittene Ecke ihn nicht kappt */
+.type_sticky_noteboard::before,
+.preview_sticky_base::before {
+    content: "";
+    position: absolute;
+    top: -11px;                                 /* ragt zum größten Teil über die Kante -> verdeckt keinen Text */
+    left: 50%;
+    z-index: 1;
+    width: 38%;
+    max-width: 90px;
+    height: 16px;
+    transform: translateX(-50%) rotate(-2deg);
+    border-left: 1px dashed rgba(255, 255, 255, 0.35);
+    border-right: 1px dashed rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.38);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    pointer-events: none;
+}
+
+.paper_sticky_base {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 6px 10px 10px;                     /* knapper Rand; der Klebestreifen reicht nur 5px ins Papier */
+    border-radius: 2px;
+    color: #1d1d24;
+    font-weight: 600;
+    line-height: 1.45;
+    /* Leichter Schatten am oberen Rand (wie der Klebestreifen eines Blocks) */
+    background-image: linear-gradient(rgba(0, 0, 0, 0.07), transparent 16px);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%);
+}
+
+/* Erster Absatz ohne eigenen Abstand nach oben (Text beginnt direkt unter dem Klebestreifen) */
+.paper_sticky_base :first-child {
+    margin-top: 0;
+}
+
+/* Umgeknickte Ecke unten rechts */
+.paper_sticky_base::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 22px;
+    height: 22px;
+    background: linear-gradient(to bottom right, rgba(255, 255, 255, 0.55), rgba(0, 0, 0, 0.22) 50%, transparent 50%);
+    pointer-events: none;
+}
+
+/* --- NOTIZ IM TEXT (Noteboard + Vorschau): umrahmtes Wort, Notiz erscheint beim Überfahren --- */
+.textnote_base {
+    padding: 0 5px;
+    border: 1.5px solid #e8d77a;
+    border-radius: 7px;
+    background: rgba(255, 245, 157, 0.07);
+    color: inherit;
+    cursor: help;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;                            /* Rahmen auch bei Zeilenumbruch sauber */
+    transition: background 0.15s, box-shadow 0.15s;
+}
+
+.textnote_base:hover {
+    background: rgba(255, 245, 157, 0.16);
+    box-shadow: 0 0 8px rgba(232, 215, 122, 0.55);
 }
 
 .share_file_base {
@@ -4423,8 +4493,10 @@ button.crumb_ordner:hover {
 .scroll_noteboard {
     flex: 1;
     min-height: 0;
-    overflow-x: hidden;
+    overflow-x: auto;                           /* Leiste erscheint nur, wenn ein Element rechts hinausragt */
     overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;                   /* Breite ändert sich nicht, wenn die senkrechte Leiste kommt */
 }
 
 .board_noteboard {
@@ -4620,7 +4692,7 @@ button.crumb_ordner:hover {
     cursor: grabbing;
 }
 
-.el_noteboard:hover:not(.selected_noteboard) {
+.el_noteboard:hover:not(.selected_noteboard, .grouped_noteboard, .snap_target_noteboard) {
     outline: 1px dashed rgba(64, 201, 255, 0.6);
     outline-offset: 3px;
 }
@@ -4638,6 +4710,7 @@ button.crumb_ordner:hover {
 }
 
 .el_text_noteboard {
+    position: relative;                         /* liegt über der umgeknickten Ecke des Notizblatts */
     width: 100%;
     height: 100%;
     box-sizing: border-box;
@@ -4662,14 +4735,7 @@ button.crumb_ordner:hover {
     user-select: text;
 }
 
-/* Notizblatt */
-.type_sticky_noteboard .el_body_noteboard {
-    padding: 16px 14px;
-    border-radius: 3px 3px 3px 18px;
-    color: #1d1d24;
-    font-weight: 600;
-    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45), inset 0 -18px 30px -24px rgba(0, 0, 0, 0.35);
-}
+/* Notizblatt: Aussehen siehe .paper_sticky_base (gemeinsam mit der Vorschau) */
 
 /* Textfeld */
 .type_text_noteboard .el_body_noteboard {
@@ -4718,14 +4784,16 @@ button.crumb_ordner:hover {
 
 /* Griffe zum Skalieren & Drehen */
 .handle_noteboard,
-.handle_rotate_noteboard {
+.handle_rotate_noteboard,
+.handle_end_noteboard {
     display: none;
     position: absolute;
     z-index: 2;
 }
 
 .selected_noteboard .handle_noteboard,
-.selected_noteboard .handle_rotate_noteboard {
+.selected_noteboard .handle_rotate_noteboard,
+.selected_noteboard .handle_end_noteboard {
     display: block;
 }
 
@@ -4844,4 +4912,153 @@ button.crumb_ordner:hover {
     height: 22px;
     margin: 0 4px;
     background: rgba(255, 255, 255, 0.15);
+}
+
+/* Teil einer Mehrfachauswahl (ohne Griffe) */
+.grouped_noteboard {
+    outline: 2px dashed #40c9ff;
+    outline-offset: 3px;
+}
+
+/* Anzahl bei Mehrfachauswahl in der Werkzeugleiste */
+.el_count_noteboard {
+    padding: 0 6px;
+    color: #40c9ff;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+/* Auswahlrahmen (Werkzeug "Mehrere auswählen") */
+.marquee_noteboard {
+    position: absolute;
+    z-index: 4500;
+    border: 1px dashed #40c9ff;
+    border-radius: 3px;
+    background: rgba(64, 201, 255, 0.08);
+    box-shadow: 0 0 10px rgba(0, 119, 182, 0.45);
+    pointer-events: none;
+}
+
+/* --- LINIEN & PFEILE: Griffe an den Enden, Einrasten --- */
+.handle_end_noteboard {
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;                      /* Mittelpunkt liegt genau auf dem Ende */
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 2px solid #40c9ff;
+    background: #0d0d12;
+    box-shadow: 0 0 6px rgba(64, 201, 255, 0.8);
+    cursor: crosshair;
+}
+
+/* Spitze hängt an einem Element */
+.handle_attached_noteboard {
+    border-color: #2ee59d;
+    background: #2ee59d;
+    box-shadow: 0 0 10px rgba(46, 229, 157, 0.9);
+}
+
+/* Element, an dem die Spitze beim Loslassen einrastet */
+.snap_target_noteboard {
+    outline: 2px solid #2ee59d;
+    outline-offset: 4px;
+    box-shadow: 0 0 16px rgba(46, 229, 157, 0.55);
+}
+
+/* Füllung-Pop-up in der Werkzeugleiste klappt nach unten auf */
+.pop_below_noteboard {
+    top: calc(100% + 12px);
+    left: 0;
+}
+
+/* --- ZEILENABSTAND --- */
+.lineheight_row_noteboard {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.lineheight_range_noteboard {
+    flex: 1;
+    accent-color: var(--neon_purple);
+    cursor: pointer;
+}
+
+.lineheight_value_noteboard {
+    min-width: 28px;
+    color: #40c9ff;
+    font-weight: 700;
+    text-align: right;
+}
+
+/* --- NOTIZ IM TEXT: Fenster zum Anzeigen / Schreiben --- */
+.textnote_panel_noteboard {
+    position: absolute;
+    z-index: 5000;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 280px;
+    min-width: 280px;                           /* Startgröße = kleinste Größe, unten rechts größer ziehen */
+    min-height: 150px;
+    max-width: 900px;
+    max-height: 80vh;
+    overflow: hidden;
+    resize: both;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(232, 215, 122, 0.55);
+    background: rgba(10, 10, 16, 0.96);
+    box-shadow: 0 0 6px rgba(161, 0, 184, 0.7), 0 0 15px rgba(0, 119, 182, 0.45), 0 8px 20px rgba(0, 0, 0, 0.5);
+    animation: wbPopIn 0.15s ease;
+}
+
+.textnote_panel_noteboard .pop_title_noteboard i {
+    color: #e8d77a;
+}
+
+.textnote_view_noteboard {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    overflow-y: auto;
+    color: #f0f0f0;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.textnote_input_noteboard {
+    display: none;
+    flex: 1;
+    resize: none;                               /* Größe kommt vom Fenster */
+    min-height: 80px;
+    font-family: inherit;
+}
+
+.textnote_actions_noteboard {
+    flex-shrink: 0;
+    display: flex;
+    gap: 6px;
+}
+
+.textnote_edit_btn_noteboard {
+    display: none;
+}
+
+/* Bearbeiten-Modus: Eingabefeld + Speichern statt Anzeige + Bearbeiten */
+.textnote_editing_noteboard .textnote_view_noteboard,
+.textnote_editing_noteboard .textnote_view_btn_noteboard {
+    display: none;
+}
+
+.textnote_editing_noteboard .textnote_input_noteboard {
+    display: block;
+}
+
+.textnote_editing_noteboard .textnote_edit_btn_noteboard {
+    display: flex;
 }

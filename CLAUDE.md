@@ -2,6 +2,9 @@
 
 Django-Projekt (Django 6.1, Python 3.14), App `core`, SQLite. Sprache mit dem Nutzer: Deutsch.
 
+**Zu Beginn jeder Sitzung `PROTOKOLL.md` lesen** (was gemacht wurde, was offen ist, Regeln). Am Ende jeder Sitzung
+dort oben einen Eintrag ergänzen: Datum, was geändert wurde (mit Dateien), was offen bleibt.
+
 ## Arbeiten auf zwei Rechnern (Notebook = Windows, PC = Linux)
 - Ausführliche Anleitung für den Nutzer: `ANLEITUNG.md`. Auf dem PC: `./start.sh` / `./sicher.sh`.
 - Sync läuft über GitHub (`origin/main`). `db.sqlite3` wird **bewusst mitversioniert**, damit die Daten (Notizen usw.) mitkommen.

@@ -58,6 +58,14 @@
                 <i class="fas fa-arrow-pointer"></i>
             </button>
 
+            <button type="button" class="tool_noteboard" data-tool="marquee" data-tip="Mehrere auswählen (M) – Rahmen aufziehen oder Shift/Strg+Klick" data-tip-pos="right">
+                <i class="fas fa-object-group"></i>
+            </button>
+
+            <button type="button" class="tool_noteboard" id="textnote_btn_noteboard" data-tip="Notiz an markierten Text hängen" data-tip-pos="right">
+                <i class="fas fa-comment-dots"></i>
+            </button>
+
             <div class="pop_wrap_noteboard">
                 <button type="button" class="tool_noteboard" data-tool="sticky" data-pop="pop_sticky_noteboard" data-tip="Notizblatt hinzufügen (N)" data-tip-pos="right">
                     <i class="fas fa-note-sticky"></i>
@@ -136,16 +144,43 @@
 
                     <!-- Werkzeugleiste für das ausgewählte Element -->
                     <div class="el_toolbar_noteboard hidden_base" id="el_toolbar_noteboard">
+                        <span class="el_count_noteboard hidden_base" id="el_count_noteboard"></span>
                         <div class="swatches_noteboard swatches_inline_noteboard" id="el_colors_noteboard"></div>
                         <label class="el_tool_noteboard el_color_input_noteboard" title="Eigene Farbe">
                             <input type="color" id="el_custom_color_noteboard">
                             <i class="fas fa-eye-dropper"></i>
                         </label>
+                        <div class="pop_wrap_noteboard hidden_base" id="el_fill_wrap_noteboard">
+                            <button type="button" class="el_tool_noteboard" data-pop="pop_fill_noteboard" title="Füllung (Innenfarbe)"><i class="fas fa-fill-drip"></i></button>
+                            <div class="pop_noteboard pop_below_noteboard" id="pop_fill_noteboard">
+                                <p class="pop_title_noteboard">Füllung</p>
+                                <button type="button" class="pop_btn_noteboard" data-fill="none"><i class="fas fa-ban"></i> Keine Füllung</button>
+                                <button type="button" class="pop_btn_noteboard" data-fill="default"><i class="fas fa-droplet"></i> Standard (wie Rand)</button>
+                                <div class="swatches_noteboard" id="el_fill_colors_noteboard"></div>
+                                <label class="custom_color_noteboard">
+                                    <input type="color" id="el_fill_custom_noteboard">
+                                    <span>Eigene Farbe</span>
+                                </label>
+                            </div>
+                        </div>
                         <span class="el_sep_noteboard" id="el_color_sep_noteboard"></span>
                         <button type="button" class="el_tool_noteboard" data-action="front" title="Nach vorne"><i class="fas fa-arrow-up"></i></button>
                         <button type="button" class="el_tool_noteboard" data-action="back" title="Nach hinten"><i class="fas fa-arrow-down"></i></button>
                         <button type="button" class="el_tool_noteboard" data-action="duplicate" title="Duplizieren (Strg+D)"><i class="fas fa-clone"></i></button>
                         <button type="button" class="el_tool_noteboard el_tool_delete_noteboard" data-action="delete" title="Löschen (Entf)"><i class="fas fa-trash"></i></button>
+                    </div>
+
+                    <!-- Notiz im Text: anzeigen, schreiben, entfernen -->
+                    <div class="textnote_panel_noteboard hidden_base" id="textnote_panel_noteboard">
+                        <p class="pop_title_noteboard"><i class="fas fa-comment-dots"></i> Notiz zum Text</p>
+                        <p class="textnote_view_noteboard" id="textnote_view_noteboard"></p>
+                        <textarea class="input_base textnote_input_noteboard" id="textnote_input_noteboard" maxlength="2000" rows="4"
+                                  placeholder="Notiz zur markierten Stelle … (Strg+Enter speichert)"></textarea>
+                        <div class="textnote_actions_noteboard">
+                            <button type="button" class="pop_btn_noteboard textnote_view_btn_noteboard" id="textnote_edit_noteboard"><i class="fas fa-pen"></i> Bearbeiten</button>
+                            <button type="button" class="pop_btn_noteboard textnote_edit_btn_noteboard" id="textnote_save_noteboard"><i class="fas fa-check"></i> Speichern</button>
+                            <button type="button" class="pop_btn_noteboard pop_btn_reset_noteboard" id="textnote_remove_noteboard"><i class="fas fa-trash"></i> Entfernen</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -164,6 +199,23 @@
                     <button type="button" class="pop_btn_noteboard size_normal_noteboard" data-size="3">Normal</button>
                     <button type="button" class="pop_btn_noteboard size_large_noteboard" data-size="5">Large</button>
                     <button type="button" class="pop_btn_noteboard size_huge_noteboard" data-size="7">Huge</button>
+                </div>
+            </div>
+
+            <div class="pop_wrap_noteboard">
+                <button type="button" class="tool_noteboard" id="lineheight_btn_noteboard" data-pop="pop_lineheight_noteboard" data-tip="Zeilenabstand" data-tip-pos="left">
+                    <i class="fas fa-arrows-up-down"></i>
+                </button>
+                <div class="pop_noteboard pop_left_noteboard" id="pop_lineheight_noteboard">
+                    <p class="pop_title_noteboard" id="lineheight_title_noteboard">Zeilenabstand</p>
+                    <div class="lineheight_row_noteboard">
+                        <input type="range" class="lineheight_range_noteboard" id="lineheight_range_noteboard" min="0.5" max="3" step="0.1" value="1.7" aria-label="Zeilenabstand">
+                        <span class="lineheight_value_noteboard" id="lineheight_value_noteboard">1,7</span>
+                    </div>
+                    <button type="button" class="pop_btn_noteboard" data-lineheight="1.2">Eng (1,2)</button>
+                    <button type="button" class="pop_btn_noteboard" data-lineheight="default" id="lineheight_default_noteboard">Standard</button>
+                    <button type="button" class="pop_btn_noteboard" data-lineheight="2.2">Weit (2,2)</button>
+                    <p class="pop_sub_noteboard pop_note_noteboard" id="lineheight_hint_noteboard">Gilt für das ganze Dokument.</p>
                 </div>
             </div>
 

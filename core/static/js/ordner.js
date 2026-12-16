@@ -13,7 +13,7 @@
     const page = document.getElementById("page_ordner");
     if (!page || !window.VZ) return; // Nur auf der Ordner-Seite ausführen
 
-    const { ARCHIVE, QUICK_FOLDER, MONTHS, store, el, iconEl, parseDate, formatDate, byDateDesc, plural,
+    const { ARCHIVE, QUICK_FOLDER, MONTHS, store, el, iconEl, parseDate, formatDate, byDateDesc, bySavedDesc, plural,
             showToast, openModal, closeModal, openConfirm, createNoteRow, api } = window.VZ;
 
     const quickUrl = page.dataset.quickUrl;
@@ -217,7 +217,7 @@
             el("p", "empty_text_base", "Im Archiv findest du alle gespeicherten Notizen sortiert nach Jahr und Monat, unter Schnellnotizen alles, was du im Dashboard abgelegt hast. Eigene Ordner kannst du links anlegen, umbenennen und löschen."));
         contentBody.appendChild(box);
 
-        const recent = [...store.notes].sort(byDateDesc).slice(0, 3);
+        const recent = [...store.notes].sort(bySavedDesc).slice(0, 3);
         if (recent.length) {
             contentBody.appendChild(el("p", "section_title_base", "Zuletzt gespeichert"));
             const list = el("div", "list_base");

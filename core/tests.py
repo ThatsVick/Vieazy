@@ -138,6 +138,23 @@ class BackendTests(TestCase):
         self.assertEqual(NotizBild.objects.count(), 1)
         self.assertEqual(self.client.get(elemente[0]['src']).status_code, 200)
 
+    def test_form_fuellung_andocken_und_zeilenabstand(self):
+        notiz = self.notiz(board={'width': 900, 'lineHeight': 9, 'elements': [
+            {'id': 1, 'type': 'sticky', 'x': 0, 'y': 0, 'w': 100, 'h': 100, 'lh': 2.2},
+            {'id': 2, 'type': 'shape', 'shape': 'arrow', 'fill': 'rot', 'attach': {'id': 1, 'u': 2, 'v': 0.5},
+             'attachTail': {'id': 3, 'u': 0, 'v': -1}},
+            {'id': 3, 'type': 'shape', 'shape': 'rect', 'fill': 'none'},
+            {'id': 4, 'type': 'shape', 'shape': 'oval', 'fill': '#40c9ff'},
+        ]}).json()['notiz']
+        self.assertEqual(notiz['board']['lineHeight'], 3)               # auf 1–3 begrenzt
+        self.assertEqual(notiz['board']['elements'][0]['lh'], 2.2)
+        pfeil, rechteck, oval = notiz['board']['elements'][1:]
+        self.assertNotIn('fill', pfeil)                                  # ungültige Füllung fliegt raus
+        self.assertEqual(pfeil['attach'], {'id': 1, 'u': 1, 'v': 0.5})
+        self.assertEqual(pfeil['attachTail'], {'id': 3, 'u': 0, 'v': 0})
+        self.assertEqual(rechteck['fill'], 'none')
+        self.assertEqual(oval['fill'], '#40c9ff')
+
     def test_bild_im_dokumenttext_wird_datei(self):
         notiz = self.notiz(content=f'<p>Bild:</p><img src="{PNG}">').json()['notiz']
         self.assertNotIn('data:image', notiz['content'])
@@ -268,6 +285,13 @@ class BackendTests(TestCase):
         wieder = self.send('put', reverse('notiz_api', args=[notiz['id']]), {**notiz, 'theme': 'Neu'}).json()['notiz']
         self.assertEqual(wieder['content'], notiz['content'])
         self.assertEqual(NotizBild.objects.filter(notiz_id=notiz['id']).count(), 1)
+
+    def test_speichern_setzt_zeitpunkt_fuer_zuletzt_gespeichert(self):
+        alt = self.notiz(theme='Alt').json()['notiz']
+        neu = self.notiz(theme='Neu').json()['notiz']
+        self.assertGreater(neu['saved'], alt['saved'])
+        wieder = self.send('put', reverse('notiz_api', args=[alt['id']]), alt).json()['notiz']
+        self.assertGreater(wieder['saved'], neu['saved'])          # erneut gespeichert -> wieder ganz oben
 
     # ---------------------------------------------------------------- Statistik (Dashboard "Deine Bilanz")
     def test_statistik_und_erledigt_zaehler(self):

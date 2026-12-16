@@ -239,6 +239,7 @@ def notiz_dict(notiz):
     return {
         'id': notiz.id,
         'date': notiz.datum.isoformat(),
+        'saved': notiz.geaendert.isoformat(),          # wann zuletzt gespeichert (für „Zuletzt gespeichert“)
         'theme': notiz.thema,
         'tags': notiz.tags,
         'folder': notiz.ordner.name if notiz.ordner else ARCHIV,
@@ -443,10 +444,21 @@ def _element(roh):
         'color': farbe if isinstance(farbe, str) and HEX_FARBE_RE.match(farbe) else '#ffffff',
         'html': roh.get('html') if isinstance(roh.get('html'), str) else '',
     }
+    if roh.get('lh') is not None and roh['type'] != 'image':
+        element['lh'] = round(zahl(roh.get('lh'), 1.45, 0.5, 3), 2)      # eigener Zeilenabstand im Element
     if len(element['html']) > 100_000:
         raise Fehler('Ein Element enthält zu viel Text.')
     if roh['type'] == 'shape':
         element['shape'] = str(roh.get('shape', ''))[:20]
+        fuellung = roh.get('fill')                     # Innenfarbe: Farbe, 'none' = keine, fehlt = Standard
+        if fuellung == 'none' or (isinstance(fuellung, str) and HEX_FARBE_RE.match(fuellung)):
+            element['fill'] = fuellung
+        # Pfeil-Enden hängen an einem Element: { id, u, v } – attach = Spitze, attachTail = Anfang
+        for feld in ('attach', 'attachTail'):
+            andock = roh.get(feld)
+            if isinstance(andock, dict):
+                element[feld] = {'id': int(zahl(andock.get('id'), 0, 0, 1e9)),
+                                 'u': zahl(andock.get('u'), 0, 0, 1), 'v': zahl(andock.get('v'), 0, 0, 1)}
     if roh['type'] == 'image':
         element['iw'] = zahl(roh.get('iw'), 0, 0, 20000)
         element['ih'] = zahl(roh.get('ih'), 0, 0, 20000)
@@ -499,7 +511,9 @@ def notiz_speichern(user, notiz, daten):
             raise Fehler('Der Text der Notiz ist zu lang.')
 
         notiz.inhalt = inhalt
-        notiz.board = {'width': int(zahl(board.get('width'), 0, 0, 20000)), 'elements': elemente}
+        notiz.board = {'width': int(zahl(board.get('width'), 0, 0, 20000)),
+                       'lineHeight': round(zahl(board.get('lineHeight'), 1.7, 0.5, 3), 2),
+                       'elements': elemente}
         notiz.save()
 
         # Bilder, die nicht mehr in der Notiz vorkommen, löschen (Dateien gehen per Signal mit)

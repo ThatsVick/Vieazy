@@ -144,7 +144,7 @@
     function renderNotes() {
         const list = $("notes_dashboard");
         list.innerHTML = "";
-        const notes = window.VZ.store ? [...window.VZ.store.notes].sort(window.VZ.byDateDesc).slice(0, 5) : [];
+        const notes = window.VZ.store ? [...window.VZ.store.notes].sort(window.VZ.bySavedDesc).slice(0, 5) : [];
         if (!notes.length) return emptyItem(list, "Noch keine Notizen gespeichert.");
         notes.forEach(note => {
             const item = el("li", "item_dashboard");
