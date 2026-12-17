@@ -162,6 +162,17 @@
         return data;
     }
 
+    // Demo-Seiten (tools/…-demo/, Daten mit demo: true): NICHTS geht an den Server. GET-Antworten kommen aus
+    // data.demo_antworten (nach URL), Speichern/Löschen klappt scheinbar und gilt nur bis zum Neuladen.
+    const DEMO = !!(data && data.demo);
+    let demoId = 1000;
+    async function demoApi(url, { method = "GET", body } = {}) {
+        await new Promise(resolve => setTimeout(resolve, 120));      // fühlt sich an wie eine echte Antwort
+        if (method === "GET") return JSON.parse(JSON.stringify((data.demo_antworten || {})[url] || {}));
+        if (method === "POST") return { id: ++demoId, ...(body || {}) };
+        return { ...(body || {}) };
+    }
+
     // Beim Verlassen der Seite noch schnell etwas sichern (fetch würde abgebrochen). Kommt als POST an.
     function beacon(url, body) {
         const form = new FormData();
@@ -214,10 +225,11 @@
 
     window.VZ = Object.assign(window.VZ || {}, {
         STORAGE, loadJson, saveJson,
-        $, el, iconEl, showToast, openModal, closeModal, isModalOpen, openConfirm, api, csrfToken, beacon,
-        data, urls,
+        $, el, iconEl, showToast, openModal, closeModal, isModalOpen, openConfirm, csrfToken, beacon,
+        api: DEMO ? demoApi : api,
+        DEMO, data, urls,
     });
 
     const OLD_KEYS = ["notes", "folders", "entries", "kanbanTasks", "kanbanColumns", "city", "avatar", "aboCancelled", "dashboardLayout"];
-    if (data && OLD_KEYS.some(key => localStorage.getItem(STORAGE[key]) !== null)) importLocalData();
+    if (data && !DEMO && OLD_KEYS.some(key => localStorage.getItem(STORAGE[key]) !== null)) importLocalData();
 })();

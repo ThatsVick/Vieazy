@@ -6,36 +6,90 @@
 {% block content %}
 
 <div class="page_base page_narrow_base" id="page_kontakt">
-    <section class="card_base card_kontakt">
-        <h1 class="title_kontakt">Hast du Fragen oder Feedback?</h1>
-        <p class="subtitle_kontakt">Schreib uns – wir melden uns so schnell wie möglich bei dir.</p>
+    <div class="layout_kontakt">
 
-        <form method="post" action="{% url 'kontakt' %}" class="form_base">
-            {% csrf_token %}
+        <!-- ================= LINKS: INFO ================= -->
+        <aside class="card_base info_kontakt">
+            <img src="{% static 'image/vieazy_logo_wolke.png' %}" alt="" class="logo_kontakt" aria-hidden="true">
+            <h1 class="title_kontakt">Wir lesen jede Nachricht</h1>
+            <p class="subtitle_kontakt">
+                Ob Lob, Fehler oder eine Idee für eine neue Funktion – dein Feedback macht vieazy besser.
+            </p>
 
-            <div class="field_base">
-                <label for="name_kontakt">Name</label>
-                <input type="text" id="name_kontakt" name="name" placeholder="Dein Name" required class="input_base">
+            <ul class="facts_kontakt">
+                <li>
+                    <span class="card_icon_base"><i class="fas fa-clock"></i></span>
+                    <span><strong>Antwort meist in 1–2 Tagen</strong>Am Wochenende kann es etwas länger dauern.</span>
+                </li>
+                {% if anbieter.email %}
+                <li>
+                    <span class="card_icon_base"><i class="fas fa-envelope"></i></span>
+                    <span><strong>Lieber per E-Mail?</strong><a href="mailto:{{ anbieter.email }}">{{ anbieter.email }}</a></span>
+                </li>
+                {% endif %}
+                <li>
+                    <span class="card_icon_base"><i class="fas fa-circle-question"></i></span>
+                    <span><strong>Schnelle Antworten</strong>Vieles steht schon in den <a href="{% url 'preis' %}#faq_preis">häufigen Fragen</a>.</span>
+                </li>
+                <li>
+                    <span class="card_icon_base"><i class="fas fa-lock"></i></span>
+                    <span><strong>Deine Daten</strong>Wir nutzen sie nur für die Antwort – mehr im <a href="{% url 'datenschutz' %}">Datenschutz</a>.</span>
+                </li>
+            </ul>
+        </aside>
+
+        <!-- ================= RECHTS: FORMULAR ================= -->
+        <section class="card_base card_kontakt">
+            <form method="post" action="{% url 'kontakt' %}" class="form_base" id="form_kontakt">
+                {% csrf_token %}
+
+                <div class="field_base">
+                    <span class="label_base">Worum geht es?</span>
+                    <div class="chips_kontakt" role="radiogroup" aria-label="Thema">
+                        <label class="chip_kontakt"><input type="radio" name="thema" value="Feedback" checked><span><i class="fas fa-heart"></i> Feedback</span></label>
+                        <label class="chip_kontakt"><input type="radio" name="thema" value="Fehler"><span><i class="fas fa-bug"></i> Fehler melden</span></label>
+                        <label class="chip_kontakt"><input type="radio" name="thema" value="Idee"><span><i class="fas fa-lightbulb"></i> Idee</span></label>
+                        <label class="chip_kontakt"><input type="radio" name="thema" value="Konto"><span><i class="fas fa-user-gear"></i> Konto</span></label>
+                        <label class="chip_kontakt"><input type="radio" name="thema" value="Sonstiges"><span><i class="fas fa-ellipsis"></i> Sonstiges</span></label>
+                    </div>
+                </div>
+
+                <div class="row_kontakt">
+                    <div class="field_base">
+                        <label for="name_kontakt">Name</label>
+                        <input type="text" id="name_kontakt" name="name" placeholder="Dein Name" required class="input_base">
+                    </div>
+                    <div class="field_base">
+                        <label for="email_kontakt">E-Mail-Adresse</label>
+                        <input type="email" id="email_kontakt" name="email" placeholder="dein.name@beispiel.de" required class="input_base">
+                    </div>
+                </div>
+
+                <div class="field_base">
+                    <label for="message_kontakt">Nachricht</label>
+                    <textarea id="message_kontakt" name="message" rows="7" maxlength="2000" placeholder="Deine Nachricht an uns..." required class="input_base textarea_base"></textarea>
+                    <span class="counter_kontakt" id="counter_kontakt">0 / 2000</span>
+                </div>
+
+                <button type="submit" class="button_neon_base button_wide_base send_kontakt" id="send_kontakt">
+                    <span>Nachricht senden</span>
+                    <i class="fas fa-paper-plane plane_kontakt"></i>
+                </button>
+            </form>
+
+            <!-- Nach dem Absenden (per JS) -->
+            <div class="done_kontakt hidden_base" id="done_kontakt">
+                <span class="done_icon_kontakt"><i class="fas fa-paper-plane"></i></span>
+                <h2 class="done_title_kontakt">Danke für deine Nachricht!</h2>
+                <p class="subtitle_kontakt">Wir melden uns so schnell wie möglich bei dir.</p>
+                <button type="button" class="button_neon_base" id="again_kontakt">Neue Nachricht schreiben</button>
             </div>
-
-            <div class="field_base">
-                <label for="email_kontakt">E-Mail-Adresse</label>
-                <input type="email" id="email_kontakt" name="email" placeholder="dein.name@beispiel.de" required class="input_base">
-            </div>
-
-            <div class="field_base">
-                <label for="topic_kontakt">Thema</label>
-                <input type="text" id="topic_kontakt" name="thema" placeholder="Worum geht es?" required class="input_base">
-            </div>
-
-            <div class="field_base">
-                <label for="message_kontakt">Nachricht</label>
-                <textarea id="message_kontakt" name="message" rows="5" placeholder="Deine Nachricht an uns..." required class="input_base textarea_base"></textarea>
-            </div>
-
-            <button type="submit" class="button_neon_base button_wide_base">Nachricht senden</button>
-        </form>
-    </section>
+        </section>
+    </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/kontakt.js' %}?v={{ static_version }}"></script>
 {% endblock %}

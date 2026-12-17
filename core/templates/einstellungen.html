@@ -136,12 +136,12 @@
                 </footer>
             </section>
 
-            <!-- ---------- Wetter ---------- -->
+            <!-- ---------- Wetter & Feiertage ---------- -->
             <section class="card_base" id="weather_card_einstellungen">
                 <header class="card_header_base">
                     <span class="card_icon_base"><i class="fas fa-cloud-sun"></i></span>
                     <div class="card_heading_base">
-                        <h2 class="card_title_base">Wetter</h2>
+                        <h2 class="card_title_base">Wetter &amp; Feiertage</h2>
                         <span class="card_subtitle_base">Aktuelle Stadt im Dashboard: <strong id="city_current_einstellungen">Berlin</strong></span>
                     </div>
                 </header>
@@ -158,6 +158,17 @@
                         </button>
                     </div>
                     <p class="modal_error_base hidden_base" id="city_error_einstellungen"></p>
+                </div>
+
+                <div class="field_base">
+                    <label for="state_select_einstellungen">Bundesland für die Feiertage im Kalender</label>
+                    <div class="input_icon_einstellungen">
+                        <i class="fas fa-flag"></i>
+                        <select id="state_select_einstellungen" class="input_base select_base">
+                            <option value="">Nur bundesweite Feiertage</option>
+                            {% for kuerzel, name in bundeslaender %}<option value="{{ kuerzel }}">{{ name }}</option>{% endfor %}
+                        </select>
+                    </div>
                 </div>
             </section>
 

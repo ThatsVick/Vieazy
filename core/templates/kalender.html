@@ -3,6 +3,11 @@
 
 {% block title %}Kalender - vieazy{% endblock %}
 
+{# Demo (tools/kalender-demo/, im iframe der Tools-Seite): ohne Navbar und Footer, Daten aus core/demo.py #}
+{% block body_class %}{% if demo_kalender %}body_demo_base{% endif %}{% endblock %}
+{% block nav %}{% if not demo_kalender %}{{ block.super }}{% endif %}{% endblock %}
+{% block footer %}{% if not demo_kalender %}{{ block.super }}{% endif %}{% endblock %}
+
 {% block content %}
 
 <div class="page_base" id="page_kalender">

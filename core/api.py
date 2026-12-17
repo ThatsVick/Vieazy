@@ -32,7 +32,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import (
-    SCHNELLNOTIZ_MAX, Freundschaft, GeteilteNotiz, KalenderEintrag, KanbanKarte, KanbanSpalte, Notiz, NotizBild, Ordner,
+    BUNDESLAENDER, SCHNELLNOTIZ_MAX, Freundschaft, GeteilteNotiz, KalenderEintrag, KanbanKarte, KanbanSpalte, Notiz, NotizBild, Ordner,
     Profil, Schnellnotiz, SchnellnotizEntwurf,
 )
 
@@ -298,6 +298,7 @@ def profil_dict(profil):
         'dashboard_layout': profil.dashboard_layout,
         'importiert': profil.importiert,
         'aufgaben_erledigt': profil.aufgaben_erledigt,
+        'bundesland': profil.bundesland,
     }
 
 
@@ -446,6 +447,9 @@ def _element(roh):
     }
     if roh.get('lh') is not None and roh['type'] != 'image':
         element['lh'] = round(zahl(roh.get('lh'), 1.45, 0.5, 3), 2)      # eigener Zeilenabstand im Element
+    rand = roh.get('border')
+    if roh['type'] == 'text' and isinstance(rand, str) and HEX_FARBE_RE.match(rand):
+        element['border'] = rand                       # Randfarbe eines Textfelds (fehlt = kein Rand)
     if len(element['html']) > 100_000:
         raise Fehler('Ein Element enthält zu viel Text.')
     if roh['type'] == 'shape':
@@ -663,7 +667,7 @@ def _layout(wert):
 
 @api_view(['POST'])
 def profil_api(request):
-    """POST {stadt?, abo_gekuendigt?, dashboard_layout?, aufgaben_erledigt_dazu?}: nur die gesendeten Felder werden geändert.
+    """POST {stadt?, bundesland?, abo_gekuendigt?, dashboard_layout?, aufgaben_erledigt_dazu?}: nur die gesendeten Felder werden geändert.
     aufgaben_erledigt_dazu = n: Zähler für die Statistik um n erhöhen (Kanban: Karte auf "Fertig – ablegen zum Löschen")."""
     daten = lese_daten(request)
     profil = profil_von(request.user)
@@ -671,6 +675,12 @@ def profil_api(request):
     if 'stadt' in daten:
         profil.stadt = text(daten['stadt'], 80, pflicht=True, name='Stadt')
         felder.append('stadt')
+    if 'bundesland' in daten:
+        kuerzel = str(daten['bundesland'] or '')
+        if kuerzel and kuerzel not in dict(BUNDESLAENDER):
+            raise Fehler('Unbekanntes Bundesland.')
+        profil.bundesland = kuerzel
+        felder.append('bundesland')
     if 'abo_gekuendigt' in daten:
         profil.abo_gekuendigt = bool(daten['abo_gekuendigt'])
         felder.append('abo_gekuendigt')

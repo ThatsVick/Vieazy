@@ -6,7 +6,7 @@
      freunde : { freunde: [{ id: "sarah#1024", seit: "YYYY-MM-DD" }], eingehend: [id], ausgehend: [id] }
      geteilt : [{ id, von: "sarah#1024", date, theme, tags, erhalten: "YYYY-MM-DDTHH:MM…", neu: bool }]
                – Notizen, die Freunde geschickt haben; stehen unter dem jeweiligen Freund (Vorschau über notizen_base.js)
-     profil  : { stadt, avatar (URL oder ""), abo_gekuendigt, ... }
+     profil  : { stadt, bundesland ("" = nur bundesweit), avatar (URL oder ""), abo_gekuendigt, ... }
    Konto (Username/E-Mail) und Passwort werden über eigene Endpunkte geändert.
 ======================================================================================================= */
 
@@ -505,6 +505,25 @@
     }
 
     // =====================================================================================================
+    //                                      Bundesland (Feiertage im Kalender)
+    // =====================================================================================================
+
+    function renderState() { $("state_select_einstellungen").value = profil.bundesland || ""; }
+
+    // Wird sofort beim Auswählen gespeichert
+    async function saveState() {
+        const select = $("state_select_einstellungen");
+        try {
+            Object.assign(profil, await api(urls.profil, { method: "POST", body: { bundesland: select.value } }));
+            const name = select.value ? select.options[select.selectedIndex].text : "";
+            showToast(name ? `Feiertage im Kalender: ${name}` : "Feiertage im Kalender: nur bundesweite", "success");
+        } catch (err) {
+            renderState();
+            showToast("Nicht gespeichert: " + err.message, "error");
+        }
+    }
+
+    // =====================================================================================================
     //                                      Events
     // =====================================================================================================
 
@@ -540,11 +559,13 @@
 
     $("city_save_btn_einstellungen").addEventListener("click", saveCity);
     $("city_input_einstellungen").addEventListener("keydown", (e) => { if (e.key === "Enter") saveCity(); });
+    $("state_select_einstellungen").addEventListener("change", saveState);
 
     applyFriends((window.VZ.data && window.VZ.data.freunde) || {});
     renderAvatar();
     renderAbo();
     renderCity();
+    renderState();
 
     // Direkt zur Wetter-Karte springen (Link aus dem Dashboard)
     if (window.location.hash === "#weather_card_einstellungen") {

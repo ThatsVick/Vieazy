@@ -81,6 +81,7 @@
 
     // Frischen Stand vom Server holen (z. B. wenn in einem anderen Tab/Gerät etwas geändert wurde)
     async function refresh() {
+        if (window.VZ.DEMO || !urls.aufgaben) return;   // Demo: es gibt keinen Server-Stand, alles bleibt im Speicher
         if (pushTimer) pushNow();
         await queue;
         const fresh = await api(urls.aufgaben);

@@ -311,6 +311,10 @@
             }
             case "text":
                 node.style.color = color;
+                if (/^#[0-9a-f]{3,8}$/i.test(data.border || "")) {      // Rand (fehlt = kein Rand)
+                    node.classList.add("frame_text_base");
+                    node.style.borderColor = data.border;
+                }
                 addText("preview_text_inner_base");
                 break;
             case "shape": {
@@ -351,6 +355,9 @@
 
     // ---------------------------------------------------------------- Bearbeiten
     function editNote(note) {
+        if (window.VZ.DEMO) {
+            return showToast("In der Demo kannst du Notizen ansehen – zum Bearbeiten im Noteboard bitte anmelden.", "info");
+        }
         window.location.href = `${NOTEBOARD_URL}?note=${encodeURIComponent(note.id)}`;
     }
 

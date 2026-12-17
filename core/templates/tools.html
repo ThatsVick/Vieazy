@@ -60,66 +60,24 @@
             <div class="kanban_board_tools" id="kanban_board_tools"></div>
         </div>
 
-        <!-- ---------- Demo: Ordner ---------- -->
+        <!-- ---------- Demo: Ordner (echte Ordner-Seite im Demo-Modus, Beispieldaten aus core/demo.py) ---------- -->
         <div class="demo_panel_tools" id="demo_ordner_tools">
-            <div class="folder_layout_tools">
-                <aside class="folder_side_tools">
-                    <div class="folder_list_tools" id="folder_list_tools"></div>
-                    <div class="folder_new_tools">
-                        <input type="text" class="input_base" id="folder_input_tools" placeholder="Neuer Ordner…" maxlength="20">
-                        <button type="button" class="icon_btn_base" id="folder_add_tools" title="Ordner anlegen"><i class="fas fa-folder-plus"></i></button>
-                    </div>
-                </aside>
-                <div class="folder_main_tools">
-                    <div class="archive_box_tools" id="archive_box_tools">
-                        <p class="archive_info_tools">
-                            <i class="fas fa-wand-magic-sparkles"></i>
-                            <span><b>Archiv sortiert automatisch:</b> Alles, was du im Archiv speicherst, landet von selbst
-                            unter dem passenden <b>Jahr</b> und <b>Monat</b> – du musst nichts einordnen. Probier es aus:</span>
-                        </p>
-                        <div class="archive_form_tools">
-                            <input type="date" class="input_base" id="archive_date_tools" aria-label="Datum der Notiz">
-                            <input type="text" class="input_base" id="archive_theme_tools" placeholder="Thema der Notiz…" maxlength="40">
-                            <button type="button" class="button_neon_base button_small_base" id="archive_save_tools"><i class="fas fa-box-archive"></i>&nbsp; Im Archiv speichern</button>
-                        </div>
-                        <p class="archive_result_tools" id="archive_result_tools"></p>
-                    </div>
-                    <div class="folder_search_tools">
-                        <i class="fas fa-search"></i>
-                        <input type="search" class="input_base" id="folder_search_tools" placeholder="Notizen durchsuchen…" autocomplete="off">
-                    </div>
-                    <div class="list_base" id="folder_notes_tools"></div>
-                </div>
-            </div>
+            <p class="demo_hint_tools">
+                <i class="fas fa-circle-info"></i>
+                Das ist die echte Ordner-Seite mit Beispielnotizen. Das <b>Archiv</b> sortiert jede Notiz automatisch nach
+                Jahr und Monat ein. Öffne Ordner, lege neue an, such nach Notizen oder sieh dir eine Vorschau an – gespeichert wird nichts.
+            </p>
+            <iframe class="frame_tools" id="ordner_frame_tools" src="{% url 'ordner_demo' %}" title="Ordner-Demo" loading="lazy"></iframe>
         </div>
 
-        <!-- ---------- Demo: Kalender ---------- -->
+        <!-- ---------- Demo: Kalender (echte Kalender-Seite im Demo-Modus, Beispieldaten aus core/demo.py) ---------- -->
         <div class="demo_panel_tools" id="demo_kalender_tools">
-            <div class="cal_layout_tools">
-                <div class="cal_main_tools">
-                    <div class="cal_head_tools">
-                        <button type="button" class="icon_btn_base" id="cal_prev_tools" title="Vorheriger Monat"><i class="fas fa-chevron-left"></i></button>
-                        <h3 class="cal_month_tools" id="cal_month_tools">Monat</h3>
-                        <button type="button" class="icon_btn_base" id="cal_next_tools" title="Nächster Monat"><i class="fas fa-chevron-right"></i></button>
-                    </div>
-                    <div class="cal_weekdays_tools">
-                        <span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span>
-                    </div>
-                    <div class="cal_grid_tools" id="cal_grid_tools"></div>
-                </div>
-                <aside class="cal_day_tools">
-                    <h3 class="cal_day_title_tools" id="cal_day_title_tools">–</h3>
-                    <div class="list_base" id="cal_day_list_tools"></div>
-                    <div class="cal_form_tools">
-                        <input type="text" class="input_base" id="cal_input_tools" placeholder="Neuer Eintrag…" maxlength="50">
-                        <select class="input_base select_base" id="cal_type_tools">
-                            <option value="task">Aufgabe</option>
-                            <option value="event">Ereignis</option>
-                        </select>
-                        <button type="button" class="icon_btn_base" id="cal_add_tools" title="Eintrag hinzufügen"><i class="fas fa-plus"></i></button>
-                    </div>
-                </aside>
-            </div>
+            <p class="demo_hint_tools">
+                <i class="fas fa-circle-info"></i>
+                Das ist der echte Kalender mit Beispielterminen – inklusive <b>Feiertagen</b> und besonderer Tage wie
+                Heiligabend oder Valentinstag. Blättere durch die Monate, klick einen Tag an oder leg Einträge an – gespeichert wird nichts.
+            </p>
+            <iframe class="frame_tools" id="kalender_frame_tools" src="{% url 'kalender_demo' %}" title="Kalender-Demo" loading="lazy"></iframe>
         </div>
     </section>
 </div>

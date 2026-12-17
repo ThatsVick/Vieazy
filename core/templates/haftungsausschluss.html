@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+
+{% block title %}Haftungsausschluss - vieazy{% endblock %}
+
+{% block content %}
+
+<div class="page_base page_narrow_base" id="page_haftungsausschluss">
+    <article class="card_base legal_card_base">
+        <h1 class="legal_title_base">Haftungsausschluss</h1>
+
+        <h2 class="legal_heading_base">Haftung für eigene Inhalte</h2>
+        <p>
+            Die Inhalte dieser Website wurden mit größter Sorgfalt erstellt. Für die Richtigkeit, Vollständigkeit und
+            Aktualität der Inhalte können wir jedoch keine Gewähr übernehmen. Für eigene Inhalte auf diesen Seiten sind
+            wir nach den allgemeinen Gesetzen verantwortlich.
+        </p>
+
+        <h2 class="legal_heading_base">Inhalte der Nutzerinnen und Nutzer</h2>
+        <p>
+            Notizen, Whiteboards, Termine, Aufgaben und alle anderen Inhalte, die Nutzerinnen und Nutzer in vieazy anlegen
+            oder mit anderen teilen, stammen von ihnen selbst; dafür sind sie selbst verantwortlich. Als Anbieter eines
+            Speicherdienstes sind wir nicht verpflichtet, diese Inhalte zu überwachen oder nach Umständen zu forschen,
+            die auf eine rechtswidrige Tätigkeit hinweisen (Art. 6 und 8 der Verordnung (EU) 2022/2065, Digital Services
+            Act). Sobald wir von rechtswidrigen Inhalten Kenntnis erlangen, entfernen wir sie umgehend oder sperren den
+            Zugang zu ihnen. Hinweise darauf nehmen wir über die im <a href="{% url 'impressum' %}" class="legal_link_base">Impressum</a>
+            genannten Kontaktwege entgegen.
+        </p>
+
+        <h2 class="legal_heading_base">Haftung für Links</h2>
+        <p>
+            Unser Angebot kann Links zu externen Websites Dritter enthalten, auf deren Inhalte wir keinen Einfluss haben.
+            Für diese fremden Inhalte ist stets der jeweilige Anbieter oder Betreiber der Seiten verantwortlich. Die
+            verlinkten Seiten wurden zum Zeitpunkt der Verlinkung auf mögliche Rechtsverstöße überprüft; rechtswidrige
+            Inhalte waren nicht erkennbar. Eine ständige Kontrolle der verlinkten Seiten ist ohne konkrete Anhaltspunkte
+            einer Rechtsverletzung nicht zumutbar. Werden uns Rechtsverletzungen bekannt, entfernen wir solche Links
+            umgehend.
+        </p>
+
+        <h2 class="legal_heading_base">Urheberrecht</h2>
+        <p>
+            Die von uns erstellten Inhalte und Werke auf dieser Website (Texte, Gestaltung, Logo, Software) unterliegen
+            dem deutschen Urheberrecht. Vervielfältigung, Bearbeitung, Verbreitung und jede Art der Verwertung außerhalb
+            der Grenzen des Urheberrechts bedürfen unserer schriftlichen Zustimmung. Inhalte, die Nutzerinnen und Nutzer
+            selbst anlegen, bleiben ihr Eigentum.
+        </p>
+
+        <h2 class="legal_heading_base">Verfügbarkeit und Datensicherung</h2>
+        <p>
+            Wir bemühen uns, vieazy jederzeit erreichbar zu halten und gespeicherte Daten sicher aufzubewahren. Eine
+            ununterbrochene Verfügbarkeit können wir aber nicht garantieren. Bitte sichere wichtige Inhalte zusätzlich
+            selbst, zum Beispiel über „Notiz herunterladen“ (als PDF oder Bild). Was im Einzelnen für die Haftung gilt, regeln die
+            <a href="{% url 'agb' %}" class="legal_link_base">AGB</a>.
+        </p>
+
+        <p class="legal_stand_base">Stand: {{ anbieter.stand }}</p>
+    </article>
+</div>
+
+{% endblock %}

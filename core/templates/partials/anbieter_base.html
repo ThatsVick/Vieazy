@@ -1,0 +1,7 @@
+{# Name und Anschrift des Anbieters (aus settings.ANBIETER). Leere Felder werden markiert, damit nichts vergessen wird. #}
+<p class="legal_address_base">
+    {% if anbieter.name %}{{ anbieter.name }}{% else %}<span class="legal_missing_base">[bitte eintragen: Vor- und Nachname]</span>{% endif %}<br>
+    {% if anbieter.strasse %}{{ anbieter.strasse }}{% else %}<span class="legal_missing_base">[bitte eintragen: Straße und Hausnummer]</span>{% endif %}<br>
+    {% if anbieter.plz_ort %}{{ anbieter.plz_ort }}{% else %}<span class="legal_missing_base">[bitte eintragen: PLZ und Ort]</span>{% endif %}<br>
+    {{ anbieter.land }}
+</p>

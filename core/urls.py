@@ -6,8 +6,14 @@ urlpatterns = [
     path('', views.index, name='index'),
     path('tools/', views.tools, name='tools'),
     path('tools/noteboard-demo/', views.noteboard_demo_view, name='noteboard_demo'),
+    path('tools/ordner-demo/', views.ordner_demo_view, name='ordner_demo'),
+    path('tools/kalender-demo/', views.kalender_demo_view, name='kalender_demo'),
     path('preis/', views.preis, name='preis'),
     path('kontakt/', views.kontakt, name='kontakt'),
+    path('impressum/', views.impressum, name='impressum'),
+    path('haftungsausschluss/', views.haftungsausschluss, name='haftungsausschluss'),
+    path('agb/', views.agb, name='agb'),
+    path('datenschutz/', views.datenschutz, name='datenschutz'),
 
     # Authentifizierung
     path('login/', views.AnmeldenView.as_view(), name='login'),

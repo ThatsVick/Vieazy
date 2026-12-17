@@ -466,7 +466,7 @@
         icon.appendChild(iconEl("far fa-folder-open"));
         box.append(icon, el("p", "empty_title_base", title));
         if (text) box.appendChild(el("p", "empty_text_base", text));
-        if (withButton) {
+        if (withButton && !window.VZ.DEMO) {                // In der Demo gibt es kein echtes Noteboard zum Speichern
             const btn = el("a", "button_neon_base empty_btn_base");
             // Aus einem eigenen Ordner heraus: neue Notiz direkt in diesem Ordner speichern
             const inFolder = view.type === "notes" && view.folder && view.folder !== ARCHIVE;

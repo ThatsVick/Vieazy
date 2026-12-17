@@ -163,3 +163,17 @@ LOGIN_URL = 'login'                 # Nicht angemeldet -> /login/ (Startseite mi
 
 # Wohin wird der Nutzer geleitet, wenn er sich ausloggt?
 LOGOUT_REDIRECT_URL = 'login'     # Name der URL für die Login-Seite
+# Anbieter (Impressum, Haftungsausschluss, AGB, Datenschutz) – hier EINMAL eintragen, alle drei Seiten nutzen diese Angaben.
+# Leere Felder erscheinen auf den Seiten als „[bitte eintragen …]“. Telefon ist freiwillig (leer = wird weggelassen).
+ANBIETER = {
+    'name': '',             # Vor- und Nachname (bzw. Firmenname mit Rechtsform)
+    'strasse': '',          # Straße und Hausnummer – ladungsfähige Anschrift, kein Postfach
+    'plz_ort': '',          # z. B. '12345 Musterstadt'
+    'land': 'Deutschland',
+    'email': '',
+    'telefon': '',
+    'hosting': '',          # Wo die Seite läuft: Name + Anschrift des Hosters (z. B. 'Hetzner Online GmbH, Industriestr. 25,
+                            # 91710 Gunzenhausen, Deutschland'). Mit dem Hoster einen AV-Vertrag (Art. 28 DSGVO) abschließen.
+    'log_tage': 14,         # Nach so vielen Tagen werden Server-Logs (IP-Adressen) gelöscht – beim Hoster so einstellen!
+    'stand': '17.12.2026',  # Datum der aktuellen Fassung (bei Änderungen an den Texten anpassen)
+}

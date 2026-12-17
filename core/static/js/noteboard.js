@@ -14,6 +14,7 @@
      { id, type: "sticky" | "text" | "shape" | "image", x, y, w, h, rot, z,
        color, shape, html, src, iw, ih,
        fill,     // nur geschlossene Formen: Innenfarbe, "none" = keine, fehlt = Standard (leicht durchsichtig)
+       border,   // nur Textfelder: Randfarbe, fehlt = kein Rand
        attach,   // nur Linie/Pfeile: { id, u, v } – Spitze hängt an Element id, Punkt u/v (0–1) auf dessen Rand
        attachTail, // dasselbe für das andere Ende (Anfang)
        lh }      // nur Elemente mit Text: eigener Zeilenabstand (fehlt = Standard)
@@ -23,7 +24,8 @@
    und den Abstand dazu. Ändert sich der Text darüber, rutscht das Element mit seinem Absatz mit (siehe followText()).
 
    Mehrfachauswahl: Shift/Strg+Klick oder Werkzeug "Mehrere auswählen" (Rahmen aufziehen) -> gemeinsam verschieben,
-   duplizieren, löschen. Pfeile/Linien haben Griffe an beiden Enden; beide rasten an Elementen ein (Alt = nicht).
+   duplizieren, löschen, einfärben und formatieren (Schrift, Farbe, Zeilenabstand gelten für den ganzen Text jedes
+   ausgewählten Elements). Pfeile/Linien haben Griffe an beiden Enden; beide rasten an Elementen ein (Alt = nicht).
 ======================================================================================================= */
 
 (function () {
@@ -145,11 +147,18 @@
 
     function topZ() { return elements.reduce((max, e) => Math.max(max, e.z), 0) + 1; }
 
-    function addElement(partial) {
+    // restore = true: gespeichertes Element (Notiz laden) -> bleibt genau dort, wo es war. Nur neue Elemente werden
+    // in die sichtbare Breite geschoben (sonst rutschen Blätter beim Laden in einem schmaleren Fenster nach links).
+    function addElement(partial, restore = false) {
         const { id: _ignored, ...rest } = partial; // Immer eine neue ID vergeben
         const data = Object.assign({ x: 0, y: 0, w: 100, h: 100, rot: 0, z: topZ(), color: "#ffffff", html: "" }, rest, { id: nextId++ });
-        data.x = Math.round(clamp(data.x, 0, Math.max(0, viewWidth() - data.w)));
-        data.y = Math.round(Math.max(0, data.y));
+        if (restore) {
+            data.x = Math.max(0, Number(data.x) || 0);
+            data.y = Math.max(0, Number(data.y) || 0);
+        } else {
+            data.x = Math.round(clamp(data.x, 0, Math.max(0, viewWidth() - data.w)));
+            data.y = Math.round(Math.max(0, data.y));
+        }
         elements.push(data);
         buildNode(data);
         anchorElement(data);
@@ -234,7 +243,11 @@
         const color = isHexColor(data.color) ? data.color : "#ffffff";
         const body = node.querySelector(".el_body_noteboard");
         if (data.type === "sticky") body.style.backgroundColor = color;
-        if (data.type === "text") node.style.color = color;
+        if (data.type === "text") {
+            node.style.color = color;
+            body.classList.toggle("frame_text_base", isHexColor(data.border));
+            body.style.borderColor = isHexColor(data.border) ? data.border : "";
+        }
         const text = node.querySelector(".el_text_noteboard");
         if (text) text.style.lineHeight = data.lh || "";
         if (data.type === "shape") {
@@ -748,45 +761,82 @@
     //                                      Element-Werkzeugleiste
     // =====================================================================================================
 
+    // Ausgewählte Elemente (eins oder mehrere) – die Leiste wirkt immer auf alle, soweit es zum Element passt
+    const selectedList = () => [...selection].map(byId).filter(Boolean);
+    const colorTargets = () => selectedList().filter(d => d.type !== "image");
+    const fillTargets = () => selectedList().filter(isFillable);
+    const borderTargets = () => selectedList().filter(d => d.type === "text");
+
     function renderToolbarColors() {
-        const data = byId(selectedId);              // null bei Mehrfachauswahl -> keine Farben
-        const noColor = !data || data.type === "image";
+        const colorable = colorTargets();
+        const noColor = !colorable.length;
         $("el_colors_noteboard").classList.toggle("hidden_base", noColor);
         $("el_custom_color_noteboard").closest("label").classList.toggle("hidden_base", noColor);
         $("el_color_sep_noteboard").classList.toggle("hidden_base", noColor);
-        $("el_fill_wrap_noteboard").classList.toggle("hidden_base", !data || !isFillable(data));
+        $("el_fill_wrap_noteboard").classList.toggle("hidden_base", !fillTargets().length);
+        $("el_border_wrap_noteboard").classList.toggle("hidden_base", !borderTargets().length);
         $("el_count_noteboard").classList.toggle("hidden_base", selection.size < 2);
         $("el_count_noteboard").textContent = `${selection.size} ausgewählt`;
         if (noColor) return;
 
-        const colors = data.type === "sticky" ? STICKY_COLORS : ELEMENT_COLORS;
-        renderSwatches($("el_colors_noteboard"), colors, (color) => setElementColor(data, color));
-        $("el_custom_color_noteboard").value = toSixDigitHex(data.color);
-        if (isFillable(data)) {
-            renderSwatches($("el_fill_colors_noteboard"), ELEMENT_COLORS, (color) => setElementFill(data, color));
-            $("el_fill_custom_noteboard").value = toSixDigitHex(isHexColor(data.fill) ? data.fill : data.color);
+        // Nur Notizblätter -> Papierfarben, sonst die allgemeinen Farben
+        const colors = colorable.every(d => d.type === "sticky") ? STICKY_COLORS : ELEMENT_COLORS;
+        renderSwatches($("el_colors_noteboard"), colors, (color) => setElementColor(colorTargets(), color));
+        $("el_custom_color_noteboard").value = toSixDigitHex(colorable[0].color);
+        const fillable = fillTargets();
+        if (fillable.length) {
+            renderSwatches($("el_fill_colors_noteboard"), ELEMENT_COLORS, (color) => setElementFill(fillTargets(), color));
+            $("el_fill_custom_noteboard").value = toSixDigitHex(isHexColor(fillable[0].fill) ? fillable[0].fill : fillable[0].color);
+        }
+        const framable = borderTargets();
+        if (framable.length) {
+            renderSwatches($("el_border_colors_noteboard"), ELEMENT_COLORS, (color) => setElementBorder(borderTargets(), color));
+            $("el_border_custom_noteboard").value = toSixDigitHex(isHexColor(framable[0].border) ? framable[0].border : framable[0].color);
         }
         markActiveSwatch();
     }
 
-    function markActiveSwatch() {
-        const data = byId(selectedId);
-        if (!data) return;
-        const mark = (box, value) => box.querySelectorAll(".swatch_noteboard").forEach(sw => {
-            sw.classList.toggle("swatch_active_noteboard", sw.dataset.color.toLowerCase() === (value || "").toLowerCase());
-        });
-        mark($("el_colors_noteboard"), data.color);
-        mark($("el_fill_colors_noteboard"), data.fill);
-        document.querySelectorAll("[data-fill]").forEach(btn => {
-            btn.classList.toggle("pop_btn_active_noteboard", btn.dataset.fill === "none" ? data.fill === "none" : !data.fill);
-        });
+    // Gemeinsamer Wert aller Elemente (oder undefined, wenn sie sich unterscheiden)
+    function sharedValue(list, key) {
+        if (!list.length) return undefined;
+        const first = (list[0][key] || "").toLowerCase();
+        return list.every(d => (d[key] || "").toLowerCase() === first) ? first : undefined;
     }
 
-    // Innenfarbe einer Form: Farbe, "none" (keine Füllung) oder null (Standard: Randfarbe, leicht durchsichtig)
-    function setElementFill(data, fill) {
-        if (fill) data.fill = fill;
-        else delete data.fill;
-        updateNode(data);
+    // Markiert die Farbe, die alle ausgewählten Elemente gemeinsam haben
+    function markActiveSwatch() {
+        const mark = (box, value) => box.querySelectorAll(".swatch_noteboard").forEach(sw => {
+            sw.classList.toggle("swatch_active_noteboard", value !== undefined && sw.dataset.color.toLowerCase() === value);
+        });
+        const fill = sharedValue(fillTargets(), "fill");
+        const border = sharedValue(borderTargets(), "border");
+        mark($("el_colors_noteboard"), sharedValue(colorTargets(), "color"));
+        mark($("el_fill_colors_noteboard"), fill);
+        mark($("el_border_colors_noteboard"), border);
+        document.querySelectorAll("[data-fill]").forEach(btn => {
+            btn.classList.toggle("pop_btn_active_noteboard", btn.dataset.fill === "none" ? fill === "none" : fill === "");
+        });
+        $("el_border_none_noteboard").classList.toggle("pop_btn_active_noteboard", border === "");
+    }
+
+    // Innenfarbe von Formen: Farbe, "none" (keine Füllung) oder null (Standard: Randfarbe, leicht durchsichtig)
+    function setElementFill(list, fill) {
+        list.forEach(data => {
+            if (fill) data.fill = fill;
+            else delete data.fill;
+            updateNode(data);
+        });
+        markActiveSwatch();
+        markDirty();
+    }
+
+    // Rand von Textfeldern: Farbe oder null (kein Rand)
+    function setElementBorder(list, border) {
+        list.forEach(data => {
+            if (border) data.border = border;
+            else delete data.border;
+            updateNode(data);
+        });
         markActiveSwatch();
         markDirty();
     }
@@ -797,10 +847,12 @@
         return color.slice(0, 7);
     }
 
-    function setElementColor(data, color) {
-        data.color = color;
-        if (data.type === "sticky") stickyColor = color;
-        updateNode(data);
+    function setElementColor(list, color) {
+        list.forEach(data => {
+            data.color = color;
+            if (data.type === "sticky") stickyColor = color;
+            updateNode(data);
+        });
         markActiveSwatch();
         markDirty();
     }
@@ -849,20 +901,13 @@
             markDirty();
         });
     });
-    $("el_custom_color_noteboard").addEventListener("input", (e) => {
-        const data = byId(selectedId);
-        if (data) setElementColor(data, e.target.value);
-    });
-    $("el_fill_custom_noteboard").addEventListener("input", (e) => {
-        const data = byId(selectedId);
-        if (data) setElementFill(data, e.target.value);
-    });
+    $("el_custom_color_noteboard").addEventListener("input", (e) => setElementColor(colorTargets(), e.target.value));
+    $("el_fill_custom_noteboard").addEventListener("input", (e) => setElementFill(fillTargets(), e.target.value));
     document.querySelectorAll("[data-fill]").forEach(btn => {
-        btn.addEventListener("click", () => {
-            const data = byId(selectedId);
-            if (data) setElementFill(data, btn.dataset.fill === "none" ? "none" : null);
-        });
+        btn.addEventListener("click", () => setElementFill(fillTargets(), btn.dataset.fill === "none" ? "none" : null));
     });
+    $("el_border_custom_noteboard").addEventListener("input", (e) => setElementBorder(borderTargets(), e.target.value));
+    $("el_border_none_noteboard").addEventListener("click", () => setElementBorder(borderTargets(), null));
 
     function deleteSelection() {
         const ids = [...selection];
@@ -1472,7 +1517,34 @@
         updateFormatState();
     }
 
+    // Mehrere Elemente ausgewählt -> deren Text wird formatiert (sonst leer: dann gilt die normale Textauswahl)
+    const formatTargets = () => (selection.size > 1 ? selectedList().filter(hasText) : []);
+
+    // Formatiert nacheinander den ganzen Text jedes Elements: kurz bearbeitbar machen, alles markieren, format(range, text)
+    function formatEach(list, format) {
+        stopEdit();
+        const sel = window.getSelection();
+        list.forEach(data => {
+            const text = nodes.get(data.id).querySelector(".el_text_noteboard");
+            text.contentEditable = "true";
+            text.focus({ preventScroll: true });
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            sel.removeAllRanges();
+            sel.addRange(range);
+            if (text.textContent.trim()) format(range, text);
+            text.contentEditable = "false";
+            data.html = text.innerHTML;
+            if (data.type === "text") autoGrow(data);
+        });
+        sel.removeAllRanges();
+        savedRange = null;
+        markDirty();
+    }
+
     function exec(command, value = null) {
+        const many = formatTargets();
+        if (many.length) return formatEach(many, () => document.execCommand(command, false, value));
         if (!restoreSelection()) {
             return showToast("Klicke zuerst in den Text oder markiere einen Bereich.", "info");
         }
@@ -1482,11 +1554,17 @@
 
     // Farbig unterstreichen: Auswahl in <span> mit farbiger Unterstreichung packen
     function applyColoredUnderline(color) {
+        const many = formatTargets();
+        if (many.length) return formatEach(many, range => underlineRange(range, color));
         if (!restoreSelection()) return showToast("Markiere zuerst den Text, den du unterstreichen willst.", "info");
-        const sel = window.getSelection();
-        const range = sel.getRangeAt(0);
+        const range = window.getSelection().getRangeAt(0);
         if (range.collapsed) return showToast("Markiere zuerst den Text, den du unterstreichen willst.", "info");
+        underlineRange(range, color);
+        afterFormat();
+    }
 
+    function underlineRange(range, color) {
+        const sel = window.getSelection();
         const span = document.createElement("span");
         span.style.textDecoration = "underline";
         span.style.textDecorationColor = color;
@@ -1499,6 +1577,96 @@
         newRange.selectNodeContents(span);
         sel.removeAllRanges();
         sel.addRange(newRange);
+    }
+
+    // =====================================================================================================
+    //                      Hintergrundfarbe entfernen (auch mitkopierte aus anderen Seiten/Word)
+    // =====================================================================================================
+    // execCommand("hiliteColor", "transparent") legt nur eine durchsichtige Schicht darüber – liegt die Farbe auf
+    // einem umgebenden Element (Absatz, Zelle, äußerer <span>), scheint sie weiter durch. Darum hier selbst:
+    // Hintergrund an allen betroffenen Elementen entfernen; Text dieser Elemente, der NICHT markiert war,
+    // bekommt seine Farbe in einem eigenen <span> zurück.
+
+    const NO_BG = new Set(["", "transparent", "rgba(0, 0, 0, 0)"]);
+
+    function hasOwnBackground(node) {
+        if (node.classList.contains("textnote_base")) return false;          // Notizen im Text bleiben, wie sie sind
+        return node.tagName === "MARK" || node.hasAttribute("bgcolor")
+            || !!(node.style.backgroundColor || node.style.backgroundImage || node.style.background);
+    }
+
+    // Textknoten an den Rändern der Auswahl teilen -> danach liegt jeder Textknoten ganz drin oder ganz draußen
+    function splitAtRange(range) {
+        let sc = range.startContainer, so = range.startOffset;
+        let ec = range.endContainer, eo = range.endOffset;
+        if (ec.nodeType === 3 && eo < ec.length) ec.splitText(eo);
+        if (sc.nodeType === 3 && so > 0) {
+            const rest = sc.splitText(so);
+            if (ec === sc) { ec = rest; eo -= so; }
+            sc = rest;
+            so = 0;
+        }
+        const result = document.createRange();
+        result.setStart(sc, so);
+        result.setEnd(ec, eo);
+        return result;
+    }
+
+    function textNodesIn(root) {
+        const list = [];
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) if (walker.currentNode.length) list.push(walker.currentNode);
+        return list;
+    }
+
+    function clearBackground(range, host) {
+        const r = splitAtRange(range);
+        const picked = new Set(textNodesIn(host).filter(t => r.intersectsNode(t)));
+        if (!picked.size) return;
+
+        // Elemente mit Hintergrund, die markierten Text enthalten (von außen nach innen)
+        const affected = [...host.querySelectorAll("*")]
+            .filter(node => hasOwnBackground(node) && textNodesIn(node).some(t => picked.has(t)));
+        affected.forEach(node => {
+            const color = getComputedStyle(node).backgroundColor;
+            node.style.removeProperty("background");
+            node.style.removeProperty("background-color");
+            node.style.removeProperty("background-image");
+            node.removeAttribute("bgcolor");
+            if (!node.getAttribute("style")?.trim()) node.removeAttribute("style");
+            if (node.tagName === "MARK") node.style.backgroundColor = "transparent";   // <mark> ist sonst gelb
+            if (NO_BG.has(color)) return;
+            // Nicht markierter Text behält die Farbe (außer ein inneres Element hat ohnehin eine eigene)
+            textNodesIn(node).forEach(t => {
+                if (picked.has(t)) return;
+                for (let p = t.parentElement; p && p !== node; p = p.parentElement) if (hasOwnBackground(p)) return;
+                const span = document.createElement("span");
+                span.style.backgroundColor = color;
+                t.replaceWith(span);
+                span.appendChild(t);
+            });
+        });
+
+        // Markierung wieder über den ganzen bearbeiteten Text legen
+        const texts = [...picked];
+        const sel = window.getSelection();
+        const after = document.createRange();
+        after.setStart(texts[0], 0);
+        after.setEnd(texts[texts.length - 1], texts[texts.length - 1].length);
+        sel.removeAllRanges();
+        sel.addRange(after);
+    }
+
+    function removeHighlight() {
+        const many = formatTargets();
+        if (many.length) {
+            return formatEach(many, clearBackground);
+        }
+        if (!restoreSelection()) return showToast("Markiere zuerst den Text, dessen Hintergrund weg soll.", "info");
+        const range = window.getSelection().getRangeAt(0);
+        const host = editableHost(range.startContainer);
+        if (range.collapsed || !host) return showToast("Markiere zuerst den Text, dessen Hintergrund weg soll.", "info");
+        clearBackground(range, host);
         afterFormat();
     }
 
@@ -1536,7 +1704,7 @@
         closePopovers();
     });
     document.querySelector('[data-highlight="transparent"]').addEventListener("click", () => {
-        exec("hiliteColor", "transparent");
+        removeHighlight();
         $("highlight_swatch_noteboard").style.background = "";
         closePopovers();
     });
@@ -1565,9 +1733,9 @@
 
     const roundLineHeight = (value, fallback) => clamp(Math.round((Number(value) || fallback) * 10) / 10, 0.5, 3);
 
-    function lineHeightTarget() {
-        const data = byId(selectedId);
-        return data && hasText(data) ? data : null;
+    // Ausgewählte Elemente mit Text (eins oder mehrere); leer -> der Zeilenabstand gilt fürs Dokument
+    function lineHeightTargets() {
+        return selectedList().filter(hasText);
     }
 
     function setDocLineHeight(value) {
@@ -1578,16 +1746,19 @@
 
     // Regler & Knöpfe zeigen den Wert des aktuellen Ziels
     function showLineHeight() {
-        const data = lineHeightTarget();
+        const list = lineHeightTargets();
+        const data = list[0];
         const value = data ? (data.lh || LINE_HEIGHT_EL) : lineHeight;
-        const label = data ? { sticky: "Notizblatt", text: "Textfeld", shape: "Form" }[data.type] : "Dokument";
+        const label = list.length > 1 ? `${list.length} Elemente`
+            : data ? { sticky: "Notizblatt", text: "Textfeld", shape: "Form" }[data.type] : "Dokument";
         $("lineheight_range_noteboard").value = value;
         $("lineheight_value_noteboard").textContent = value.toLocaleString("de-DE", { minimumFractionDigits: 1 });
         $("lineheight_title_noteboard").textContent = `Zeilenabstand – ${label}`;
-        $("lineheight_hint_noteboard").textContent = data ? `Gilt für das ausgewählte ${label === "Form" ? "Element" : label}.`
+        $("lineheight_hint_noteboard").textContent = list.length > 1 ? "Gilt für alle ausgewählten Elemente."
+            : data ? `Gilt für das ausgewählte ${label === "Form" ? "Element" : label}.`
             : "Gilt für das ganze Dokument. Für ein Notizblatt: es vorher anklicken.";
         $("lineheight_default_noteboard").textContent = `Standard (${(data ? LINE_HEIGHT_EL : LINE_HEIGHT).toLocaleString("de-DE")})`;
-        const isDefault = data ? !data.lh : lineHeight === LINE_HEIGHT;
+        const isDefault = data ? list.every(d => !d.lh) : lineHeight === LINE_HEIGHT;
         document.querySelectorAll("[data-lineheight]").forEach(btn => {
             btn.classList.toggle("pop_btn_active_noteboard",
                 btn.dataset.lineheight === "default" ? isDefault : Number(btn.dataset.lineheight) === value);
@@ -1595,15 +1766,17 @@
     }
 
     function setLineHeight(value) {
-        const data = lineHeightTarget();
-        if (data) {
-            if (value === "default") delete data.lh;
-            else data.lh = roundLineHeight(value, LINE_HEIGHT_EL);
-            const text = nodes.get(data.id).querySelector(".el_text_noteboard");
-            stripLineHeight(text);
-            data.html = text.innerHTML;
-            updateNode(data);
-            if (data.type === "text") autoGrow(data);
+        const list = lineHeightTargets();
+        if (list.length) {
+            list.forEach(data => {
+                if (value === "default") delete data.lh;
+                else data.lh = roundLineHeight(value, LINE_HEIGHT_EL);
+                const text = nodes.get(data.id).querySelector(".el_text_noteboard");
+                stripLineHeight(text);
+                data.html = text.innerHTML;
+                updateNode(data);
+                if (data.type === "text") autoGrow(data);
+            });
         } else {
             stripLineHeight(doc);
             setDocLineHeight(value === "default" ? LINE_HEIGHT : value);
@@ -1955,7 +2128,7 @@
             if (saved.type === "image" && !window.VZ.IMAGE_SRC.test(saved.src || "")) return;
             if (saved.type === "shape" && !SHAPES[saved.shape]) return;
             const { attach, attachTail, ...rest } = saved;
-            const data = addElement(rest);
+            const data = addElement(rest, true);
             if (attach) data.attach = { ...attach };
             if (attachTail) data.attachTail = { ...attachTail };
             newIds.set(saved.id, data.id);

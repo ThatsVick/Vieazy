@@ -155,6 +155,17 @@ class BackendTests(TestCase):
         self.assertEqual(rechteck['fill'], 'none')
         self.assertEqual(oval['fill'], '#40c9ff')
 
+    def test_textfeld_rand(self):
+        notiz = self.notiz(board={'width': 900, 'elements': [
+            {'id': 1, 'type': 'text', 'border': '#ff4d6d'},
+            {'id': 2, 'type': 'text', 'border': 'rot'},
+            {'id': 3, 'type': 'sticky', 'border': '#ff4d6d'},
+        ]}).json()['notiz']
+        mit_rand, ungueltig, blatt = notiz['board']['elements']
+        self.assertEqual(mit_rand['border'], '#ff4d6d')
+        self.assertNotIn('border', ungueltig)                           # ungültige Farbe fliegt raus
+        self.assertNotIn('border', blatt)                               # Rand gibt es nur bei Textfeldern
+
     def test_bild_im_dokumenttext_wird_datei(self):
         notiz = self.notiz(content=f'<p>Bild:</p><img src="{PNG}">').json()['notiz']
         self.assertNotIn('data:image', notiz['content'])
@@ -397,3 +408,128 @@ class BackendTests(TestCase):
         for name in ('notizen_api', 'ordner_api', 'profil_api', 'freunde_api', 'import_api'):
             self.assertEqual(self.send('post', reverse(name), {}).status_code, 401, name)
         self.assertEqual(self.client.get(reverse('aufgaben_api')).status_code, 401)
+
+
+class RechtlichesTests(TestCase):
+    def test_seiten_erreichbar_und_im_footer(self):
+        for name, titel in (('impressum', '§ 5 DDG'), ('haftungsausschluss', 'Haftung für Links'), ('agb', '§ 9 Laufzeit'),
+                            ('datenschutz', 'Widerspruchsrecht')):
+            antwort = self.client.get(reverse(name))
+            self.assertContains(antwort, titel)
+            self.assertContains(antwort, f'href="{reverse(name)}"')        # Link im Footer
+
+    def test_fehlende_angaben_werden_markiert(self):
+        leer = {'name': '', 'strasse': '', 'plz_ort': '', 'land': 'Deutschland', 'email': '', 'telefon': '', 'stand': '1.1.2027'}
+        with self.settings(ANBIETER=leer):
+            self.assertContains(self.client.get(reverse('impressum')), 'bitte eintragen', count=4)
+        voll = {**leer, 'name': 'Erika Muster', 'strasse': 'Weg 1', 'plz_ort': '12345 Ort', 'email': 'a@b.de'}
+        with self.settings(ANBIETER=voll):
+            antwort = self.client.get(reverse('impressum'))
+            self.assertNotContains(antwort, 'bitte eintragen')
+            self.assertContains(antwort, 'Erika Muster')
+            self.assertNotContains(antwort, 'Telefon')                    # leeres Telefon wird weggelassen
+
+    def test_registrierung_weist_auf_agb_und_datenschutz_hin(self):
+        antwort = self.client.get(reverse('registrieren'))
+        self.assertContains(antwort, 'akzeptierst du die')
+        self.assertContains(antwort, f'href="{reverse("datenschutz")}" target="_blank"')
+
+    def test_keine_externen_einbindungen_ausser_wetter(self):
+        antwort = self.client.get(reverse('datenschutz'))
+        self.assertNotContains(antwort, 'cdnjs.cloudflare.com')        # Icons liegen lokal
+        self.assertContains(antwort, 'vendor/fontawesome/css/all.min.css')
+
+
+class StartseiteTests(TestCase):
+    def test_hero_board_und_kacheln(self):
+        antwort = self.client.get(reverse('index'))
+        self.assertContains(antwort, 'id="board_index"')
+        self.assertContains(antwort, 'class="tile_index', count=0)               # Kacheln tragen weitere Klassen
+        self.assertContains(antwort, 'card_base tile_index', count=3)
+        self.assertContains(antwort, f'href="{reverse("registrieren")}"')
+        self.assertContains(antwort, 'js/index.js')
+        self.assertNotContains(antwort, 'carousel')                             # altes Karussell ist weg
+
+
+class OrdnerDemoTests(TestCase):
+    def test_demo_ohne_anmeldung_mit_beispieldaten(self):
+        antwort = self.client.get(reverse('ordner_demo'))
+        self.assertEqual(antwort.status_code, 200)
+        self.assertEqual(antwort['X-Frame-Options'], 'SAMEORIGIN')           # nur im eigenen iframe
+        self.assertContains(antwort, 'body_demo_base')
+        self.assertContains(antwort, '"demo": true')
+        self.assertContains(antwort, 'Integralrechnung')
+        self.assertNotContains(antwort, 'nav_links_base')                    # ohne Navbar
+
+    def test_demo_zeigt_nie_echte_daten(self):
+        anna = User.objects.create_user('anna', 'anna@example.com', 'pw-12345678')
+        anna.notizen.create(datum='2026-12-01', thema='Geheime Notiz von Anna')
+        self.client.force_login(anna)
+        antwort = self.client.get(reverse('ordner_demo'))
+        self.assertNotContains(antwort, 'Geheime Notiz von Anna')
+        self.assertContains(antwort, 'Integralrechnung')
+
+    def test_tools_bettet_echte_ordner_seite_ein(self):
+        antwort = self.client.get(reverse('tools'))
+        self.assertContains(antwort, f'src="{reverse("ordner_demo")}"')
+
+
+class FeiertageTests(TestCase):
+    def setUp(self):
+        self.anna = User.objects.create_user('anna', 'anna@example.com', 'pw-12345678')
+        self.client.force_login(self.anna)
+
+    def test_bundesland_speichern_und_pruefen(self):
+        url = reverse('profil_api')
+        antwort = self.client.post(url, json.dumps({'bundesland': 'NW'}), content_type='application/json')
+        self.assertEqual(antwort.json()['bundesland'], 'NW')
+        antwort = self.client.post(url, json.dumps({'bundesland': 'XX'}), content_type='application/json')
+        self.assertEqual(antwort.status_code, 400)
+        antwort = self.client.post(url, json.dumps({'bundesland': ''}), content_type='application/json')
+        self.assertEqual(antwort.json()['bundesland'], '')                # leer = nur bundesweite Feiertage
+
+    def test_einstellungen_zeigen_auswahl(self):
+        antwort = self.client.get(reverse('einstellungen'))
+        self.assertContains(antwort, 'id="state_select_einstellungen"')
+        self.assertContains(antwort, '<option value="TH">Thüringen</option>')
+
+
+class KalenderDemoTests(TestCase):
+    def test_demo_ohne_anmeldung_mit_beispielterminen(self):
+        antwort = self.client.get(reverse('kalender_demo'))
+        self.assertEqual(antwort.status_code, 200)
+        self.assertEqual(antwort['X-Frame-Options'], 'SAMEORIGIN')
+        self.assertContains(antwort, 'body_demo_base')
+        self.assertContains(antwort, '"demo": true')
+        self.assertContains(antwort, 'Geburtstag Lena')
+        self.assertNotContains(antwort, 'nav_links_base')
+        self.assertNotContains(antwort, reverse('aufgaben_api'))              # ohne URL wird nichts gespeichert
+
+    def test_demo_zeigt_nie_echte_daten(self):
+        anna = User.objects.create_user('anna', 'anna@example.com', 'pw-12345678')
+        anna.kalender_eintraege.create(cid='x1', typ='event', titel='Geheimer Termin', datum='2026-12-20',
+                                       datum_ende='2026-12-20')
+        self.client.force_login(anna)
+        antwort = self.client.get(reverse('kalender_demo'))
+        self.assertNotContains(antwort, 'Geheimer Termin')
+        self.assertContains(antwort, 'Geburtstag Lena')
+
+    def test_tools_bettet_echten_kalender_ein(self):
+        antwort = self.client.get(reverse('tools'))
+        self.assertContains(antwort, f'src="{reverse("kalender_demo")}"')
+        self.assertNotContains(antwort, 'cal_grid_tools')                     # alter Nachbau ist weg
+
+
+class PreisKontaktTests(TestCase):
+    def test_preisseite(self):
+        antwort = self.client.get(reverse('preis'))
+        self.assertContains(antwort, 'amount_preis">0 €')
+        self.assertContains(antwort, 'id="faq_preis"')
+        self.assertContains(antwort, 'vieazy_logo_wolke.png')
+
+    def test_kontaktseite(self):
+        antwort = self.client.get(reverse('kontakt'))
+        self.assertContains(antwort, 'class="layout_kontakt"')
+        self.assertContains(antwort, 'name="thema" value="Fehler"')
+        self.assertContains(antwort, 'js/kontakt.js')
+        self.assertContains(antwort, f'{reverse("preis")}#faq_preis')

@@ -3,6 +3,11 @@
 
 {% block title %}Ordner - vieazy{% endblock %}
 
+{# Demo (tools/ordner-demo/, im iframe der Tools-Seite): ohne Navbar und Footer, Daten aus core/demo.py #}
+{% block body_class %}{% if demo_ordner %}body_demo_base{% endif %}{% endblock %}
+{% block nav %}{% if not demo_ordner %}{{ block.super }}{% endif %}{% endblock %}
+{% block footer %}{% if not demo_ordner %}{{ block.super }}{% endif %}{% endblock %}
+
 {% block content %}
 
 <div class="page_base" id="page_ordner" data-quick-url="{% url 'schnellnotizen_api' %}">

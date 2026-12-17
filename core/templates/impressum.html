@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+
+{% block title %}Impressum - vieazy{% endblock %}
+
+{% block content %}
+
+<div class="page_base page_narrow_base" id="page_impressum">
+    <article class="card_base legal_card_base">
+        <h1 class="legal_title_base">Impressum</h1>
+
+        <h2 class="legal_heading_base">Angaben gemäß § 5 DDG</h2>
+        {% include 'partials/anbieter_base.html' %}
+
+        <h2 class="legal_heading_base">Kontakt</h2>
+        <p>
+            E-Mail: {% if anbieter.email %}<a href="mailto:{{ anbieter.email }}" class="legal_link_base">{{ anbieter.email }}</a>{% else %}<span class="legal_missing_base">[bitte eintragen: E-Mail-Adresse]</span>{% endif %}<br>
+            {% if anbieter.telefon %}Telefon: {{ anbieter.telefon }}<br>{% endif %}
+            Kontaktformular: <a href="{% url 'kontakt' %}" class="legal_link_base">vieazy – Kontakt</a>
+        </p>
+
+        <h2 class="legal_heading_base">Verbraucherstreitbeilegung</h2>
+        <p>
+            Wir sind nicht bereit und nicht verpflichtet, an Streitbeilegungsverfahren vor einer
+            Verbraucherschlichtungsstelle teilzunehmen.
+        </p>
+
+        <p class="legal_stand_base">Stand: {{ anbieter.stand }}</p>
+    </article>
+</div>
+
+{% endblock %}

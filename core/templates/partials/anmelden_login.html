@@ -69,6 +69,10 @@
                        value="{{ register_form.email.value|default:'' }}" maxlength="254" autocomplete="email" required>
             </div>
 
+            <p class="legal_hint_login">
+                Mit „Konto erstellen“ akzeptierst du die <a href="{% url 'agb' %}" target="_blank">AGB</a>.
+                Wie wir mit deinen Daten umgehen, steht in der <a href="{% url 'datenschutz' %}" target="_blank">Datenschutzerklärung</a>.
+            </p>
             <button type="submit" class="button_neon_base button_wide_base">Konto erstellen</button>
         </form>
     </div>

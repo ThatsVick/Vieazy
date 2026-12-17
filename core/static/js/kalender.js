@@ -3,6 +3,9 @@
    -------------------------------------------------------------------------------------------------------
    Nutzt window.VZ aus notizen_base.js (Notizen, Notiz-Zeilen) und aufgaben_base.js (Einträge + Kanban).
    Aufgaben, die hier angelegt werden, erscheinen automatisch als Karte im Kanban.
+   Gesetzliche Feiertage (Deutschland, Bundesland aus den Einstellungen) und besondere Tage (Heiligabend, Silvester,
+   Valentinstag …) stehen klein an der Tageszahl – nur Feiertage bekommen den Kreis. Sie werden nur berechnet und
+   angezeigt, nicht gespeichert, und sind keine Einträge.
 ======================================================================================================= */
 
 (function () {
@@ -37,6 +40,134 @@
     let entries = tasks.loadEntries();
 
     function saveEntries() { tasks.saveEntries(entries); }
+
+    // =====================================================================================================
+    //                                      Feiertage (Deutschland)
+    // =====================================================================================================
+    // Bundesland aus dem Profil (Einstellungen), leer = nur bundesweite Feiertage.
+    // Bewegliche Feiertage hängen am Ostersonntag (Osterformel für den gregorianischen Kalender).
+
+    const STATE = ((window.VZ.data && window.VZ.data.profil) || {}).bundesland || "";
+
+    function easterSunday(year) {
+        const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+        const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+        const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+        const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+        const n = h + l - 7 * m + 114;
+        return new Date(year, Math.floor(n / 31) - 1, (n % 31) + 1);
+    }
+
+    const fromEaster = (year, days) => { const d = easterSunday(year); d.setDate(d.getDate() + days); return d; };
+
+    // Buß- und Bettag: Mittwoch vor dem 23. November
+    function repentanceDay(year) {
+        const d = new Date(year, 10, 22);
+        while (d.getDay() !== 3) d.setDate(d.getDate() - 1);
+        return d;
+    }
+
+    // [Name, Datum im Jahr, Bundesländer (fehlt = bundesweit; "XX:JJJJ" = dort erst ab diesem Jahr)]
+    const HOLIDAYS = [
+        ["Neujahr", y => new Date(y, 0, 1)],
+        ["Heilige Drei Könige", y => new Date(y, 0, 6), "BW BY ST"],
+        ["Frauentag", y => new Date(y, 2, 8), "BE:2019 MV:2023"],
+        ["Karfreitag", y => fromEaster(y, -2)],
+        ["Ostersonntag", y => fromEaster(y, 0), "BB"],
+        ["Ostermontag", y => fromEaster(y, 1)],
+        ["Tag der Arbeit", y => new Date(y, 4, 1)],
+        ["Christi Himmelfahrt", y => fromEaster(y, 39)],
+        ["Pfingstsonntag", y => fromEaster(y, 49), "BB"],
+        ["Pfingstmontag", y => fromEaster(y, 50)],
+        ["Fronleichnam", y => fromEaster(y, 60), "BW BY HE NW RP SL"],
+        ["Mariä Himmelfahrt", y => new Date(y, 7, 15), "SL"],
+        ["Mariä Himmelfahrt (regional)", y => new Date(y, 7, 15), "BY"],
+        ["Weltkindertag", y => new Date(y, 8, 20), "TH:2019"],
+        ["Tag der Deutschen Einheit", y => new Date(y, 9, 3)],
+        ["Reformationstag", y => new Date(y, 9, 31), "BB MV SN ST TH HB:2018 HH:2018 NI:2018 SH:2018"],
+        ["Allerheiligen", y => new Date(y, 10, 1), "BW BY NW RP SL"],
+        ["Buß- und Bettag", y => repentanceDay(y), "SN"],
+        ["1. Weihnachtstag", y => new Date(y, 11, 25)],
+        ["2. Weihnachtstag", y => new Date(y, 11, 26)],
+    ];
+
+    // n-ter Wochentag (0 = Sonntag) eines Monats; n = -1: der letzte
+    function nthWeekday(year, month, weekday, n) {
+        if (n > 0) {
+            const d = new Date(year, month, 1);
+            d.setDate(1 + (weekday - d.getDay() + 7) % 7 + (n - 1) * 7);
+            return d;
+        }
+        const d = new Date(year, month + 1, 0);
+        d.setDate(d.getDate() - (d.getDay() - weekday + 7) % 7);
+        return d;
+    }
+
+    // 4. Advent: letzter Sonntag vor dem 25. Dezember – die anderen Advente und Totensonntag zählen von dort zurück
+    function sundayOnOrBefore(d) { while (d.getDay() !== 0) d.setDate(d.getDate() - 1); return d; }
+    const fourthAdvent = (year) => sundayOnOrBefore(new Date(year, 11, 24));
+    const fromAdvent = (year, weeks) => { const d = fourthAdvent(year); d.setDate(d.getDate() - weeks * 7); return d; };
+
+    // Besondere Tage: kein Feiertag (kein Kreis um die Zahl), nur der Name. Ist der Tag im eigenen Bundesland ein
+    // gesetzlicher Feiertag mit demselben Namen (z. B. Ostersonntag in Brandenburg), erscheint er nur dort.
+    const SPECIAL_DAYS = [
+        ["Valentinstag", y => new Date(y, 1, 14)],
+        ["Weiberfastnacht", y => fromEaster(y, -52)],
+        ["Rosenmontag", y => fromEaster(y, -48)],
+        ["Faschingsdienstag", y => fromEaster(y, -47)],
+        ["Aschermittwoch", y => fromEaster(y, -46)],
+        ["Frauentag", y => new Date(y, 2, 8)],
+        ["Palmsonntag", y => fromEaster(y, -7)],
+        ["Gründonnerstag", y => fromEaster(y, -3)],
+        ["Karsamstag", y => fromEaster(y, -1)],
+        ["Ostersonntag", y => fromEaster(y, 0)],
+        ["Muttertag", y => nthWeekday(y, 4, 0, 2)],
+        ["Pfingstsonntag", y => fromEaster(y, 49)],
+        ["Erntedankfest", y => nthWeekday(y, 9, 0, 1)],
+        ["Halloween", y => new Date(y, 9, 31)],
+        ["St. Martin", y => new Date(y, 10, 11)],
+        ["Volkstrauertag", y => fromAdvent(y, 5)],
+        ["Totensonntag", y => fromAdvent(y, 4)],
+        ["1. Advent", y => fromAdvent(y, 3)],
+        ["2. Advent", y => fromAdvent(y, 2)],
+        ["3. Advent", y => fromAdvent(y, 1)],
+        ["4. Advent", y => fourthAdvent(y)],
+        ["Nikolaus", y => new Date(y, 11, 6)],
+        ["Heiligabend", y => new Date(y, 11, 24)],
+        ["Silvester", y => new Date(y, 11, 31)],
+        // Zuletzt: fällt sie mit einem Festtag zusammen (z. B. Palmsonntag), steht der Festtag vorn
+        ["Zeitumstellung (Sommerzeit)", y => nthWeekday(y, 2, 0, -1)],
+        ["Zeitumstellung (Winterzeit)", y => nthWeekday(y, 9, 0, -1)],
+    ];
+
+    const appliesHere = (states, year) => !states || states.split(" ").some(token => {
+        const [state, since] = token.split(":");
+        return state === STATE && (!since || year >= Number(since));
+    });
+
+    const dayCache = new Map();     // Jahr -> Map(ISO-Datum -> { names: [...], holiday: bool })
+
+    // Feiertage und besondere Tage eines Datums: { name: "Heiligabend" | "Tag der Arbeit · Christi Himmelfahrt",
+    // holiday: true = gesetzlicher Feiertag } – oder null
+    function specialDayOn(iso) {
+        const year = Number(iso.slice(0, 4));
+        if (!dayCache.has(year)) {
+            const map = new Map();
+            const add = (name, date, holiday) => {
+                const key = toIso(date);
+                const day = map.get(key) || { names: [], holiday: false };
+                if (day.names.includes(name)) return;                  // schon als Feiertag drin (z. B. Ostersonntag in BB)
+                day.names.push(name);                                   // Feiertage kommen zuerst dran -> stehen vorn
+                day.holiday = day.holiday || holiday;
+                map.set(key, day);
+            };
+            HOLIDAYS.forEach(([name, dateOf, states]) => { if (appliesHere(states, year)) add(name, dateOf(year), true); });
+            SPECIAL_DAYS.forEach(([name, dateOf]) => add(name, dateOf(year), false));
+            dayCache.set(year, map);
+        }
+        const day = dayCache.get(year).get(iso);
+        return day ? { name: day.names.join(" · "), holiday: day.holiday } : null;
+    }
 
     // =====================================================================================================
     //                                      Daten pro Tag
@@ -141,6 +272,7 @@
     function createDayCell(date, inMonth) {
         const iso = toIso(date);
         const markers = markersOn(iso);
+        const special = specialDayOn(iso);
 
         const cell = el("button", "day_kalender");
         cell.type = "button";
@@ -149,8 +281,13 @@
         if (iso === selectedIso) cell.classList.add("day_selected_kalender");
         if (markers.some(m => m.important)) cell.classList.add("day_has_important_kalender");
         if (date.getDay() === 0 || date.getDay() === 6) cell.classList.add("day_weekend_kalender");
+        if (special && special.holiday) cell.classList.add("day_holiday_kalender");
 
-        cell.appendChild(el("span", "day_number_kalender", String(date.getDate())));
+        // Tageszahl, bei Feiertagen/besonderen Tagen klein der Name daneben (gleiche Zeile -> Einträge bleiben, wo sie sind)
+        const head = el("span", "day_head_kalender");
+        head.appendChild(el("span", "day_number_kalender", String(date.getDate())));
+        if (special) head.appendChild(el("span", "holiday_kalender", special.name));
+        cell.appendChild(head);
 
         // Punkte nur für Einträge ohne Balken
         const dots = markers.filter(m => !(m.id !== undefined && lanes.has(String(m.id)) && lanes.get(String(m.id)) < MAX_LANES));
@@ -170,9 +307,9 @@
         if (spans) cell.appendChild(spans);
 
         // Tooltip mit allen Einträgen des Tages
-        cell.title = markers.length
-            ? markers.map(m => `${TYPE_INFO[m.type].label}: ${m.title}`).join("\n")
-            : formatLongDate(iso);
+        const tip = markers.map(m => `${TYPE_INFO[m.type].label}: ${m.title}`);
+        if (special) tip.unshift(`${special.holiday ? "Feiertag" : "Besonderer Tag"}: ${special.name}`);
+        cell.title = tip.length ? tip.join("\n") : formatLongDate(iso);
 
         cell.addEventListener("click", () => selectDay(iso));
         cell.addEventListener("dblclick", () => openEntryModal(null, iso));

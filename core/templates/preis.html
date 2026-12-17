@@ -6,34 +6,88 @@
 {% block content %}
 
 <div class="page_base page_narrow_base" id="page_preis">
-
     <header class="header_preis">
+        <span class="badge_base badge_preis"><i class="fas fa-rocket"></i>&nbsp; Early Access</span>
         <h1 class="title_preis">Aktuell komplett kostenlos</h1>
-        <p class="subtitle_preis"><s>Für nur 2,99 € monatlich, ohne Zusatzkosten</s></p>
+        <p class="subtitle_preis">Alle Funktionen, keine Werbung, keine versteckten Kosten.</p>
     </header>
 
-    <section class="card_base card_preis">
-        <div class="inner_preis">
-            <!-- Links: Preis & Button -->
-            <div class="left_preis">
-                <div class="price_preis">
-                    <span class="amount_preis"><s>2,99 €</s></span>
-                    <span class="period_preis">/ Monat</span>
+    <!-- Preiskarte, dahinter das Wolken-Logo als blasses Wasserzeichen -->
+    <div class="stage_preis">
+        <img src="{% static 'image/vieazy_logo_wolke.png' %}" alt="" class="watermark_preis" aria-hidden="true">
+
+        <section class="card_base card_preis">
+            <div class="inner_preis">
+                <!-- Links: Preis & Button -->
+                <div class="left_preis">
+                    <div class="price_preis">
+                        <span class="amount_preis">0 €</span>
+                        <span class="period_preis">/ Monat</span>
+                    </div>
+                    <p class="old_price_preis">statt <s>2,99 €</s> im Monat</p>
+                    <a href="{% url 'login' %}" class="button_neon_base button_wide_base">Jetzt kostenlos starten</a>
                 </div>
-                <a href="{% url 'login' %}" class="button_neon_base button_wide_base">Jetzt starten</a>
+
+                <!-- Rechts: Funktionen -->
+                <ul class="features_preis">
+                    <li>
+                        <span class="card_icon_base"><i class="fas fa-gauge-high"></i></span>
+                        <span><strong>Dashboard</strong>Dein Startpunkt mit Terminen, Aufgaben, Wetter und mehr – Widgets frei anordnen.</span>
+                    </li>
+                    <li>
+                        <span class="card_icon_base"><i class="fas fa-chalkboard"></i></span>
+                        <span><strong>Noteboard</strong>Beliebig viele Whiteboards und Mitschriften – mit Text, Formen und Bildern.</span>
+                    </li>
+                    <li>
+                        <span class="card_icon_base"><i class="fas fa-calendar-days"></i></span>
+                        <span><strong>Kalender</strong>Termine, Aufgaben und Feiertage auf einen Blick.</span>
+                    </li>
+                    <li>
+                        <span class="card_icon_base"><i class="fas fa-table-columns"></i></span>
+                        <span><strong>Kanban</strong>Aufgaben in eigenen Spalten – verknüpft mit dem Kalender.</span>
+                    </li>
+                    <li>
+                        <span class="card_icon_base"><i class="fas fa-folder-open"></i></span>
+                        <span><strong>Ordner</strong>Alle Notizen übersichtlich an einem Ort, automatisch archiviert.</span>
+                    </li>
+                    <li>
+                        <span class="card_icon_base"><i class="fas fa-user-group"></i></span>
+                        <span><strong>Freunde</strong>Freunde per UserID hinzufügen und Notizen miteinander teilen.</span>
+                    </li>
+                </ul>
             </div>
+            <p class="note_preis"><i class="fas fa-shield-heart"></i>&nbsp; Kein Abo – einfach loslegen.</p>
+        </section>
+    </div>
 
-            <!-- Rechts: Funktionen -->
-            <ul class="features_preis">
-                <li><span class="check_preis">✓</span><span><strong>Notizen &amp; Whiteboards:</strong> Beliebig viele Boards und Mitschriften.</span></li>
-                <li><span class="check_preis">✓</span><span><strong>Kalender:</strong> Terminplanung und Organisation ohne Einschränkungen.</span></li>
-                <li><span class="check_preis">✓</span><span><strong>Kanban:</strong> Aufgaben in eigenen Spalten organisieren – verknüpft mit dem Kalender.</span></li>
-                <li><span class="check_preis">✓</span><span><strong>Ordner-Manager:</strong> Alles übersichtlich an einem zentralen Ort gebündelt.</span></li>
-                <li><span class="check_preis">✓</span><span><strong>Monatlich kündbar:</strong> Maximale Flexibilität ohne lange Vertragsbindung.</span></li>
-            </ul>
-        </div>
+    <!-- Häufige Fragen (aufklappbar, ohne JS) -->
+    <section class="faq_preis" id="faq_preis">
+        <h2 class="faq_title_preis">Häufige Fragen</h2>
 
-        <p class="note_preis">Der Preis bleibt! Es fallen keine Zusatzkosten für dich an.</p>
+        <details class="card_base faq_item_preis">
+            <summary>Bleibt vieazy kostenlos?</summary>
+            <p>Solange vieazy im Early Access ist, ja – mit allen Funktionen. Sollte sich das einmal ändern, erfährst du es
+                rechtzeitig vorher, und nichts passiert ohne deine ausdrückliche Zustimmung.</p>
+        </details>
+
+        <details class="card_base faq_item_preis">
+            <summary>Was passiert, wenn es später etwas kostet?</summary>
+            <p>Dann entscheidest du selbst, ob du weitermachen möchtest. Ein Abo entsteht nie automatisch, und deine
+                Notizen kannst du jederzeit über „Notiz herunterladen“ sichern.</p>
+        </details>
+
+        <details class="card_base faq_item_preis">
+            <summary>Was passiert mit meinen Daten?</summary>
+            <p>Deine Notizen, Termine und Boards gehören dir. Sie werden nur gespeichert, damit du sie nutzen kannst –
+                keine Werbung, kein Tracking, kein Verkauf an Dritte. Alles Weitere steht in der
+                <a href="{% url 'datenschutz' %}">Datenschutzerklärung</a>.</p>
+        </details>
+
+        <details class="card_base faq_item_preis">
+            <summary>Kann ich mein Konto löschen?</summary>
+            <p>Ja, jederzeit und ohne Frist: Schreib uns einfach über das <a href="{% url 'kontakt' %}">Kontaktformular</a>.
+                Dann werden dein Konto und alle deine Inhalte gelöscht.</p>
+        </details>
     </section>
 </div>
 

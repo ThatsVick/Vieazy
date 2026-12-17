@@ -1,0 +1,167 @@
+{% extends 'base.html' %}
+
+{% block title %}Datenschutzerklärung - vieazy{% endblock %}
+
+{% block content %}
+
+<div class="page_base page_narrow_base" id="page_datenschutz">
+    <article class="card_base legal_card_base">
+        <h1 class="legal_title_base">Datenschutzerklärung</h1>
+        <p>
+            Hier erfährst du, welche personenbezogenen Daten bei der Nutzung von vieazy verarbeitet werden, wozu und auf
+            welcher Rechtsgrundlage. Kurz gesagt: vieazy zeigt keine Werbung, nutzt keine Analyse- oder Tracking-Werkzeuge
+            und verkauft oder vermietet keine Daten.
+        </p>
+
+        <h2 class="legal_heading_base">1. Verantwortlicher</h2>
+        <p>Verantwortlich im Sinne der Datenschutz-Grundverordnung (DSGVO) ist:</p>
+        {% include 'partials/anbieter_base.html' %}
+        <p>
+            E-Mail: {% if anbieter.email %}<a href="mailto:{{ anbieter.email }}" class="legal_link_base">{{ anbieter.email }}</a>{% else %}<span class="legal_missing_base">[bitte eintragen: E-Mail-Adresse]</span>{% endif %}
+        </p>
+
+        <h2 class="legal_heading_base">2. Hosting und Server-Logfiles</h2>
+        <p>
+            vieazy läuft auf Servern von:
+            {% if anbieter.hosting %}{{ anbieter.hosting }}{% else %}<span class="legal_missing_base">[bitte eintragen: Hosting-Anbieter mit Anschrift]</span>{% endif %}.
+            Mit dem Hosting-Anbieter besteht ein Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO); er verarbeitet die Daten
+            nur nach unserer Weisung.
+        </p>
+        <p>
+            Bei jedem Aufruf speichert der Server automatisch: IP-Adresse, Datum und Uhrzeit, aufgerufene Adresse,
+            HTTP-Statuscode, übertragene Datenmenge sowie die Angaben deines Browsers (Browsertyp, Betriebssystem).
+            Das ist nötig, um die Seite auszuliefern, Fehler zu finden und Angriffe abzuwehren. Rechtsgrundlage ist unser
+            berechtigtes Interesse an einem sicheren und stabilen Betrieb (Art. 6 Abs. 1 lit. f DSGVO). Die Logfiles werden
+            nach spätestens {{ anbieter.log_tage }} Tagen gelöscht, außer ein konkreter Vorfall muss länger untersucht werden.
+        </p>
+
+        <h2 class="legal_heading_base">3. Benutzerkonto</h2>
+        <p>
+            Für die Registrierung brauchen wir einen Benutzernamen, deine E-Mail-Adresse und ein Passwort. Das Passwort
+            wird nur als kryptografischer Hash gespeichert, wir können es also nicht lesen. Ohne diese Angaben ist kein Konto
+            und damit keine Nutzung möglich. Rechtsgrundlage ist die Erfüllung des Nutzungsvertrags
+            (Art. 6 Abs. 1 lit. b DSGVO, siehe <a href="{% url 'agb' %}" class="legal_link_base">AGB</a>).
+        </p>
+        <p>
+            Aus deinem Benutzernamen entsteht deine UserID (zum Beispiel <em>name#0007</em>). Andere Nutzer sehen sie nur,
+            wenn ihr euch eine Freundschaftsanfrage schickt oder befreundet seid (siehe Abschnitt 5).
+        </p>
+
+        <h2 class="legal_heading_base">4. Deine Inhalte</h2>
+        <p>
+            Gespeichert wird, was du in vieazy anlegst: Notizen mit Text, Whiteboard-Elementen und Bildern, Ordner,
+            Schnellnotizen, Kalendereinträge, Kanban-Karten und -Spalten, dein Profilbild, die Stadt für die Wetteranzeige, dein Bundesland für die Feiertage im Kalender,
+            die Anordnung deines Dashboards und die Anzahl erledigter Aufgaben. Diese Daten sind nur für dich sichtbar, auch
+            Bilder werden nur an dein eigenes Konto ausgeliefert. Wir sehen uns deine Inhalte nicht an, außer du bittest uns
+            darum (zum Beispiel bei einem Fehler) oder wir sind gesetzlich dazu verpflichtet. Rechtsgrundlage ist
+            Art. 6 Abs. 1 lit. b DSGVO.
+        </p>
+        <p>
+            Was du speicherst, entscheidest du selbst. Bitte bedenke das bei besonders sensiblen Daten (zum Beispiel zu
+            Gesundheit) oder bei Daten über andere Personen.
+        </p>
+
+        <h2 class="legal_heading_base">5. Freunde und geteilte Notizen</h2>
+        <p>
+            Über die UserID kannst du anderen Nutzern eine Freundschaftsanfrage schicken. Befreundete Nutzer sehen deine
+            UserID und seit wann ihr befreundet seid, aber weder deine E-Mail-Adresse noch dein Profilbild.
+        </p>
+        <p>
+            Teilst du eine Notiz, erhält die Empfängerin bzw. der Empfänger eine Kopie davon (Text, Whiteboard und Bilder)
+            zusammen mit deiner UserID als Absender. Diese Kopie gehört dann zum Konto der empfangenden Person und bleibt
+            dort auch, wenn du deine eigene Notiz später löschst. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
+        </p>
+
+        <h2 class="legal_heading_base">6. Cookies und Speicher im Browser</h2>
+        <p>vieazy verwendet nur Cookies und Browserspeicher, die für den Dienst technisch nötig sind:</p>
+        <ul class="legal_list_base">
+            <li><strong>sessionid</strong> (Cookie): hält dich angemeldet, bis du dich abmeldest, längstens zwei Wochen.</li>
+            <li><strong>csrftoken</strong> (Cookie): schützt Formulare vor gefälschten Anfragen von fremden Seiten, bis zu ein Jahr.</li>
+            <li>
+                <strong>noteboard_draft</strong> (lokaler Speicher deines Browsers): sichert eine noch nicht gespeicherte
+                Notiz als Entwurf, damit bei einem Absturz nichts verloren geht. Er wird gelöscht, sobald du die Notiz
+                speicherst oder verwirfst.
+            </li>
+            <li><strong>noteboard_spell</strong> (lokaler Speicher): merkt sich die Sprache der Rechtschreibprüfung.</li>
+        </ul>
+        <p>
+            Ältere Versionen von vieazy haben Daten nur im Browser gespeichert. Findet vieazy solche Daten, werden sie einmalig
+            in dein Konto übernommen und danach aus dem Browser gelöscht.
+        </p>
+        <p>
+            Für diese technisch notwendigen Speicherungen ist keine Einwilligung nötig (§ 25 Abs. 2 Nr. 2 TDDDG); die
+            weitere Verarbeitung beruht auf Art. 6 Abs. 1 lit. b DSGVO. Deshalb gibt es auch kein Cookie-Banner.
+        </p>
+
+        <h2 class="legal_heading_base">7. Wetteranzeige (Open-Meteo)</h2>
+        <p>
+            Das Dashboard zeigt das Wetter für die Stadt aus deinen Einstellungen. Dafür ruft dein Browser die Wetterdaten
+            direkt bei Open-Meteo ab (Open-Meteo, Patrick Zippenfenig, Schweiz). Dabei werden der Name der Stadt und – technisch
+            bedingt – deine IP-Adresse an Open-Meteo übertragen. Dasselbe passiert, wenn du in den Einstellungen eine Stadt
+            suchst. Nach eigener Aussage speichert Open-Meteo keine Daten seiner Nutzer
+            (<a href="https://open-meteo.com/en/terms" class="legal_link_base" target="_blank" rel="noopener">Bedingungen von Open-Meteo</a>).
+        </p>
+        <p>
+            Für die Schweiz hat die EU-Kommission ein angemessenes Datenschutzniveau festgestellt (Angemessenheitsbeschluss).
+            Open-Meteo betreibt Server in Europa und Nordamerika; eine Verarbeitung in Nordamerika lässt sich deshalb nicht
+            ausschließen. Rechtsgrundlage ist unser berechtigtes Interesse, dir eine aktuelle Wetteranzeige ohne eigenen
+            Wetterdienst anzubieten (Art. 6 Abs. 1 lit. f DSGVO).
+        </p>
+
+        <h2 class="legal_heading_base">8. Kontakt</h2>
+        <p>
+            Schreibst du uns über das Kontaktformular oder per E-Mail, verarbeiten wir deinen Namen, deine E-Mail-Adresse und
+            deine Nachricht, um dein Anliegen zu bearbeiten. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO, wenn es um dein
+            Konto geht, sonst unser berechtigtes Interesse an der Beantwortung (Art. 6 Abs. 1 lit. f DSGVO). Die Daten werden
+            gelöscht, wenn das Anliegen erledigt ist und keine gesetzliche Aufbewahrungspflicht besteht.
+        </p>
+
+        <h2 class="legal_heading_base">9. Empfänger</h2>
+        <p>
+            Deine Daten erhalten nur: der Hosting-Anbieter als Auftragsverarbeiter (Abschnitt 2), Open-Meteo für die
+            Wetteranzeige (Abschnitt 7) und die Personen, mit denen du selbst Notizen teilst (Abschnitt 5). Darüber hinaus
+            geben wir Daten nur weiter, wenn wir gesetzlich dazu verpflichtet sind.
+        </p>
+
+        <h2 class="legal_heading_base">10. Speicherdauer</h2>
+        <p>
+            Deine Konto- und Inhaltsdaten speichern wir, solange dein Konto besteht. Löschst du einzelne Inhalte (zum Beispiel
+            eine Notiz), werden sie samt Bildern sofort entfernt. Nach Ende des Vertrags (§ 9 der
+            <a href="{% url 'agb' %}" class="legal_link_base">AGB</a>) löschen wir dein Konto mit allen Inhalten, soweit keine
+            gesetzliche Pflicht zur Aufbewahrung besteht. Für Logfiles, Cookies und Browserspeicher gelten die Fristen in den
+            Abschnitten 2 und 6.
+        </p>
+
+        <h2 class="legal_heading_base">11. Deine Rechte</h2>
+        <p>Du hast gegenüber uns jederzeit das Recht auf:</p>
+        <ul class="legal_list_base">
+            <li>Auskunft über die Daten, die wir über dich verarbeiten (Art. 15 DSGVO),</li>
+            <li>Berichtigung falscher Daten (Art. 16 DSGVO),</li>
+            <li>Löschung deiner Daten (Art. 17 DSGVO),</li>
+            <li>Einschränkung der Verarbeitung (Art. 18 DSGVO),</li>
+            <li>Datenübertragbarkeit, also Herausgabe deiner Daten in einem gängigen Format (Art. 20 DSGVO).</li>
+        </ul>
+        <p>
+            Schreib uns dafür einfach eine E-Mail an die Adresse in Abschnitt 1. Außerdem kannst du dich bei einer
+            Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO), zum Beispiel bei der Behörde deines Bundeslandes.
+        </p>
+
+        <h2 class="legal_heading_base">12. Widerspruchsrecht</h2>
+        <p>
+            <strong>
+                Soweit wir Daten auf Grundlage unseres berechtigten Interesses verarbeiten (Art. 6 Abs. 1 lit. f DSGVO, hier:
+                Server-Logfiles, Wetteranzeige, Kontaktanfragen), kannst du dieser Verarbeitung aus Gründen, die sich aus deiner
+                besonderen Situation ergeben, jederzeit widersprechen (Art. 21 DSGVO). Wir verarbeiten die Daten dann nicht
+                mehr, es sei denn, wir können zwingende schutzwürdige Gründe nachweisen, die deine Interessen überwiegen, oder
+                die Verarbeitung dient der Geltendmachung, Ausübung oder Verteidigung von Rechtsansprüchen.
+            </strong>
+        </p>
+
+        <h2 class="legal_heading_base">13. Keine automatisierten Entscheidungen</h2>
+        <p>Wir treffen keine automatisierten Entscheidungen und erstellen keine Profile im Sinne von Art. 22 DSGVO.</p>
+
+        <p class="legal_stand_base">Stand: {{ anbieter.stand }}</p>
+    </article>
+</div>
+
+{% endblock %}

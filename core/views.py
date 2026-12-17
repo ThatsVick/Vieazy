@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.shortcuts import render, redirect
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
@@ -5,7 +6,9 @@ from django.contrib.auth.views import LoginView
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 
 from .api import nutzerdaten
+from .demo import kalender_demo_daten, ordner_demo_daten
 from .forms import RegistrierenForm
+from .models import BUNDESLAENDER
 
 def index(request):
     if request.user.is_authenticated:
@@ -20,11 +23,35 @@ def tools(request):
 def noteboard_demo_view(request):
     return render(request, 'noteboard.html', {'demo_noteboard': True})
 
+# Echte Ordner-Seite im Demo-Modus mit Beispieldaten (core/demo.py) – speichert nichts, auch nicht für Angemeldete
+@xframe_options_sameorigin
+def ordner_demo_view(request):
+    return render(request, 'ordner.html', {'demo_ordner': True, 'nutzerdaten': ordner_demo_daten()})
+
+# Echter Kalender im Demo-Modus mit Beispielterminen (core/demo.py) – zeigt auch Feiertage und besondere Tage
+@xframe_options_sameorigin
+def kalender_demo_view(request):
+    return render(request, 'kalender.html', {'demo_kalender': True, 'nutzerdaten': kalender_demo_daten()})
+
 def preis(request):
     return render(request, 'preis.html')
 
 def kontakt(request):
-    return render(request, 'kontakt.html')
+    return render(request, 'kontakt.html', {'anbieter': settings.ANBIETER})
+
+# --- Rechtliches (Footer): Angaben zum Anbieter stehen in settings.ANBIETER ---
+
+def impressum(request):
+    return render(request, 'impressum.html', {'anbieter': settings.ANBIETER})
+
+def haftungsausschluss(request):
+    return render(request, 'haftungsausschluss.html', {'anbieter': settings.ANBIETER})
+
+def agb(request):
+    return render(request, 'agb.html', {'anbieter': settings.ANBIETER})
+
+def datenschutz(request):
+    return render(request, 'datenschutz.html', {'anbieter': settings.ANBIETER})
 
 # --- Anmelden & Registrieren (Pop-up aus partials/anmelden_login.html) ---
 
@@ -54,8 +81,8 @@ def registrieren_view(request):
 # Jede Seite bekommt alle Daten des Benutzers eingebettet (base.html -> JSON "nutzerdaten_base"),
 # gespeichert wird über die API (api.py).
 
-def _vip(request, template):
-    return render(request, template, {'nutzerdaten': nutzerdaten(request.user)})
+def _vip(request, template, **extra):
+    return render(request, template, {'nutzerdaten': nutzerdaten(request.user), **extra})
 
 @login_required
 def dashboard_view(request):
@@ -79,4 +106,4 @@ def kalender_view(request):
 
 @login_required
 def einstellungen_view(request):
-    return _vip(request, 'einstellungen.html')
+    return _vip(request, 'einstellungen.html', bundeslaender=BUNDESLAENDER)

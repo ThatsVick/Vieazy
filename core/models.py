@@ -76,6 +76,15 @@ class SchnellnotizEntwurf(models.Model):
 #   Profil (Einstellungen, die zum Benutzer gehören – nicht zum Gerät)
 # ---------------------------------------------------------------------------------------------------------
 
+# Bundesländer für die Feiertage im Kalender (Kürzel wie im Kalender-Skript, leer = nur bundesweite Feiertage)
+BUNDESLAENDER = [
+    ('BW', 'Baden-Württemberg'), ('BY', 'Bayern'), ('BE', 'Berlin'), ('BB', 'Brandenburg'), ('HB', 'Bremen'),
+    ('HH', 'Hamburg'), ('HE', 'Hessen'), ('MV', 'Mecklenburg-Vorpommern'), ('NI', 'Niedersachsen'),
+    ('NW', 'Nordrhein-Westfalen'), ('RP', 'Rheinland-Pfalz'), ('SL', 'Saarland'), ('SN', 'Sachsen'),
+    ('ST', 'Sachsen-Anhalt'), ('SH', 'Schleswig-Holstein'), ('TH', 'Thüringen'),
+]
+
+
 class Profil(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='profil')
     stadt = models.CharField(max_length=80, default='Berlin')                 # Wetter im Dashboard
@@ -84,6 +93,7 @@ class Profil(models.Model):
     dashboard_layout = models.JSONField(null=True, blank=True)                # [{ id, x, y, w, h }] – null = Standard
     importiert = models.BooleanField(default=False)                           # Browserdaten (localStorage) schon übernommen?
     aufgaben_erledigt = models.PositiveIntegerField(default=0)               # Über "Fertig – ablegen zum Löschen" gelöscht (Statistik)
+    bundesland = models.CharField(max_length=2, blank=True, default='', choices=BUNDESLAENDER)   # Feiertage im Kalender
 
     class Meta:
         verbose_name = 'Profil'

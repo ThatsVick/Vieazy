@@ -7,51 +7,138 @@
 
 <div class="page_base page_narrow_base" id="page_index">
 
-    <!-- ================= KARUSSELL ================= -->
-    <div class="carousel_index">
-        <button type="button" class="button_neon_base button_square_base" id="prev_btn_index" aria-label="Vorheriges Bild">&#10094;</button>
-
-        <div class="carousel_window_index">
-            <div class="carousel_track_index" id="carousel_track_index">
-                <div class="carousel_slide_index"><img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Feature Vorschau 1" class="carousel_img_index"></div>
-                <div class="carousel_slide_index"><img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Feature Vorschau 2" class="carousel_img_index"></div>
-                <div class="carousel_slide_index"><img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Feature Vorschau 3" class="carousel_img_index"></div>
-                <div class="carousel_slide_index"><img src="{% static 'image/vieazy_logo_komplett.png' %}" alt="VIEAZY Feature Vorschau 4" class="carousel_img_index"></div>
+    <!-- ================= HERO: Text links, kleines Board rechts (baut sich selbst auf, js/index.js) ================= -->
+    <section class="hero_index">
+        <div class="hero_text_index">
+            <h1 class="headline_index">Notizen, Aufgaben und Termine – <span class="accent_index">an einem Ort.</span></h1>
+            <p class="lead_index">
+                Schreib Mitschriften, kleb Zettel daneben, plane im Kanban und behalte im Kalender den Überblick.
+                Alles in einer ruhigen, übersichtlichen Oberfläche.
+            </p>
+            <div class="actions_index">
+                <a href="{% url 'registrieren' %}" class="button_neon_base button_active_base">Kostenlos starten</a>
+                <a href="{% url 'tools' %}" class="button_neon_base"><i class="fas fa-flask"></i>&nbsp; Ohne Anmeldung ausprobieren</a>
             </div>
+            <ul class="trust_index">
+                <li><i class="fas fa-gift"></i>Kostenlos</li>
+                <li><i class="fas fa-ban"></i>Keine Werbung</li>
+                <li><i class="fas fa-user-shield"></i>Kein Tracking</li>
+            </ul>
         </div>
 
-        <button type="button" class="button_neon_base button_square_base" id="next_btn_index" aria-label="Nächstes Bild">&#10095;</button>
-    </div>
+        <div class="board_wrap_index">
+            <div class="board_index" id="board_index" aria-label="Beispiel-Board: Sommerfest planen">
+                <div class="doc_index">
+                    <h3 class="doc_title_index">Sommerfest planen</h3>
+                    <p>Am <mark class="mark_index" id="mark_index">Samstag ab 18 Uhr</mark> im Garten. Jeder bringt etwas mit – die Liste klebt rechts.</p>
+                </div>
 
-    <!-- ================= INTRO ================= -->
-    <section class="card_base intro_index">
-        <h2 class="card_title_base">Was ist Vieazy?</h2>
+                <div class="note_index note_ideas_index" id="note_ideas_index">
+                    <div class="paper_sticky_base"><strong>Ideen</strong><br>• Lichterketten<br>• Playlist<br>• Fotobox</div>
+                </div>
+                <div class="note_index note_shop_index" id="note_shop_index">
+                    <div class="paper_sticky_base"><strong>Einkauf</strong><br>– Getränke<br>– Grillkohle<br>– Servietten</div>
+                </div>
+                <div class="note_index note_date_index">
+                    <div class="paper_sticky_base"><strong>Fr, 17 Uhr</strong><br>Aufbau mit Tom</div>
+                </div>
+
+                <svg class="arrow_layer_index" aria-hidden="true">
+                    <defs>
+                        <marker id="arrowhead_index" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                            <path d="M 0 0 L 10 5 L 0 10 z" fill="#40c9ff"></path>
+                        </marker>
+                    </defs>
+                    <path class="arrow_index" id="arrow_index" marker-end="url(#arrowhead_index)"></path>
+                </svg>
+
+                <p class="hint_index" id="hint_index"><i class="fas fa-hand-pointer"></i>&nbsp; Zieh die Zettel ruhig herum</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= DREI KACHELN mit nachgezeichneten Vorschauen ================= -->
+    <section class="tiles_index">
+        <div class="reveal_index">
+            <article class="card_base tile_index">
+                <div class="shot_index" aria-hidden="true">
+                    <span class="bar_index bar_title_index"></span>
+                    <span class="bar_index"></span>
+                    <span class="bar_index bar_mark_index"></span>
+                    <span class="bar_index bar_short_index"></span>
+                    <span class="bar_index"></span>
+                    <span class="mini_note_index mini_note_pink_index"></span>
+                    <span class="mini_note_index mini_note_yellow_index"></span>
+                    <svg class="mini_arrow_index" viewBox="0 0 60 40"><path d="M 6 6 Q 40 6 50 32"></path><path d="M 43 28 L 50 34 L 53 25"></path></svg>
+                </div>
+                <h2 class="card_title_base">Noteboard</h2>
+                <p>Schreib wie in einem Dokument und kleb Zettel, Pfeile, Formen und Bilder direkt daneben – sie rutschen mit, wenn sich der Text ändert.</p>
+            </article>
+        </div>
+
+        <div class="reveal_index">
+            <article class="card_base tile_index">
+                <div class="shot_index shot_split_index" aria-hidden="true">
+                    <div class="mini_kanban_index">
+                        <div class="mini_col_index">
+                            <span class="mini_card_index"></span>
+                            <span class="mini_card_index mini_card_hot_index"></span>
+                            <span class="mini_card_index"></span>
+                        </div>
+                        <div class="mini_col_index">
+                            <span class="mini_card_index mini_card_cal_index"></span>
+                            <span class="mini_card_index"></span>
+                        </div>
+                        <div class="mini_col_index">
+                            <span class="mini_card_index mini_card_done_index"></span>
+                        </div>
+                    </div>
+                    <div class="mini_cal_index">
+                        <span class="mini_day_index"></span><span class="mini_day_index"></span><span class="mini_day_index mini_day_event_index"></span><span class="mini_day_index"></span><span class="mini_day_index"></span><span class="mini_day_index"></span><span class="mini_day_index"></span>
+                        <span class="mini_day_index"></span><span class="mini_day_index mini_day_task_index"></span><span class="mini_day_index"></span><span class="mini_day_index"></span><span class="mini_day_index mini_day_today_index"></span><span class="mini_day_index"></span><span class="mini_day_index"></span>
+                        <span class="mini_day_index"></span><span class="mini_day_index"></span><span class="mini_day_index"></span><span class="mini_day_index mini_day_event_index"></span><span class="mini_day_index"></span><span class="mini_day_index mini_day_task_index"></span><span class="mini_day_index"></span>
+                        <span class="mini_day_index mini_day_task_index"></span><span class="mini_day_index"></span><span class="mini_day_index"></span><span class="mini_day_index"></span><span class="mini_day_index mini_day_event_index"></span><span class="mini_day_index"></span><span class="mini_day_index"></span>
+                    </div>
+                </div>
+                <h2 class="card_title_base">Kanban &amp; Kalender</h2>
+                <p>Aufgaben aus dem Kalender landen automatisch als Karte im Kanban. Was du dort erledigst, ist auch im Kalender abgehakt.</p>
+            </article>
+        </div>
+
+        <div class="reveal_index">
+            <article class="card_base tile_index">
+                <div class="shot_index" aria-hidden="true">
+                    <div class="mini_folders_index">
+                        <span class="mini_folder_index"><i class="fas fa-folder"></i>Schule</span>
+                        <span class="mini_folder_index"><i class="fas fa-folder"></i>Projekte</span>
+                        <span class="mini_folder_index"><i class="fas fa-folder-open"></i>Privat</span>
+                    </div>
+                    <div class="mini_share_index">
+                        <span class="mini_avatar_index">L</span>
+                        <span>Geteilt mit <strong>lena#0042</strong></span>
+                        <i class="fas fa-paper-plane"></i>
+                    </div>
+                </div>
+                <h2 class="card_title_base">Ordner &amp; Teilen</h2>
+                <p>Sortier deine Notizen in Ordnern und schick sie mit einem Klick an Freunde – samt Whiteboard und Bildern.</p>
+            </article>
+        </div>
+    </section>
+
+    <!-- ================= ÜBER VIEAZY ================= -->
+    <section class="card_base about_index reveal_index">
+        <h2 class="card_title_base">Über Vieazy</h2>
         <p>
             Vieazy ist mein erstes Projekt. Es ist eine All-in-one-Web-Anwendung, die dir dabei hilft, deine alltäglichen Notizen,
             Aufgaben und Termine an einem zentralen Ort zu bündeln. Egal ob strukturierte Mitschriften aus Unterricht und Schulungen,
             visuelle Kanban-Boards für deine Projekte oder ein integrierter Kalender – Vieazy vereint die wichtigsten
             Produktivitäts-Tools unter einer übersichtlichen, benutzerfreundlichen Oberfläche.
         </p>
-        <a href="{% url 'tools' %}" class="button_neon_base intro_btn_index"><i class="fas fa-flask"></i>&nbsp; Tools ausprobieren</a>
     </section>
 </div>
 
 {% endblock %}
 
 {% block extra_js %}
-<script>
-    // Karussell: Pfeile + automatisches Weiterschalten alle 15 Sekunden
-    (function () {
-        const track = document.getElementById("carousel_track_index");
-        const count = track.children.length;
-        let current = 0;
-        const show = (index) => {
-            current = (index + count) % count;
-            track.style.transform = `translateX(-${current * 100}%)`;
-        };
-        document.getElementById("next_btn_index").addEventListener("click", () => show(current + 1));
-        document.getElementById("prev_btn_index").addEventListener("click", () => show(current - 1));
-        setInterval(() => show(current + 1), 15000);
-    })();
-</script>
+<script src="{% static 'js/index.js' %}?v={{ static_version }}"></script>
 {% endblock %}
