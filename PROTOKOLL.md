@@ -18,6 +18,17 @@ Nach jeder Sitzung ergänzen: Datum, was gemacht wurde, was offen bleibt.
 
 ---
 
+## 18.12.2026 – Nur Frage, nichts geändert: Board wird beim Höherziehen von Zetteln breiter
+
+- Ursache gefunden, aber **bewusst nicht behoben** (Nutzer: „erstmal so lassen“): `updateBoardSize()` in
+  `core/static/js/noteboard.js` rechnet den rechten Rand mit `x + Math.max(w, h)`. Hohe Zettel zählen dadurch als breit,
+  das Board bekommt `minWidth` und eine waagerechte Scrollleiste, obwohl rechts nichts liegt.
+- Offen / mögliche Lösung: Ausdehnung über den Drehwinkel berechnen (w·|cos| + h·|sin| um den Mittelpunkt).
+- Zweite Frage: Kopierte Tabellen (z. B. aus Google) verschieben/skalieren? Geht nicht frei: Es gibt keinen Paste-Handler,
+  die Tabelle landet mit Google-Formatierung im Textfluss. Ausweg: in ein Textfeld einfügen (dort fehlt aber das
+  Tabellen-CSS, das gilt nur für `.document_noteboard`). Ideen (vom Nutzer **vorerst zurückgestellt**):
+  1) beim Einfügen Formatierung bereinigen, 2) Tabellen-CSS auch für Textfelder, 3) eigener Element-Typ „Tabelle“.
+
 ## 17.12.2026 – Noteboard: Verrutschen beim Laden, Rand für Textfelder, Mehrfach-Bearbeiten, Hintergrund entfernen
 
 Dateien: `core/static/js/noteboard.js`, `core/static/js/notizen_base.js`, `core/static/css/style.css`,
