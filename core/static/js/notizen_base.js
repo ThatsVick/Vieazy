@@ -267,14 +267,14 @@
         doc.innerHTML = sanitizeHtml(note.content);
         doc.style.width = width + "px";
         if (note.board && note.board.lineHeight) doc.style.lineHeight = note.board.lineHeight;
-        // Notizen im Text: beim Überfahren anzeigen
-        doc.querySelectorAll(".textnote_base").forEach(mark => { mark.title = mark.dataset.note || ""; });
         canvas.appendChild(doc);
 
         [...elements].sort((a, b) => a.z - b.z).forEach(data => {
             const node = createPreviewElement(data);
             if (node) canvas.appendChild(node);
         });
+        // Notizen im Text (Dokument, Notizblätter, Textfelder): beim Überfahren anzeigen
+        canvas.querySelectorAll(".textnote_base").forEach(mark => { mark.title = mark.dataset.note || ""; });
 
         wrap.appendChild(canvas);
         return wrap;

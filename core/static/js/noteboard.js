@@ -604,7 +604,9 @@
         if (!handle) {
             // Alle ausgewählten Elemente ziehen mit (Startpositionen merken)
             const group = [...selection].map(byId).filter(Boolean).map(item => ({ item, x: item.x, y: item.y }));
-            gesture = { kind: "move", data, start, group, moved: false };
+            // Klick (ohne Ziehen) auf eine Notiz im Text öffnet sie – siehe onPointerUp
+            const mark = e.shiftKey || e.ctrlKey || e.metaKey ? null : e.target.closest(".textnote_base");
+            gesture = { kind: "move", data, start, group, moved: false, mark };
         } else if (handle.dataset.handle === "tail" || handle.dataset.handle === "tip") {
             const ends = worldEnds(data);
             gesture = { kind: "end", data, start, end: handle.dataset.handle, tail: ends.tail, tip: ends.tip };
@@ -725,9 +727,11 @@
             markDirty();
             anchorAll();                     // neuer Platz -> neuer Absatz
         }
+        const mark = kind === "move" && !moved ? gesture.mark : null;
         gesture = null;
         updateToolbar();
         updateBoardSize();
+        if (mark && mark.isConnected) showTextNote(mark, true);
     }
 
     function highlightSnap(node) {
@@ -1860,17 +1864,27 @@
         notePinned = false;
     }
 
-    // Rechte Leiste: markierten Text mit einer Notiz versehen
+    // Nach einer Änderung an einer Notiz im Notizblatt/Textfeld: Text des Elements übernehmen (Dokument: nichts zu tun)
+    function syncNoteHost(host) {
+        const elNode = host && host.closest(".el_noteboard");
+        const data = elNode && byId(Number(elNode.dataset.id));
+        if (!data) return;
+        data.html = host.innerHTML;
+        if (data.type === "text") autoGrow(data);
+    }
+
+    // Rechte Leiste: markierten Text mit einer Notiz versehen (im Dokument, Notizblatt oder Textfeld)
     function startTextNote() {
         const range = savedRange && savedRange.cloneRange();
-        if (!range || editableHost(range.startContainer) !== doc || range.collapsed) {
-            return showToast("Markiere zuerst im Dokument den Text, an den die Notiz soll.", "info");
+        const host = range && editableHost(range.startContainer);
+        if (!host || !host.isConnected || range.collapsed || !host.contains(range.endContainer)) {
+            return showToast("Markiere zuerst den Text (im Dokument, Notizblatt oder Textfeld), an den die Notiz soll.", "info");
         }
         const startEl = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
         const existing = startEl.closest(".textnote_base");
-        if (existing && doc.contains(existing)) return editTextNote(existing, null);
+        if (existing && host.contains(existing)) return editTextNote(existing, null);
         const block = startEl.closest(BLOCK_TAGS);
-        if (range.endOffset === 0 && block && block !== doc && doc.contains(block) && !block.contains(range.endContainer)) {
+        if (range.endOffset === 0 && block && block !== host && host.contains(block) && !block.contains(range.endContainer)) {
             range.setEnd(block, block.childNodes.length);      // Dreifachklick reicht bis an den nächsten Absatz
         }
         if (range.cloneContents().querySelector(BLOCK_TAGS + ", .textnote_base")) {
@@ -1884,6 +1898,7 @@
         if (!text) return showToast("Schreib etwas in die Notiz – oder entferne sie.", "info");
         if (noteMark) {
             noteMark.dataset.note = text;
+            syncNoteHost(noteMark.closest(".el_text_noteboard"));
         } else if (noteRange) {
             const mark = document.createElement("mark");
             mark.className = "textnote_base";
@@ -1891,6 +1906,7 @@
             mark.appendChild(noteRange.extractContents());
             noteRange.insertNode(mark);
             noteMark = mark;
+            syncNoteHost(mark.parentElement.closest(".el_text_noteboard"));
         }
         markDirty();
         showTextNote(noteMark, false, true);          // Größe bleibt nach dem Speichern auch
@@ -1899,8 +1915,10 @@
 
     function removeTextNote() {
         if (!noteMark) return hideTextNote();
+        const host = noteMark.parentElement.closest("#document_noteboard, .el_text_noteboard");
         noteMark.replaceWith(...noteMark.childNodes);    // Text bleibt, nur die Notiz geht
-        doc.normalize();
+        host.normalize();
+        if (host !== doc) syncNoteHost(host);
         hideTextNote();
         markDirty();
         showToast("Notiz entfernt.", "success");
@@ -1919,18 +1937,21 @@
         if (e.key === "Escape") { e.stopPropagation(); hideTextNote(); }
     });
 
-    // Überfahren zeigt die Notiz, Klick hält sie offen
-    doc.addEventListener("mouseover", (e) => {
-        const mark = e.target.closest(".textnote_base");
-        if (mark && !notePinned) showTextNote(mark, false);
-    });
-    doc.addEventListener("mouseout", (e) => {
-        if (notePinned || !e.target.closest(".textnote_base")) return;
-        noteHideTimer = setTimeout(hideTextNote, 250);
-    });
-    doc.addEventListener("click", (e) => {
-        const mark = e.target.closest(".textnote_base");
-        if (mark) showTextNote(mark, true);
+    // Überfahren zeigt die Notiz, Klick hält sie offen (Dokument und Text von Notizblatt/Textfeld).
+    // Klick auf eine Notiz in einem Element, das nicht bearbeitet wird: siehe onElementPointerDown/onPointerUp.
+    [doc, layer].forEach(area => {
+        area.addEventListener("mouseover", (e) => {
+            const mark = e.target.closest(".textnote_base");
+            if (mark && !notePinned && !gesture) showTextNote(mark, false);
+        });
+        area.addEventListener("mouseout", (e) => {
+            if (notePinned || !e.target.closest(".textnote_base")) return;
+            noteHideTimer = setTimeout(hideTextNote, 250);
+        });
+        area.addEventListener("click", (e) => {
+            const mark = e.target.closest(".textnote_base");
+            if (mark) showTextNote(mark, true);
+        });
     });
     notePanel.addEventListener("mouseenter", () => clearTimeout(noteHideTimer));
     // Klick ins Fenster (z. B. zum Größerziehen) hält es offen

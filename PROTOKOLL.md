@@ -18,6 +18,18 @@ Nach jeder Sitzung ergänzen: Datum, was gemacht wurde, was offen bleibt.
 
 ---
 
+## 19.12.2026 – Notiz im Text jetzt auch in Notizblatt und Textfeld
+
+Dateien: `core/static/js/noteboard.js`, `core/static/js/notizen_base.js` (43 Tests grün, Server unverändert).
+
+- Vorher ging „Notiz an markierten Text hängen“ nur im Dokument (`startTextNote()` prüfte `editableHost(...) === doc`).
+- Jetzt: `startTextNote()` nimmt jeden bearbeitbaren Bereich (Dokument oder `.el_text_noteboard` im Bearbeiten-Modus).
+  Neues `syncNoteHost(host)` übernimmt nach Anhängen/Ändern/Entfernen den Text ins Element (`data.html`, `autoGrow`).
+- Anzeigen: Überfahren/Klick-Handler hängen an `doc` **und** `layer`. Element nicht im Bearbeiten-Modus: Klick ohne
+  Ziehen auf die Notiz öffnet sie (`gesture.mark` in `onElementPointerDown`, Auswertung in `onPointerUp`).
+- Vorschau (`notizen_base.js`): Tooltip-Titel jetzt für Notizen im ganzen Canvas, auch in Elementen.
+- Offen: im Browser prüfen lassen (kein Browser hier). PDF-Druck zeigt Elemente generell nicht, also auch nicht deren Notizen.
+
 ## 18.12.2026 – Nur Frage, nichts geändert: Board wird beim Höherziehen von Zetteln breiter
 
 - Ursache gefunden, aber **bewusst nicht behoben** (Nutzer: „erstmal so lassen“): `updateBoardSize()` in
