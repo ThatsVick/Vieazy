@@ -18,6 +18,14 @@ Nach jeder Sitzung ergänzen: Datum, was gemacht wurde, was offen bleibt.
 
 ---
 
+## STAND ZUR ÜBERGABE (21.12.2026)
+
+- Alles vom 21.12. (großer Plan Etappe 1–5 + die Einträge darüber) ist **noch nicht committet** → vor dem
+  Rechnerwechsel `sicher.sh` / `sicher.bat`. Neue Dateien dabei: `core/migrations/0006_notiz_art.py` (auf dem anderen
+  Rechner macht `start` das `migrate`), `core/templates/partials/board_toolbar_noteboard.html`.
+- 47 Tests grün. Alles nur mit jsdom geprüft – der Nutzer prüft im Browser (bisher bestätigt: Etappe 1–4).
+- Bewusst NICHT gemacht (Nutzer: „lassen wir das sein“): Text aus Bildern lesen (OCR) und Lupe für Bilder.
+
 ## 21.12.2026 – Notiz bleibt nach dem Speichern im Fenster, Nachfrage bei ungespeicherter Notiz
 
 Dateien: `core/static/js/noteboard.js`, `core/templates/noteboard.html`, `core/templates/datenschutz.html` (47 Tests grün).
@@ -141,13 +149,14 @@ Migration `0006_notiz_art` (angewendet → db.sqlite3 geändert), `core/api.py`,
   zeigt noch kein eigenes Symbol, Demo + Preis + Startseite = Etappe 5. Noteboard hat noch Mehrfachauswahl/Textfeld/Formen
   (fällt in Etappe 3 weg). Optik und Bedienung im Browser prüfen (kein Browser hier).
 
-## 21.12.2026 – GROSSER PLAN (vom Nutzer so entschieden) + Etappe 1: Entwürfe pro Notiz auf dem Server
+## 21.12.2026 – GROSSER PLAN (vom Nutzer so entschieden, alle 5 Etappen erledigt) + Etappe 1: Entwürfe pro Notiz in der Sitzung
 
 **Gesamtplan (Etappen, nach jeder prüft der Nutzer im Browser):**
 1. ✅ Entwurf-Fehler (siehe unten).
 2. ✅ Neue Seite **Infinity Board** (Navbar neben Noteboard, wie miro.com: unendliche Fläche, Verschieben, Zoomen,
    Punktraster). Werkzeuge dort: Mehrfachauswahl, Notizblatt, Textfeld, Formen (+ Pfeile), Bild. Aufbau/Stil wie
-   Noteboard. Gemeinsamen Element-Code aus `noteboard.js` in eigene Datei auslagern. Speichern: `Notiz` bekommt Feld
+   Noteboard. (Umgesetzt OHNE eigene Datei: `noteboard.js`/`noteboard.html` bedienen beide Seiten über
+   `data-mode="infinity"` bzw. `INFINITY`/`MODE` – siehe Eintrag Etappe 2.) Speichern: `Notiz` bekommt Feld
    „Art“ (noteboard/infinity); gleiche Regeln wie Noteboard (Datum, Thema, Tags, Ordner, Teilen, Entwurf pro Board).
 3. ✅ **Noteboard umbauen:** Mehrfachauswahl, Textfeld, Formen fallen weg; Bild bleibt. NEUE Zettel: feste kleine Größe
    (wie Screenshot, ca. 100×90, mittig „Notiz“), leichte Schräglage bleibt. NEUE Zettel und Bilder werden im Text
@@ -176,7 +185,8 @@ Entwurf zu Notiz X wurde beim Öffnen über die Navbar ignoriert und beim ersten
   zurück zur zuletzt bearbeiteten Notiz (`last`, URL bekommt `?note=`) bzw. zur angefangenen neuen Notiz.
   Speichern löscht den Entwurf (auch „neu“, wenn daraus eine Notiz wurde). „Neue Notiz“ verwirft auch einen alten
   „neu“-Entwurf. Alter localStorage-Entwurf wird einmal übernommen und dort gelöscht.
-- Gespeicherte (unveränderte) Notiz + Navbar → leeres Board (nichts geht verloren, ist ja gespeichert).
+- ~~Gespeicherte (unveränderte) Notiz + Navbar → leeres Board.~~ **Geändert** (siehe Eintrag „Notiz bleibt nach dem
+  Speichern im Fenster“): die Notiz bleibt im Fenster, beim Laden einer anderen wird bei Ungespeichertem gefragt.
 - Auch angepasst: Kommentar in `base.js`, Tooltip in `noteboard.html`, `datenschutz.html` (noteboard_draft jetzt
   Sitzungsspeicher). 43 Tests grün. Offen: im Browser prüfen.
 
