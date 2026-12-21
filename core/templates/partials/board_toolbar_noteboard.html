@@ -1,0 +1,57 @@
+{% comment %}
+    Werkzeugleiste des ausgewählten Elements + Zettel-Fenster (Noteboard und Infinity Board).
+    Noteboard: liegt im Board (scrollt mit). Infinity Board: liegt über der Fläche (zoomt nicht mit).
+{% endcomment %}
+<!-- Werkzeugleiste für das ausgewählte Element -->
+<div class="el_toolbar_noteboard hidden_base" id="el_toolbar_noteboard">
+    <span class="el_count_noteboard hidden_base" id="el_count_noteboard"></span>
+    <div class="swatches_noteboard swatches_inline_noteboard" id="el_colors_noteboard"></div>
+    <label class="el_tool_noteboard el_color_input_noteboard" title="Eigene Farbe">
+        <input type="color" id="el_custom_color_noteboard">
+        <i class="fas fa-eye-dropper"></i>
+    </label>
+    <div class="pop_wrap_noteboard hidden_base" id="el_fill_wrap_noteboard">
+        <button type="button" class="el_tool_noteboard" data-pop="pop_fill_noteboard" title="Füllung (Innenfarbe)"><i class="fas fa-fill-drip"></i></button>
+        <div class="pop_noteboard pop_below_noteboard" id="pop_fill_noteboard">
+            <p class="pop_title_noteboard">Füllung</p>
+            <button type="button" class="pop_btn_noteboard" data-fill="none"><i class="fas fa-ban"></i> Keine Füllung</button>
+            <button type="button" class="pop_btn_noteboard" data-fill="default"><i class="fas fa-droplet"></i> Standard (wie Rand)</button>
+            <div class="swatches_noteboard" id="el_fill_colors_noteboard"></div>
+            <label class="custom_color_noteboard">
+                <input type="color" id="el_fill_custom_noteboard">
+                <span>Eigene Farbe</span>
+            </label>
+        </div>
+    </div>
+    <div class="pop_wrap_noteboard hidden_base" id="el_border_wrap_noteboard">
+        <button type="button" class="el_tool_noteboard" data-pop="pop_border_noteboard" title="Rand"><i class="far fa-square"></i></button>
+        <div class="pop_noteboard pop_below_noteboard" id="pop_border_noteboard">
+            <p class="pop_title_noteboard">Rand</p>
+            <button type="button" class="pop_btn_noteboard" id="el_border_none_noteboard"><i class="fas fa-ban"></i> Kein Rand</button>
+            <div class="swatches_noteboard" id="el_border_colors_noteboard"></div>
+            <label class="custom_color_noteboard">
+                <input type="color" id="el_border_custom_noteboard">
+                <span>Eigene Farbe</span>
+            </label>
+        </div>
+    </div>
+    <span class="el_sep_noteboard" id="el_color_sep_noteboard"></span>
+    <button type="button" class="el_tool_noteboard" data-action="front" title="Nach vorne"><i class="fas fa-arrow-up"></i></button>
+    <button type="button" class="el_tool_noteboard" data-action="back" title="Nach hinten"><i class="fas fa-arrow-down"></i></button>
+    <button type="button" class="el_tool_noteboard" data-action="duplicate" title="Duplizieren (Strg+D)"><i class="fas fa-clone"></i></button>
+    <button type="button" class="el_tool_noteboard el_tool_delete_noteboard" data-action="delete" title="Löschen (Entf)"><i class="fas fa-trash"></i></button>
+</div>
+
+<!-- Zettel-Fenster: Inhalt eines kleinen Notizblatts bzw. einer Notiz im Text. Überfahren = Vorschau,
+     Klick hält es offen, „Bearbeiten“ schreibt darin. Farbe + „Entfernen“ nur bei Notizen im Text. -->
+<div class="notepop_noteboard hidden_base" id="notepop_noteboard">
+    <div class="paper_sticky_base notepop_paper_noteboard" id="notepop_paper_noteboard">
+        <div class="notepop_text_noteboard" id="notepop_text_noteboard" data-placeholder="Notiz …"></div>
+    </div>
+    <div class="notepop_actions_noteboard">
+        <div class="swatches_noteboard swatches_inline_noteboard notepop_colors_noteboard" id="notepop_colors_noteboard"></div>
+        <button type="button" class="pop_btn_noteboard pop_btn_reset_noteboard notepop_remove_noteboard" id="notepop_remove_noteboard" title="Notiz entfernen (Text bleibt)"><i class="fas fa-trash"></i></button>
+        <button type="button" class="pop_btn_noteboard notepop_view_btn_noteboard" id="notepop_edit_noteboard"><i class="fas fa-pen"></i> Bearbeiten</button>
+        <button type="button" class="pop_btn_noteboard notepop_edit_btn_noteboard" id="notepop_done_noteboard"><i class="fas fa-check"></i> Fertig</button>
+    </div>
+</div>

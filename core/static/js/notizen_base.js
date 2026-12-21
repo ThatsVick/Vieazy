@@ -6,7 +6,7 @@
    Benötigt base.js + die Partials ui_common.html und note_modals.html auf der Seite.
 
    Notizen liegen pro Benutzer auf dem Server (core/api.py) und kommen beim Seitenaufruf mit (VZ.data.notizen):
-     [{ id, date: "YYYY-MM-DD", theme, tags: [], folder: "Archiv" | Ordnername, groesse (Bytes),
+     [{ id, date: "YYYY-MM-DD", theme, tags: [], folder: "Archiv" | "Infinity Board" | Ordnername, groesse (Bytes),
         thumbnail: "", content: "" (HTML des Dokuments), board: { width, elements } }]
    Bilder in Notizen sind Dateien auf dem Server (/bilder/<id>/) – nur für den Besitzer abrufbar.
 ======================================================================================================= */
@@ -21,16 +21,20 @@
 
     const ARCHIVE = "Archiv";
     const QUICK_FOLDER = "Schnellnotizen";   // Fester Ordner für abgelegte Schnellnotizen (liegen auf dem Server)
+    const INFINITY_FOLDER = "Infinity Board"; // Fester Ordner für Infinity Boards (wie das Archiv nach Jahr/Monat)
     const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni",
                     "Juli", "August", "September", "Oktober", "November", "Dezember"];
     const WEEKDAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
     const NOTEBOARD_URL = (root && root.dataset.noteboardUrl) || "/notizen/";
+    const INFINITY_URL = (root && root.dataset.infinityUrl) || "/infinity/";
+    // Seite, auf der eine Notiz bearbeitet wird: Noteboard oder Infinity Board (note.art)
+    const noteUrl = (note) => `${note.art === "infinity" ? INFINITY_URL : NOTEBOARD_URL}?note=${encodeURIComponent(note.id)}`;
 
     // =====================================================================================================
     //                                      Notiz-Speicher
     // =====================================================================================================
 
-    const normalize = (n) => ({ ...n, folder: n.folder || ARCHIVE, tags: n.tags || [] });
+    const normalize = (n) => ({ ...n, folder: n.folder || (n.art === "infinity" ? INFINITY_FOLDER : ARCHIVE), tags: n.tags || [] });
     let notes = ((window.VZ.data && window.VZ.data.notizen) || []).map(normalize);
 
     const store = {
@@ -110,6 +114,18 @@
         doc.querySelectorAll("p, div, li, h1, h2, h3, br").forEach(n => n.append("\n"));
         return (doc.body.textContent || "").replace(/\n{3,}/g, "\n\n").trim();
     }
+
+    // Notiz im Text (<mark class="textnote_base" data-note="…">): neue Notizen haben Formatierung (data-html="1",
+    // data-note = HTML), alte nur reinen Text. Farbe steht als style="--note_color: #…" am <mark>.
+    function noteHtml(mark) {
+        const raw = mark.dataset.note || "";
+        if (mark.dataset.html) return sanitizeHtml(raw);
+        const box = document.createElement("div");
+        box.textContent = raw;
+        return box.innerHTML.replace(/\n/g, "<br>");
+    }
+
+    const notePlain = (mark) => (mark.dataset.html ? plainText(mark.dataset.note) : (mark.dataset.note || "").trim());
 
     // Größe einer Notiz in Bytes (Text, Whiteboard-Elemente und Bilder) – vom Server berechnet
     function noteSize(note) {
@@ -194,9 +210,9 @@
 
     // Speicher & Helfer stehen immer zur Verfügung (z. B. für das Noteboard)
     Object.assign(window.VZ, {
-        ARCHIVE, QUICK_FOLDER, MONTHS, WEEKDAYS, NOTEBOARD_URL, IMAGE_SRC,
+        ARCHIVE, QUICK_FOLDER, INFINITY_FOLDER, MONTHS, WEEKDAYS, NOTEBOARD_URL, INFINITY_URL, noteUrl, IMAGE_SRC,
         store,
-        parseDate, toIso, formatDate, formatLongDate, byDateDesc, bySavedDesc, plural, sanitizeHtml, plainText, noteSize, formatSize,
+        parseDate, toIso, formatDate, formatLongDate, byDateDesc, bySavedDesc, plural, sanitizeHtml, plainText, noteHtml, notePlain, noteSize, formatSize,
         SHAPES, shapeSvg, readableOn,
     });
 
@@ -253,7 +269,14 @@
 
     // Baut das Noteboard (Dokument + Whiteboard-Elemente) in Originalgröße nach – nur zum Ansehen
     function createBoardPreview(note) {
-        const elements = (note.board && note.board.elements) || [];
+        let elements = (note.board && note.board.elements) || [];
+        if (note.art === "infinity" && elements.length) {
+            // Infinity Board: Elemente können überall liegen (auch negativ) -> an die linke obere Ecke rücken
+            const minX = Math.min(...elements.map(e => e.x)) - 20, minY = Math.min(...elements.map(e => e.y)) - 20;
+            elements = elements.map(e => ({ ...e, x: e.x - minX, y: e.y - minY }));
+            const right = Math.max(...elements.map(e => e.x + Math.max(e.w, e.h))) + 20;
+            note = { ...note, content: "", board: { ...note.board, elements, width: right } };
+        }
         const rightEdge = elements.reduce((max, e) => Math.max(max, e.x + e.w), 0);
         const width = (note.board && note.board.width) || Math.max(900, rightEdge + 40);
         const bottom = elements.reduce((max, e) => Math.max(max, e.y + Math.max(e.w, e.h)), 0);
@@ -274,7 +297,7 @@
             if (node) canvas.appendChild(node);
         });
         // Notizen im Text (Dokument, Notizblätter, Textfelder): beim Überfahren anzeigen
-        canvas.querySelectorAll(".textnote_base").forEach(mark => { mark.title = mark.dataset.note || ""; });
+        canvas.querySelectorAll(".textnote_base").forEach(mark => { mark.title = notePlain(mark); });
 
         wrap.appendChild(canvas);
         return wrap;
@@ -303,6 +326,12 @@
                 paper.style.backgroundColor = color;
                 node.appendChild(paper);
                 node.style.color = "#1d1d24";
+                if (data.mini) {
+                    // Kleines Notizblatt (Noteboard): nur „Notiz“, der Inhalt erscheint beim Überfahren
+                    paper.appendChild(el("div", "mini_label_base", "Notiz"));
+                    node.title = plainText(data.html) || "Leere Notiz";
+                    break;
+                }
                 const text = el("div", "preview_text_inner_base");
                 text.innerHTML = sanitizeHtml(data.html);
                 if (data.lh) text.style.lineHeight = data.lh;
@@ -358,7 +387,7 @@
         if (window.VZ.DEMO) {
             return showToast("In der Demo kannst du Notizen ansehen – zum Bearbeiten im Noteboard bitte anmelden.", "info");
         }
-        window.location.href = `${NOTEBOARD_URL}?note=${encodeURIComponent(note.id)}`;
+        window.location.href = noteUrl(note);
     }
 
     // ---------------------------------------------------------------- Teilen
@@ -427,7 +456,7 @@
         style.textContent = "body{font-family:system-ui,sans-serif;margin:40px;color:#111}" +
             "header{border-bottom:2px solid #a100b8;margin-bottom:20px;padding-bottom:10px}" +
             "h1{margin:0 0 6px}small{color:#555}" +
-            ".textnote_base{background:#fffbe0;border:1.5px solid #c9a800;border-radius:6px;padding:0 4px}" +
+            ".textnote_base{background:#fffbe0;border:1.5px solid var(--note_color,#c9a800);border-radius:6px;padding:0 4px}" +
             "sup{color:#a100b8;font-weight:700}footer{margin-top:28px;border-top:1px solid #ccc;padding-top:10px}";
         doc.head.appendChild(style);
         const header = doc.createElement("header");
@@ -457,7 +486,7 @@
                 sup.textContent = i + 1;
                 mark.after(sup);
                 const item = doc.createElement("li");
-                item.textContent = `„${mark.textContent}“: ${mark.dataset.note || ""}`;
+                item.textContent = `„${mark.textContent}“: ${notePlain(mark)}`;
                 list.appendChild(item);
             });
             const title = doc.createElement("h3");
@@ -556,11 +585,17 @@
         const row = el("div", "row_base note_row_base" + (showFolder ? " with_folder_base" : "") + (showSize ? " with_size_base" : ""));
 
         row.appendChild(el("span", "note_date_base", formatDate(note.date)));
-        row.appendChild(el("span", "note_theme_base", note.theme || "Ohne Thema"));
+        const theme = el("span", "note_theme_base", note.theme || "Ohne Thema");
+        if (note.art === "infinity") {                 // Infinity Board am Symbol erkennbar (auch in eigenen Ordnern)
+            const icon = iconEl("fas fa-infinity note_art_base");
+            icon.title = "Infinity Board";
+            theme.prepend(icon, document.createTextNode(" "));
+        }
+        row.appendChild(theme);
 
         if (showFolder) {
             const folderCell = el("span", "note_folder_base");
-            folderCell.append(iconEl(note.folder === ARCHIVE ? "fas fa-box-archive" : "fas fa-folder"),
+            folderCell.append(iconEl(note.folder === ARCHIVE ? "fas fa-box-archive" : note.folder === INFINITY_FOLDER ? "fas fa-infinity" : "fas fa-folder"),
                               document.createTextNode(" " + note.folder));
             row.appendChild(folderCell);
         }

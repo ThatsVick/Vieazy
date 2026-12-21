@@ -155,6 +155,69 @@ class BackendTests(TestCase):
         self.assertEqual(rechteck['fill'], 'none')
         self.assertEqual(oval['fill'], '#40c9ff')
 
+    def test_infinity_board_speichern(self):
+        """Art wird beim Anlegen festgelegt und bleibt; Ausschnitt + negative Koordinaten werden gespeichert."""
+        antwort = self.notiz(art='infinity', content='<p>weg</p>', board={'width': 900, 'view': {'x': -120.55, 'y': 40, 'zoom': 9},
+                             'elements': [{'id': 1, 'type': 'sticky', 'x': -500, 'y': -80, 'w': 200, 'h': 200}]})
+        notiz = antwort.json()['notiz']
+        self.assertEqual(notiz['art'], 'infinity')
+        self.assertEqual(notiz['board']['view'], {'x': -120.5, 'y': 40.0, 'zoom': 4.0})   # Zoom höchstens 400 %
+        self.assertEqual(notiz['board']['elements'][0]['x'], -500)
+        # Nachträglich zur Noteboard-Notiz machen geht nicht
+        antwort = self.send('put', reverse('notiz_api', args=[notiz['id']]), {'theme': 'X', 'art': 'noteboard', 'board': {}})
+        self.assertEqual(antwort.json()['notiz']['art'], 'infinity')
+        # Noteboard-Notizen haben keinen Ausschnitt
+        normal = self.notiz(board={'width': 900, 'view': {'x': 1, 'y': 1, 'zoom': 1}, 'elements': []}).json()['notiz']
+        self.assertEqual(normal['art'], 'noteboard')
+        self.assertNotIn('view', normal['board'])
+
+    def test_fester_ordner_infinity_board(self):
+        """Infinity Boards ohne eigenen Ordner liegen im festen Ordner „Infinity Board“ (wie das Archiv)."""
+        board = self.notiz(art='infinity', folder='Infinity Board').json()['notiz']
+        self.assertEqual(board['folder'], 'Infinity Board')
+        self.assertIsNone(Notiz.objects.get(pk=board['id']).ordner)
+        # Auch „Archiv“ als Ziel landet bei einem Board im festen Infinity-Ordner
+        self.assertEqual(self.notiz(art='infinity', folder='Archiv').json()['notiz']['folder'], 'Infinity Board')
+        # Noteboard-Notizen bleiben im Archiv; eigene Ordner gehen für beide
+        self.assertEqual(self.notiz(folder='Infinity Board').json()['notiz']['folder'], 'Archiv')
+        self.assertEqual(self.notiz(art='infinity', folder='Projekte').json()['notiz']['folder'], 'Projekte')
+        # Ein eigener Ordner mit dem Namen geht nicht
+        antwort = self.send('post', reverse('ordner_api'), {'name': 'infinity board'})
+        self.assertEqual(antwort.status_code, 400)
+        # Demo auf der Tools-Seite
+        self.assertContains(self.client.get(reverse('tools')), reverse('infinity_demo'))
+        demo = self.client.get(reverse('infinity_demo'))
+        self.assertContains(demo, 'data-mode="infinity"')
+        self.assertContains(demo, 'data-demo="true"')
+
+    def test_kleine_notizblaetter_und_zeilen(self):
+        """Noteboard: mini (feste Größe) und row (Zeile im Text) bleiben erhalten, ungültige Werte fliegen raus."""
+        antwort = self.notiz(content='<p>A</p><div class="row_anchor_base" data-row="rabc123" contenteditable="false" style="height: 122px;"></div>',
+                             board={'width': 900, 'elements': [
+            {'id': 1, 'type': 'sticky', 'mini': True, 'row': 'rabc123', 'x': 40, 'y': 60, 'w': 100, 'h': 90, 'html': '<b>Hi</b>'},
+            {'id': 2, 'type': 'image', 'row': 'rabc123', 'x': 200, 'y': 60, 'w': 50, 'h': 50, 'src': PNG},
+            {'id': 3, 'type': 'sticky', 'mini': 'ja', 'row': '"><script>', 'x': 0, 'y': 0, 'w': 200, 'h': 200},
+            {'id': 4, 'type': 'text', 'mini': True, 'row': 'rabc123', 'x': 0, 'y': 0, 'w': 200, 'h': 50},
+        ]})
+        elemente = antwort.json()['notiz']['board']['elements']
+        self.assertEqual((elemente[0]['mini'], elemente[0]['row']), (True, 'rabc123'))
+        self.assertEqual(elemente[1]['row'], 'rabc123')
+        self.assertNotIn('mini', elemente[2])
+        self.assertNotIn('row', elemente[2])
+        self.assertNotIn('mini', elemente[3])                     # nur Notizblätter sind klein
+        self.assertNotIn('row', elemente[3])                      # nur Notizblätter und Bilder hängen in Zeilen
+        self.assertIn('row_anchor_base', antwort.json()['notiz']['content'])
+
+    def test_infinity_seite_und_teilen(self):
+        seite = self.client.get(reverse('infinity'))
+        self.assertContains(seite, 'data-mode="infinity"')
+        self.assertContains(seite, 'zoom_infinity')
+        self.assertContains(self.client.get(reverse('noteboard')), 'data-mode="noteboard"')
+        Freundschaft.objects.create(von=self.anna, an=self.ben, angenommen=True)
+        notiz = self.notiz(art='infinity').json()['notiz']
+        self.send('post', reverse('geteilt_api'), {'notiz': notiz['id'], 'an': 'ben#%04d' % self.ben.pk})
+        self.assertEqual(GeteilteNotiz.objects.get().art, 'infinity')
+
     def test_textfeld_rand(self):
         notiz = self.notiz(board={'width': 900, 'elements': [
             {'id': 1, 'type': 'text', 'border': '#ff4d6d'},
@@ -445,7 +508,7 @@ class StartseiteTests(TestCase):
         antwort = self.client.get(reverse('index'))
         self.assertContains(antwort, 'id="board_index"')
         self.assertContains(antwort, 'class="tile_index', count=0)               # Kacheln tragen weitere Klassen
-        self.assertContains(antwort, 'card_base tile_index', count=3)
+        self.assertContains(antwort, 'card_base tile_index', count=4)          # 2 x 2 inkl. Infinity Board
         self.assertContains(antwort, f'href="{reverse("registrieren")}"')
         self.assertContains(antwort, 'js/index.js')
         self.assertNotContains(antwort, 'carousel')                             # altes Karussell ist weg

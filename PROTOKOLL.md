@@ -14,9 +14,198 @@ Nach jeder Sitzung ergänzen: Datum, was gemacht wurde, was offen bleibt.
 - `db.sqlite3` und `media/` sind bewusst in Git (Sync PC ↔ Notebook), siehe `CLAUDE.md` und `ANLEITUNG.md`.
 - Tests: `venv/bin/python manage.py test core` (PC) bzw. `venv\Scripts\python.exe manage.py test core` (Notebook).
 - Hier ist kein Browser zum automatischen Testen installiert. Optische Änderungen muss der Nutzer prüfen.
-- Bei „nur fragen, nichts ausführen“ wirklich nichts ändern, nur antworten.
+- Bei „nur fragen, nichts ausführen“ oder „eine frage“ wirklich nichts ändern, nur antworten und Umsetzung anbieten.
 
 ---
+
+## 21.12.2026 – Notiz bleibt nach dem Speichern im Fenster, Nachfrage bei ungespeicherter Notiz
+
+Dateien: `core/static/js/noteboard.js`, `core/templates/noteboard.html`, `core/templates/datenschutz.html` (47 Tests grün).
+
+- Sitzungsspeicher `last` = Notiz, die im Fenster ist – bleibt jetzt auch nach dem Speichern (`setOpen(key)`,
+  `clearDraft` löscht `last` nicht mehr). Navbar → Noteboard/Infinity Board zeigt sie wieder, bis der Tab zu ist,
+  eine andere geladen oder „Neu“ gewählt wird (`startEmpty`).
+- Neues Fenster `#unsaved_modal_noteboard` (Weiter bearbeiten / Verwerfen / Speichern), Funktion `askUnsaved(next)`:
+  bei „Neue Notiz“, geteilter Notiz und beim Öffnen einer anderen Notiz (`?note=`/`?ordner=`), wenn die bisherige
+  ungespeichert ist – die alte wird dabei im Board gezeigt. Speichern klappt nicht (z. B. kein Thema) → sie bleibt.
+  `loadInitialState` neu aufgeteilt (`showOpen`, `loadTarget`).
+- Datenschutz: Text zu noteboard_draft/infinity_draft ergänzt (merkt sich auch die geöffnete Notiz).
+- Fenster war zu schmal für drei Knöpfe (Laufleiste) → `.unsaved_card_noteboard` max. 580 px.
+- Mit jsdom geprüft (speichern → Navbar zurück, andere Notiz öffnen → verwerfen, Neu → speichern, ohne Thema).
+- **Offen:** im Browser prüfen.
+
+## 21.12.2026 – Etappe 5: Ordner „Infinity Board“, Demos, Preis- und Startseite (großer Plan fertig)
+
+Dateien: `core/api.py`, `core/demo.py`, `core/views.py`, `core/urls.py`, `core/static/js/ordner.js`,
+`core/static/js/notizen_base.js`, `core/static/js/noteboard.js`, `core/static/js/tools.js`, `core/templates/tools.html`,
+`core/templates/preis.html`, `core/templates/index.html`, `core/templates/noteboard.html`, `core/static/css/style.css`,
+`core/tests.py` (47 Tests grün, keine Migration).
+
+- **Fester Ordner „Infinity Board“:** wie das Archiv (`ordner = None`), welcher feste Ordner gilt, entscheidet die Art
+  (`api.fester_ordner(art)`, `INFINITY_ORDNER` in `FESTE_ORDNER` → kein eigener Ordner mit dem Namen). Speichern mit
+  „Archiv“ oder „Infinity Board“ als Ziel landet je nach Art im richtigen festen Ordner; eigene Ordner gehen für beide.
+  Ordner-Seite: dritte feste Kachel (Symbol ∞), Jahr → Monat → Boards (`isDated`, `countLabel`), „Neues Board“-Knopf,
+  Ordner löschen verschiebt Boards zurück nach „Infinity Board“. `VZ.INFINITY_FOLDER`; Boards haben in jeder
+  Notizliste ein ∞ vor dem Thema (`.note_art_base`). Im Board ist der Standard-Ordner „Infinity Board“.
+- **Demos (Tools-Seite):** fünfter Reiter „Infinity Board“ (`tools/infinity-demo/`, `views.infinity_demo_view`,
+  Raster `.tabs_tools` jetzt 5 Spalten). `DEMO_STATE` aufgeteilt: `DEMO_NOTEBOARD` (neue kleine Notizblätter + Bild in
+  Zeilen, farbige formatierte Notiz im Text) und `DEMO_INFINITY` (Zettel, Textfeld, Formen mit Pfeil dazwischen,
+  Bild, Elemente links vom Start). Ordner-Demo (`core/demo.py`) hat zwei Beispiel-Boards (NOTIZEN-Tupel mit Art).
+- **Preis:** 7. Funktion „Infinity Board“ → 2 × 4, letztes Feld leer; Noteboard-Text angepasst.
+- **Startseite:** Kacheln 2 × 2 (`.tiles_index`), neue Kachel „Infinity Board“ mit nachgezeichneter Vorschau
+  (`shot_infinity_index`, `inf_*_index`); Noteboard-Vorschau zeigt jetzt Zettel + Bild in einer Reihe im Text und ein
+  umrahmtes Wort (`row_*_index`, `bar_mark_index`). Vorschau-Höhe 170 px. Test erwartet 4 Kacheln.
+- Datenschutz geprüft: nichts Neues (Boards in Abschnitt 4, Entwurf-Schlüssel in 6; Demos speichern nichts).
+- Mit jsdom geprüft: beide Demos (keine Serveranfrage, kein Sitzungsspeicher), Ordner-Demo (Jahr/Monat/Boards).
+- **Offen:** im Browser prüfen – v. a. Startseiten-Vorschauen, 5 Reiter auf der Tools-Seite (Textlänge), Demos.
+
+## 21.12.2026 – Etappe 4: Notizen im Text im Zettel-Look
+
+Dateien: `core/static/js/noteboard.js`, `core/static/js/notizen_base.js`, `core/templates/partials/board_toolbar_noteboard.html`,
+`core/static/css/style.css` (46 Tests grün, Server unverändert).
+
+- **Ein Fenster für beides:** `#notepop_noteboard` zeigt ein kleines Notizblatt (`popData`) ODER eine Notiz im Text
+  (`popMark`). `showStickyPop` / `showMarkPop` / `hidePop` (alter Name `hideStickyPop` = `hidePop`), `writePop()`
+  übernimmt den Text. Bei Notizen im Text zusätzlich Farbauswahl (STICKY_COLORS) und „Entfernen“ (Klasse
+  `notepop_mark_noteboard`). Altes Fenster `textnote_panel_noteboard` samt CSS (71 Zeilen) entfernt.
+- **Format:** `<mark class="textnote_base" data-note="HTML" data-html="1" style="--note_color: #…">`. Alte Notizen
+  (nur Text, ohne data-html) gehen weiter: `VZ.noteHtml(mark)` (formatiert bzw. Text mit Zeilenumbrüchen) und
+  `VZ.notePlain(mark)` (reiner Text für Vorschau-Tooltip und PDF-Fußnoten) in `notizen_base.js`.
+  Rahmen/Hintergrund des Worts in der Notizfarbe (`.textnote_base` mit `var(--note_color)` + `color-mix`).
+- Ablauf: Text markieren → Sprechblase → Wort wird sofort umrahmt, Fenster öffnet sich zum Schreiben (Farbe = zuletzt
+  gewählte, Standard gelb). Bleibt die Notiz leer (Esc/Fertig/Klick daneben), wird sie wieder entfernt.
+  Überfahren = Vorschau, Klick = offen halten, „Bearbeiten“, Strg+Enter/„Fertig“. Rechte Leiste formatiert darin.
+  In einer Notiz (Zettel-Fenster) geht keine weitere Notiz im Text (Hinweis).
+- Mit jsdom geprüft (anlegen, Formatierung, Farbe, alte Notiz, leere Notiz, Entfernen) – keine Fehler.
+- **Offen:** im Browser prüfen (Fenster unter dem Wort, Farben). Etappe 5 (Ordner „Infinity Board“, Demo, Preis,
+  Startseite).
+
+## 21.12.2026 – Etappe 3: Noteboard umgebaut (kleine Notizblätter, Zeilen im Text)
+
+Dateien: `core/static/js/noteboard.js`, `core/static/js/notizen_base.js` (Vorschau), `core/templates/noteboard.html`,
+`core/templates/partials/board_toolbar_noteboard.html` (Zettel-Fenster), `core/static/css/style.css`, `core/api.py`,
+`core/tests.py` (46 Tests grün, Server-Migration nicht nötig – alles im board-JSON).
+
+- **Werkzeuge im Noteboard:** Mehrfachauswahl, Textfeld, Formen nur noch bei `{% if infinity %}`; Shift/Strg+Klick,
+  Tasten M/T nur im Infinity Board. Alte Textfelder/Formen/große Zettel bleiben bearbeitbar (Doppelklick, Leiste).
+- **Kleine Notizblätter** (`mini: true`, nur Noteboard, Infinity unverändert): 100×90 (`MINI_SIZE`), leicht schief,
+  keine Griffe, mittig „Notiz“ (`.mini_label_base`, auch in der Ordner-Vorschau, dort Inhalt als Tooltip).
+  `hasText()` gilt NICHT für mini (Text wird im Zettel-Fenster bearbeitet, nicht im Element).
+- **Zettel-Fenster** `#notepop_noteboard` (Papier-Look, Klebestreifen, Farbe = Zettelfarbe): Überfahren = Vorschau
+  (formatiert), Klick ohne Ziehen = auswählen + Fenster bleibt offen mit „Bearbeiten“, Doppelklick/Enter/neuer Zettel
+  = gleich bearbeiten, „Fertig“/Esc/Klick daneben schließt. Rechte Leiste formatiert im Fenster (`editableHost`,
+  `afterFormat`, `restoreSelection` öffnet das Fenster, wenn ein mini-Zettel ausgewählt ist). Notizen im Text gehen
+  dort auch (`syncNoteHost`). Funktionen: `showStickyPop`, `startPopEdit`, `stopPopEdit`, `hideStickyPop`.
+- **Zeilen im Text:** `<div class="row_anchor_base" data-row="r…" contenteditable="false" style="height">` im Dokument.
+  Neue Zettel und Bilder bekommen `data.row`. `layoutRow()` = Höhe (höchstes Element + 2×`ROW_PAD` 16px) + y aller
+  Elemente der Zeile; `syncRows()` (bei jeder Textänderung über followText + nach dem Laden): leere/doppelte Zeilen
+  weg, im Text gelöschte Zeile → neu an der Stelle des Elements (Element geht nie verloren). `placeInRow(data, y)`:
+  Ablegen über einer Zeile = in diese Zeile, sonst neue Zeile in der Lücke zwischen Absätzen (`insertRowAt`, darunter
+  immer ein leerer Absatz zum Weiterschreiben). Ziehen geht frei, beim Loslassen rastet es ein. Kopieren = daneben in
+  dieselbe Zeile. Pfeiltasten nur seitlich. Beim Einfügen von Text werden mitkopierte Zeilen entfernt.
+- **Bilder im Noteboard:** max. 1024×768 (Infinity bleibt 1280×720), Zeile; Knopf/Strg+V = unter dem Absatz mit dem
+  Cursor (sonst am Ende), Drag&Drop = an der Stelle. Nur Ecken (kein Drehen), kleiner ziehen frei, größer max.
+  1024×768 und Textbreite.
+- Server `_element`: behält `mini` (nur sticky, nur `True`) und `row` (sticky/image, `^r[0-9a-z]{1,24}$`).
+- Mit jsdom geprüft (Zettel setzen, Zeile, Fenster, Vorschau, Kopieren, Löschen, Speichern) – keine Fehler.
+- **Offen:** Im Browser prüfen (Lage der Zeilen, Ablegen zwischen Absätzen, Fenster-Position). Demo-Inhalt des
+  Noteboards (DEMO_STATE) zeigt noch alte Elemente → Etappe 5. Notizen im Text im Zettel-Look → Etappe 4.
+
+## 21.12.2026 – Etappe 2: Infinity Board
+
+Dateien: `core/static/js/noteboard.js`, `core/templates/noteboard.html`, neu `core/templates/partials/board_toolbar_noteboard.html`,
+`core/static/css/style.css` (neu Abschnitt „4g. Infinity Board“ + `.sidebar_group_noteboard`), `core/models.py`,
+Migration `0006_notiz_art` (angewendet → db.sqlite3 geändert), `core/api.py`, `core/views.py`, `core/urls.py`,
+`core/templates/base.html` (Navbar), `core/static/js/notizen_base.js`, `dashboard.js`, `einstellungen.js`, `base.js`,
+`core/templates/partials/notiz_modals_base.html`, `datenschutz.html`, `core/tests.py` (45 Tests grün).
+
+- **Kein eigenes Skript/Template:** `/infinity/` (`views.infinity_view`, Name `infinity`) rendert `noteboard.html` mit
+  `infinity=True` → `data-mode="infinity"`. `noteboard.js` hat `INFINITY`/`MODE`/`NOUN`. So gibt es den Element-Code nur
+  einmal. In Etappe 3 gelten Noteboard-Änderungen (feste Zettel, Verankerung) nur für `!INFINITY`.
+- Template im Infinity-Modus: Hand-Werkzeug (`data-tool="hand"`), Zoom-Leiste unten rechts (`zoom_infinity`), Dokument
+  `hidden_base` + nicht bearbeitbar, Notiz-im-Text-Knopf und Word/Tabelle (`sidebar_group_noteboard`, `display: contents`)
+  ausgeblendet. Element-Leiste + Notizfenster als Partial: Noteboard im Board, Infinity über der Fläche (zoomt nicht mit).
+- Fläche: `view = {x, y, zoom}` → `applyView()` setzt `transform` am Board + Punktraster auf `.canvas_infinity`.
+  `boardPoint()`/`rectToBoard()` rechnen Zoom heraus; `updateToolbar`/`placeNotePanel` rechnen relativ zum Eltern-Element.
+  Keine Ränder (negative x/y erlaubt), `updateBoardSize`/`autoScroll` tun nichts.
+  Bedienung: Mausrad-Rasten = Zoom an der Maus, Strg+Rad/Touchpad-Zoom = Zoom, Touchpad-Wischen = verschieben,
+  Shift+Rad = seitlich, Leertaste/mittlere/rechte Maustaste/Hand (H) = ziehen, Ziehen auf freier Fläche = Auswahlrahmen,
+  Tasten + − 0 (100 %) 1 (alles anzeigen). Zoom 10–400 %.
+- Speichern: `Notiz.art` / `GeteilteNotiz.art` ('noteboard' | 'infinity'), wird nur beim Anlegen gesetzt. Infinity speichert
+  `board.view` (Ausschnitt). Laden ohne Ausschnitt → „alles anzeigen“. Entwurf eigener Sitzungsspeicher
+  `STORAGE.infinityDraft` = `infinity_draft` (Datenschutz ergänzt).
+- Öffnen: `VZ.noteUrl(note)` (notizen_base.js) wählt die Seite nach `art` (Ordner-Vorschau „Bearbeiten“, Dashboard).
+  Falsche Seite (`?note=` / `?geteilt=`) leitet um (`openOnOwnPage`). Vorschau eines Boards rückt Elemente nach links oben.
+- Mit jsdom (Scratchpad) durchgespielt: keine Fehler, Zettel bei negativen Koordinaten, Zoom, Verschieben, Rahmen, Speichern.
+- **Offen / später:** Boards landen beim Speichern noch im Archiv (fester Ordner „Infinity Board“ = Etappe 5), Ordner
+  zeigt noch kein eigenes Symbol, Demo + Preis + Startseite = Etappe 5. Noteboard hat noch Mehrfachauswahl/Textfeld/Formen
+  (fällt in Etappe 3 weg). Optik und Bedienung im Browser prüfen (kein Browser hier).
+
+## 21.12.2026 – GROSSER PLAN (vom Nutzer so entschieden) + Etappe 1: Entwürfe pro Notiz auf dem Server
+
+**Gesamtplan (Etappen, nach jeder prüft der Nutzer im Browser):**
+1. ✅ Entwurf-Fehler (siehe unten).
+2. ✅ Neue Seite **Infinity Board** (Navbar neben Noteboard, wie miro.com: unendliche Fläche, Verschieben, Zoomen,
+   Punktraster). Werkzeuge dort: Mehrfachauswahl, Notizblatt, Textfeld, Formen (+ Pfeile), Bild. Aufbau/Stil wie
+   Noteboard. Gemeinsamen Element-Code aus `noteboard.js` in eigene Datei auslagern. Speichern: `Notiz` bekommt Feld
+   „Art“ (noteboard/infinity); gleiche Regeln wie Noteboard (Datum, Thema, Tags, Ordner, Teilen, Entwurf pro Board).
+3. ✅ **Noteboard umbauen:** Mehrfachauswahl, Textfeld, Formen fallen weg; Bild bleibt. NEUE Zettel: feste kleine Größe
+   (wie Screenshot, ca. 100×90, mittig „Notiz“), leichte Schräglage bleibt. NEUE Zettel und Bilder werden im Text
+   verankert: unsichtbarer Platzhalter-Block im Dokument reserviert die Höhe (Text rückt nach unten), mehrere
+   nebeneinander in einer Zeile, Ablegen = neue Zeile zwischen Absätzen bzw. in vorhandene Zeile. Bilder max.
+   1024×768, kleiner ziehen erlaubt. Hover = große Vorschau (formatiert), Klick = auswählen + Vorschau bleibt offen mit
+   Knopf „Bearbeiten“ (Fenster im Zettel-Look). Farbe, Ebene, Löschen, Kopieren bleiben.
+   **Alte Notizen/Elemente bleiben exakt wie sie sind** (alte Textfelder, Formen, große freie Zettel) – Nutzer baut
+   sie selbst um. Neue Regeln nur für neue Elemente.
+4. ✅ **Notizen im Text** sehen aus wie Notizblätter: Zettel-Look, Formatierung (fett, Listen …) und Farbauswahl.
+   Markiertes Wort = Ankerstelle, Rahmen in Notizfarbe. PDF-Liste weiter „Wort: Notiz“ als reiner Text.
+5. ✅ Dritter fester Ordner **„Infinity Board“** (gleiche Regeln wie Noteboard/Archiv), Demo auf der Tools-Seite
+   (neues Noteboard + Infinity Board, als iframe wie Ordner/Kalender), Preis-Seite 2×4-Raster (7 Funktionen, letztes
+   Feld leer), Startseite Kacheln 2×2 mit Infinity Board, Datenschutz anpassen.
+
+**Etappe 1 erledigt – Entwürfe gingen verloren.** Ursache: nur EIN Entwurf-Platz im localStorage, an genau eine
+Notiz gebunden. Entwurf einer neuen Notiz wurde überschrieben, sobald man eine andere Notiz öffnete und tippte;
+Entwurf zu Notiz X wurde beim Öffnen über die Navbar ignoriert und beim ersten Tippen überschrieben.
+- **Nutzerwunsch:** Entwurf soll nur während der Sitzung halten (kurz ins Kanban/Kalender wechseln und zurück),
+  ohne Rückfrage. Tab/Browser schließen ohne Speichern = weg, das ist ok. (Erster Versuch mit Server-Entwürfen +
+  Fenster „Wiederherstellen/Verwerfen“ war zu viel → komplett zurückgebaut, Migration 0006 rückgängig gemacht und
+  gelöscht. NICHT wieder einbauen.)
+- Jetzt in `core/static/js/noteboard.js`: `sessionStorage[STORAGE.noteDraft]` = `{ last, drafts: { "<id>"|"neu": … } }`
+  (`readDrafts`/`writeDrafts`, `saveDraft`, `clearDraft(key)`). Ein Entwurf pro Notiz, überschreiben sich nicht.
+  `loadInitialState()`: `?note=X` mit Entwurf → Entwurf still wiederhergestellt (Toast). Ohne Parameter (Navbar) →
+  zurück zur zuletzt bearbeiteten Notiz (`last`, URL bekommt `?note=`) bzw. zur angefangenen neuen Notiz.
+  Speichern löscht den Entwurf (auch „neu“, wenn daraus eine Notiz wurde). „Neue Notiz“ verwirft auch einen alten
+  „neu“-Entwurf. Alter localStorage-Entwurf wird einmal übernommen und dort gelöscht.
+- Gespeicherte (unveränderte) Notiz + Navbar → leeres Board (nichts geht verloren, ist ja gespeichert).
+- Auch angepasst: Kommentar in `base.js`, Tooltip in `noteboard.html`, `datenschutz.html` (noteboard_draft jetzt
+  Sitzungsspeicher). 43 Tests grün. Offen: im Browser prüfen.
+
+## 21.12.2026 – Nur Frage, nichts geändert: Elemente verrutschen manchmal nach dem Neuladen
+
+- Ursache: Elemente werden mit fester Pixel-Höhe (`y`) gespeichert, die Verankerung am Absatz (`anchors`) nicht.
+  Beim Laden bricht der Text nach der **aktuellen** Fensterbreite um (`viewWidth()`); `board.width` wird zwar
+  gespeichert, aber beim Laden nie benutzt. Anderes Fenster/Gerät/Zoom/Seitenleiste → Absätze stehen woanders,
+  Elemente bleiben auf altem `y`. `anchorWhenTextReady()` → `anchorAll()` hängt sie dann an den falschen Absatz,
+  beim nächsten Speichern ist die falsche Lage fest.
+- Mögliche Lösungen (nicht umgesetzt, Nutzer fragen): a) Anker mitspeichern (Absatz-Nummer + Abstand) und beim Laden
+  daran ausrichten, b) gespeicherte Breite beim Laden zum Umrechnen nutzen, c) Dokument feste Breite geben.
+- Nachfrage „beste Lösung“: feste Seitenbreite je Notiz (gespeichertes `board.width`) + per CSS `zoom` aufs Fenster
+  skalieren + eigene Schriftdatei (jetzt `system-ui` = Windows Segoe UI vs. Linux andere Schrift → anderer Umbruch!)
+  + Absatz-Anker als Absicherung. Nicht umgesetzt, Nutzer entscheidet.
+- Nachfrage „Ankerpunkt wie ein Wort“ (Klebestreifen sitzt an einem Wort): machbar über unsichtbaren Marker im Text
+  (ähnlich `textnote_base`), Element-Höhe folgt der Zeile des Markers. Empfehlung: nur senkrecht folgen. Nicht umgesetzt.
+- Nachfrage „Notiz als kleines Icon im Text“ (wie Notiz im Text, nur ohne markiertes Wort): machbar, verrutscht nie.
+  Achtung: Notizen im Text sind bisher nur reiner Text (`data-note`, `textContent`, Textarea) – Zettel haben Formatierung
+  (Fett, Listen, Code, Farbe). PDF-Liste (`notizen_base.js`) zeigt „Wort“: Notiz – für Icon anpassen. Nicht umgesetzt.
+
+## 21.12.2026 – Beim Einfügen keine Hintergrundfarbe mehr
+
+Datei: `core/static/js/noteboard.js` (43 Tests grün).
+
+- `cleanPastedHtml()`: `PASTE_DROP_STYLES` enthält jetzt auch `background` und `background-color`, zusätzlich wird
+  das Attribut `bgcolor` entfernt. Gilt für Dokument und Textfelder. Schriftfarbe, Fett usw. bleiben.
+- Reiner Text (ohne HTML in der Zwischenablage) war ohnehin nicht betroffen.
+- Offen: im Browser prüfen lassen (kein Browser hier).
 
 ## 19.12.2026 – Notiz im Text jetzt auch in Notizblatt und Textfeld
 

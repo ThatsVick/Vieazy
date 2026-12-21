@@ -3,8 +3,8 @@
    -------------------------------------------------------------------------------------------------------
    Nutzt window.VZ aus notizen_base.js (Notiz-Speicher, Modals, Notiz-Zeilen).
    Eigene Ordner liegen pro Benutzer auf dem Server (VZ.data.ordner: [{ id, name }], core/api.py)
-   Feste Ordner: "Archiv" (Jahr -> Monat -> Notizen) und "Schnellnotizen" (eine Ebene, Notizblätter,
-   kommen pro Benutzer vom Server: api/schnellnotizen/)
+   Feste Ordner: "Archiv" (Noteboard-Notizen) und "Infinity Board" (Boards) – beide Jahr -> Monat -> Notizen –
+   und "Schnellnotizen" (eine Ebene, Notizblätter, kommen pro Benutzer vom Server: api/schnellnotizen/)
 ======================================================================================================= */
 
 (function () {
@@ -13,7 +13,7 @@
     const page = document.getElementById("page_ordner");
     if (!page || !window.VZ) return; // Nur auf der Ordner-Seite ausführen
 
-    const { ARCHIVE, QUICK_FOLDER, MONTHS, store, el, iconEl, parseDate, formatDate, byDateDesc, bySavedDesc, plural,
+    const { ARCHIVE, QUICK_FOLDER, INFINITY_FOLDER, MONTHS, store, el, iconEl, parseDate, formatDate, byDateDesc, bySavedDesc, plural,
             showToast, openModal, closeModal, openConfirm, createNoteRow, api } = window.VZ;
 
     const quickUrl = page.dataset.quickUrl;
@@ -46,12 +46,17 @@
 
     function notesInFolder(name) { return store.notes.filter(n => n.folder === name); }
 
+    // Feste Ordner mit Jahr -> Monat -> Notizen
+    const isDated = (folder) => folder === ARCHIVE || folder === INFINITY_FOLDER;
+    // Bezeichnung für die Einträge: Boards im Ordner „Infinity Board“, sonst Notizen
+    const countLabel = (n, folder = view.folder) => folder === INFINITY_FOLDER ? plural(n, "Board", "Boards") : plural(n, "Notiz", "Notizen");
+
     // Wird nach dem Löschen einer Notiz aufgerufen
     function afterNoteDeleted() {
         // Wenn ein Archiv-Monat leer wird, eine Ebene zurück
-        if (view.type === "notes" && view.folder === ARCHIVE && !currentNotes().length) {
-            const yearLeft = notesInFolder(ARCHIVE).some(n => parseDate(n.date).year === view.year);
-            view = yearLeft ? { type: "months", folder: ARCHIVE, year: view.year } : { type: "years", folder: ARCHIVE };
+        if (view.type === "notes" && isDated(view.folder) && !currentNotes().length) {
+            const yearLeft = notesInFolder(view.folder).some(n => parseDate(n.date).year === view.year);
+            view = yearLeft ? { type: "months", folder: view.folder, year: view.year } : { type: "years", folder: view.folder };
         }
         render();
     }
@@ -70,6 +75,15 @@
             count: notesInFolder(ARCHIVE).length,
             fixed: true,
             onOpen: () => openArchiveYears(),
+        }));
+
+        // Fester Infinity-Board-Ordner (aufgebaut wie das Archiv)
+        folderGrid.appendChild(createFolderCard({
+            name: INFINITY_FOLDER,
+            icon: "fas fa-infinity",
+            count: notesInFolder(INFINITY_FOLDER).length,
+            fixed: true,
+            onOpen: () => openArchiveYears(INFINITY_FOLDER),
         }));
 
         // Fester Schnellnotizen-Ordner
@@ -168,9 +182,10 @@
 
         if (view.type === "search") {
             crumbs.push({ label: `Suche: „${searchInput.value.trim()}“` });
-        } else if (view.folder === ARCHIVE) {
-            crumbs.push({ label: ARCHIVE, go: () => openArchiveYears() });
-            if (view.year) crumbs.push({ label: String(view.year), go: () => openArchiveMonths(view.year) });
+        } else if (isDated(view.folder)) {
+            const folder = view.folder;
+            crumbs.push({ label: folder, go: () => openArchiveYears(folder) });
+            if (view.year) crumbs.push({ label: String(view.year), go: () => openArchiveMonths(view.year, folder) });
             if (view.month !== undefined) crumbs.push({ label: MONTHS[view.month] });
         } else if (view.folder === QUICK_FOLDER) {
             crumbs.push({ label: QUICK_FOLDER });
@@ -214,7 +229,7 @@
         icon.appendChild(iconEl("fas fa-folder-open"));
         box.append(icon,
             el("p", "empty_title_base", "Wähle einen Ordner aus"),
-            el("p", "empty_text_base", "Im Archiv findest du alle gespeicherten Notizen sortiert nach Jahr und Monat, unter Schnellnotizen alles, was du im Dashboard abgelegt hast. Eigene Ordner kannst du links anlegen, umbenennen und löschen."));
+            el("p", "empty_text_base", "Im Archiv findest du alle gespeicherten Notizen sortiert nach Jahr und Monat, unter Infinity Board genauso deine Boards, unter Schnellnotizen alles, was du im Dashboard abgelegt hast. Eigene Ordner kannst du links anlegen, umbenennen und löschen."));
         contentBody.appendChild(box);
 
         const recent = [...store.notes].sort(bySavedDesc).slice(0, 3);
@@ -227,38 +242,42 @@
     }
 
     // ---------------------------------------------------------------- Archiv: Jahre
-    function openArchiveYears() { setView({ type: "years", folder: ARCHIVE }); }
+    function openArchiveYears(folder = ARCHIVE) { setView({ type: "years", folder }); }
 
     function renderYears() {
-        const archiveNotes = notesInFolder(ARCHIVE);
+        const archiveNotes = notesInFolder(view.folder);
         const years = [...new Set(archiveNotes.map(n => parseDate(n.date).year))].filter(Boolean).sort((a, b) => b - a);
         setCount(plural(years.length, "Jahr", "Jahre"));
 
-        if (!years.length) return renderEmpty("Das Archiv ist noch leer.", "Gespeicherte Notizen landen automatisch hier.");
+        if (!years.length) {
+            return view.folder === INFINITY_FOLDER
+                ? renderEmpty("Hier gibt es noch keine Infinity Boards.", "Gespeicherte Boards landen automatisch hier.", true)
+                : renderEmpty("Das Archiv ist noch leer.", "Gespeicherte Notizen landen automatisch hier.");
+        }
 
         const list = el("div", "list_base");
         years.forEach(year => {
             const count = archiveNotes.filter(n => parseDate(n.date).year === year).length;
-            list.appendChild(createNavRow("fas fa-calendar", String(year), plural(count, "Notiz", "Notizen"), () => openArchiveMonths(year)));
+            list.appendChild(createNavRow("fas fa-calendar", String(year), countLabel(count), () => openArchiveMonths(year, view.folder)));
         });
         contentBody.appendChild(list);
     }
 
     // ---------------------------------------------------------------- Archiv: Monate
-    function openArchiveMonths(year) { setView({ type: "months", folder: ARCHIVE, year }); }
+    function openArchiveMonths(year, folder = ARCHIVE) { setView({ type: "months", folder, year }); }
 
     function renderMonths() {
-        const yearNotes = notesInFolder(ARCHIVE).filter(n => parseDate(n.date).year === view.year);
+        const yearNotes = notesInFolder(view.folder).filter(n => parseDate(n.date).year === view.year);
         const months = [...new Set(yearNotes.map(n => parseDate(n.date).month))].sort((a, b) => b - a);
         setCount(plural(months.length, "Monat", "Monate"));
 
-        if (!months.length) return renderEmpty("Keine Notizen in diesem Jahr.");
+        if (!months.length) return renderEmpty(view.folder === INFINITY_FOLDER ? "Keine Boards in diesem Jahr." : "Keine Notizen in diesem Jahr.");
 
         const list = el("div", "list_base");
         months.forEach(month => {
             const count = yearNotes.filter(n => parseDate(n.date).month === month).length;
-            list.appendChild(createNavRow("fas fa-calendar-day", MONTHS[month], plural(count, "Notiz", "Notizen"),
-                () => setView({ type: "notes", folder: ARCHIVE, year: view.year, month })));
+            list.appendChild(createNavRow("fas fa-calendar-day", MONTHS[month], countLabel(count),
+                () => setView({ type: "notes", folder: view.folder, year: view.year, month })));
         });
         contentBody.appendChild(list);
     }
@@ -268,7 +287,7 @@
 
     function currentNotes() {
         let list = notesInFolder(view.folder);
-        if (view.folder === ARCHIVE) {
+        if (isDated(view.folder)) {
             list = list.filter(n => {
                 const d = parseDate(n.date);
                 return d.year === view.year && d.month === view.month;
@@ -279,7 +298,7 @@
 
     function renderNotes() {
         const list = currentNotes();
-        setCount(plural(list.length, "Notiz", "Notizen"));
+        setCount(countLabel(list.length));
 
         if (!list.length) {
             return renderEmpty("Dieser Ordner enthält noch keine Notizen.",
@@ -468,10 +487,11 @@
         if (text) box.appendChild(el("p", "empty_text_base", text));
         if (withButton && !window.VZ.DEMO) {                // In der Demo gibt es kein echtes Noteboard zum Speichern
             const btn = el("a", "button_neon_base empty_btn_base");
-            // Aus einem eigenen Ordner heraus: neue Notiz direkt in diesem Ordner speichern
-            const inFolder = view.type === "notes" && view.folder && view.folder !== ARCHIVE;
-            btn.href = window.VZ.NOTEBOARD_URL + (inFolder ? `?ordner=${encodeURIComponent(view.folder)}` : "");
-            btn.append(iconEl("fas fa-pen"), document.createTextNode("  Neue Notiz"));
+            // Infinity-Board-Ordner: neues Board; aus einem eigenen Ordner heraus: neue Notiz direkt in diesem Ordner
+            const board = view.folder === INFINITY_FOLDER;
+            const inFolder = view.type === "notes" && view.folder && !isDated(view.folder);
+            btn.href = (board ? window.VZ.INFINITY_URL : window.VZ.NOTEBOARD_URL) + (inFolder ? `?ordner=${encodeURIComponent(view.folder)}` : "");
+            btn.append(iconEl(board ? "fas fa-infinity" : "fas fa-pen"), document.createTextNode(board ? "  Neues Board" : "  Neue Notiz"));
             box.appendChild(btn);
         }
         contentBody.appendChild(box);
@@ -494,8 +514,8 @@
             searchInput.value = "";
             return handleSearch();
         }
-        if (view.type === "notes" && view.folder === ARCHIVE) return openArchiveMonths(view.year);
-        if (view.type === "months") return openArchiveYears();
+        if (view.type === "notes" && isDated(view.folder)) return openArchiveMonths(view.year, view.folder);
+        if (view.type === "months") return openArchiveYears(view.folder);
         setView({ type: "home" });
     }
 
@@ -521,7 +541,7 @@
         const showError = (msg) => { error.textContent = msg; error.classList.remove("hidden_base"); input.focus(); };
 
         if (!name) return showError("Bitte gib einen Namen ein.");
-        const taken = [ARCHIVE, QUICK_FOLDER].some(fixed => fixed.toLowerCase() === name.toLowerCase()) ||
+        const taken = [ARCHIVE, QUICK_FOLDER, INFINITY_FOLDER].some(fixed => fixed.toLowerCase() === name.toLowerCase()) ||
             folders.some(f => f.name.toLowerCase() === name.toLowerCase() && f !== folderBeingRenamed);
         if (taken) return showError("Ein Ordner mit diesem Namen existiert bereits.");
 
@@ -564,7 +584,8 @@
                 return showToast("Nicht gelöscht: " + err.message, "error");
             }
             folders = folders.filter(f => f !== folder);
-            store.moveFolder(folder.name, ARCHIVE);      // Der Server legt die Notizen ins Archiv
+            // Der Server legt die Notizen ins Archiv bzw. Boards in „Infinity Board“
+            store.notes.forEach(n => { if (n.folder === folder.name) n.folder = n.art === "infinity" ? INFINITY_FOLDER : ARCHIVE; });
             syncFolders();
             if (view.folder === folder.name) view = { type: "home" };
             showToast(`Ordner „${folder.name}“ gelöscht.`, "success");

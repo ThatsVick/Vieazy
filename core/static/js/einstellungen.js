@@ -243,8 +243,9 @@
             renderFriends();
         }
         window.VZ.openPreview(note, { buttons: [
-            ["fas fa-pen-to-square", "Im Noteboard öffnen", () => {
-                window.location.href = `${window.VZ.NOTEBOARD_URL}?geteilt=${encodeURIComponent(item.id)}`;
+            ["fas fa-pen-to-square", item.art === "infinity" ? "Im Infinity Board öffnen" : "Im Noteboard öffnen", () => {
+                const url = item.art === "infinity" ? window.VZ.INFINITY_URL : window.VZ.NOTEBOARD_URL;
+                window.location.href = `${url}?geteilt=${encodeURIComponent(item.id)}`;
             }],
             ["fas fa-floppy-disk", "Speichern", () => saveShared(item)],
             ["fas fa-trash", "Löschen", () => deleteShared(item), "button_danger_base"],

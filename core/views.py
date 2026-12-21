@@ -23,6 +23,11 @@ def tools(request):
 def noteboard_demo_view(request):
     return render(request, 'noteboard.html', {'demo_noteboard': True})
 
+# Echtes Infinity Board im Demo-Modus (speichert nichts) – Tools-Seite, eigener Reiter
+@xframe_options_sameorigin
+def infinity_demo_view(request):
+    return render(request, 'noteboard.html', {'demo_noteboard': True, 'infinity': True})
+
 # Echte Ordner-Seite im Demo-Modus mit Beispieldaten (core/demo.py) – speichert nichts, auch nicht für Angemeldete
 @xframe_options_sameorigin
 def ordner_demo_view(request):
@@ -91,6 +96,11 @@ def dashboard_view(request):
 @login_required
 def noteboard_view(request):
     return _vip(request, 'noteboard.html')
+
+# Infinity Board: dasselbe Template und Skript wie das Noteboard, nur ohne Dokument und mit unendlicher Fläche
+@login_required
+def infinity_view(request):
+    return _vip(request, 'noteboard.html', infinity=True)
 
 @login_required
 def kanban_view(request):

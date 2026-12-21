@@ -4,7 +4,7 @@
    NAMENSSCHEMA:  <funktion>_<seite>
      _base           = gemeinsam genutzt (base.html, Partials, Bausteine auf mehreren Seiten)
      _index, _tools, _preis, _kontakt, _login                     = öffentliche Seiten
-     _dashboard, _noteboard, _kanban, _ordner, _kalender, _einstellungen  = VIP-Bereich
+     _dashboard, _noteboard, _infinity, _kanban, _ordner, _kalender, _einstellungen  = VIP-Bereich
    IDs folgen demselben Schema (z. B. #grid_kalender). Jede Klasse ist genau einmal definiert.
 
    BILDSCHIRMGRÖSSEN (StatCounter Desktop, 2026): 1920×1080 ≈ 22 %, 1536×864 ≈ 7 %, 1366×768 ≈ 5 %,
@@ -984,6 +984,12 @@ a {
     white-space: nowrap;
 }
 
+/* Symbol vor dem Thema eines Infinity Boards */
+.note_art_base {
+    color: #40c9ff;
+    font-size: 0.85em;
+}
+
 .note_folder_base {
     color: var(--text_soft);
     font-size: 0.85rem;
@@ -1180,6 +1186,7 @@ a {
    Die Farbe setzt das Skript (background-color), alles andere liegt darüber. */
 .type_sticky_noteboard,
 .preview_sticky_base,
+.notepop_noteboard,
 .note_index {
     filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.5));     /* Schatten folgt auch der abgeschnittenen Ecke */
 }
@@ -1187,6 +1194,7 @@ a {
 /* Klebestreifen oben – sitzt am Rahmen, damit die abgeschnittene Ecke ihn nicht kappt */
 .type_sticky_noteboard::before,
 .preview_sticky_base::before,
+.notepop_noteboard::before,
 .note_index::before {
     content: "";
     position: absolute;
@@ -1236,12 +1244,31 @@ a {
     pointer-events: none;
 }
 
+/* Kleines Notizblatt (Noteboard + Vorschau): feste Größe, mittig nur „Notiz“ – Inhalt im Zettel-Fenster */
+.mini_label_base {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    font-size: 0.95rem;
+    font-weight: 700;
+    opacity: 0.6;
+    pointer-events: none;
+}
+
+/* Zeile im Noteboard-Text, die Platz für Notizblätter und Bilder reserviert (Höhe setzt das Skript) */
+.row_anchor_base {
+    display: block;
+    margin: 0;
+    user-select: none;
+}
+
 /* --- NOTIZ IM TEXT (Noteboard + Vorschau): umrahmtes Wort, Notiz erscheint beim Überfahren --- */
 .textnote_base {
     padding: 0 5px;
-    border: 1.5px solid #e8d77a;
+    border: 1.5px solid var(--note_color, #e8d77a);         /* Farbe der Notiz (style am <mark>), alte: gelb */
     border-radius: 7px;
-    background: rgba(255, 245, 157, 0.07);
+    background: color-mix(in srgb, var(--note_color, #fff59d) 8%, transparent);
     color: inherit;
     cursor: help;
     -webkit-box-decoration-break: clone;
@@ -1250,8 +1277,8 @@ a {
 }
 
 .textnote_base:hover {
-    background: rgba(255, 245, 157, 0.16);
-    box-shadow: 0 0 8px rgba(232, 215, 122, 0.55);
+    background: color-mix(in srgb, var(--note_color, #fff59d) 18%, transparent);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--note_color, #e8d77a) 55%, transparent);
 }
 
 .share_file_base {
@@ -1550,7 +1577,7 @@ a {
 /* --- Kacheln --- */
 .tiles_index {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));      /* 2 x 2 Kacheln */
     gap: var(--page_gap);
 }
 
@@ -1586,7 +1613,7 @@ a {
 /* Nachgezeichnete Vorschau („Screenshot“) */
 .shot_index {
     position: relative;
-    height: 150px;
+    height: 170px;
     box-sizing: border-box;
     padding: 14px;
     overflow: hidden;
@@ -1597,7 +1624,7 @@ a {
     background-size: 16px 16px;
 }
 
-/* Vorschau Noteboard: Textzeilen + zwei Zettel + Pfeil */
+/* Vorschau Noteboard: Textzeilen, dazwischen eine Reihe Zettel + Bild; Zettel/Pfeil auch fürs Infinity Board */
 .bar_index {
     display: block;
     width: 52%;
@@ -1614,9 +1641,53 @@ a {
     background: rgba(255, 255, 255, 0.45);
 }
 
+/* Notiz im Text: umrahmtes Wort innerhalb einer Zeile */
 .bar_mark_index {
-    width: 40%;
-    background: rgba(255, 245, 157, 0.8);
+    display: block;
+    width: 45%;
+    height: 11px;
+    margin: -3px 0 0 40%;
+    box-sizing: border-box;
+    border: 1.5px solid #8ab4f8;
+    border-radius: 4px;
+}
+
+/* Reihe kleiner Notizblätter + Bild im Text */
+.row_index {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 4px 0 12px;
+}
+
+.row_note_index,
+.row_image_index {
+    display: block;
+    width: 44px;
+    height: 40px;
+    border-radius: 2px;
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.45);
+}
+
+.row_note_index {
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
+    background:
+        linear-gradient(rgba(29, 29, 36, 0.4), rgba(29, 29, 36, 0.4)) 50% 50% / 24px 4px no-repeat,
+        var(--row_note_color, #fff59d);
+}
+
+.row_note_yellow_index { transform: rotate(-2deg); }
+.row_note_pink_index { --row_note_color: #f78fe0; transform: rotate(1.5deg); }
+.row_note_blue_index { --row_note_color: #8ab4f8; transform: rotate(-1deg); }
+
+.row_image_index {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 70px;
+    border: 1px solid var(--border_soft);
+    background: linear-gradient(135deg, rgba(64, 201, 255, 0.35), rgba(161, 0, 184, 0.35));
+    color: rgba(255, 255, 255, 0.7);
 }
 
 .bar_short_index {
@@ -1664,6 +1735,71 @@ a {
     stroke-width: 3;
     stroke-linecap: round;
     stroke-linejoin: round;
+}
+
+/* Vorschau Infinity Board: verstreute Zettel und Formen, Auswahlrahmen, Zoom-Anzeige */
+.shot_infinity_index {
+    background-size: 11px 11px;                 /* engeres Punkteraster = herausgezoomt */
+}
+
+.inf_note_a_index { top: 18px; left: 22px; right: auto; bottom: auto; }
+.inf_note_b_index { top: 30px; left: 110px; right: auto; bottom: auto; }
+
+.inf_shape_index {
+    position: absolute;
+    box-sizing: border-box;
+    border: 2px solid var(--neon_cyan);
+}
+
+.inf_rect_index {
+    left: 30px;
+    bottom: 18px;
+    width: 84px;
+    height: 44px;
+    border-radius: 4px;
+}
+
+.inf_oval_index {
+    left: 196px;
+    bottom: 16px;
+    width: 84px;
+    height: 48px;
+    border-color: #e6b3ff;
+    border-radius: 50%;
+    background: rgba(161, 0, 184, 0.25);
+}
+
+.inf_arrow_index {
+    left: 124px;
+    right: auto;
+    top: auto;
+    bottom: 26px;
+    width: 62px;
+    stroke: #fff;
+}
+
+/* Gestrichelter Auswahlrahmen über zwei Zetteln */
+.inf_select_index {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    width: 178px;
+    height: 92px;
+    border: 1.5px dashed var(--neon_cyan);
+    border-radius: 4px;
+    background: rgba(64, 201, 255, 0.06);
+}
+
+.inf_zoom_index {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    padding: 4px 10px;
+    border: 1px solid var(--border_soft);
+    border-radius: 999px;
+    background: rgba(10, 10, 16, 0.9);
+    font-size: 0.7rem;
+    color: var(--text_soft);
 }
 
 /* Vorschau Kanban & Kalender */
@@ -1824,7 +1960,7 @@ a {
 
 .tabs_tools {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: var(--page_gap);
 }
 
@@ -5152,7 +5288,8 @@ button.crumb_ordner:hover {
 }
 
 .document_noteboard ul, .document_noteboard ol,
-.el_text_noteboard ul, .el_text_noteboard ol {
+.el_text_noteboard ul, .el_text_noteboard ol,
+.notepop_text_noteboard ul, .notepop_text_noteboard ol {
     margin: 0.3em 0;
     padding-left: 1.5em;
 }
@@ -5598,73 +5735,182 @@ button.crumb_ordner:hover {
     text-align: right;
 }
 
-/* --- NOTIZ IM TEXT: Fenster zum Anzeigen / Schreiben --- */
-.textnote_panel_noteboard {
+/* --- Gruppe in der linken Leiste (Word + Tabelle), die als Ganzes ausgeblendet wird – Knöpfe bleiben Teil der Leiste --- */
+/* Fenster „noch nicht gespeichert“: breit genug für drei Knöpfe nebeneinander */
+.unsaved_card_noteboard {
+    max-width: 580px;
+}
+
+.sidebar_group_noteboard {
+    display: contents;
+}
+
+/* =======================================================================================================
+                    4g. Infinity Board (_infinity) – Noteboard-Seite ohne Dokument, unendliche Fläche
+   -------------------------------------------------------------------------------------------------------
+   Gleiches Template wie das Noteboard (data-mode="infinity"). Das Board wird per transform verschoben und
+   gezoomt (noteboard.js: applyView), das Punktraster liegt auf der Fläche und wandert mit.
+======================================================================================================= */
+
+.canvas_infinity {
+    position: relative;                         /* Element-Leiste + Notizfenster liegen darüber */
+    overflow: hidden;
+    scrollbar-gutter: auto;
+    touch-action: none;
+    cursor: default;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+
+.board_infinity {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    min-height: 0;
+    background: none;
+    transform-origin: 0 0;
+}
+
+/* Werkzeug gewählt (Notizblatt, Textfeld, Form, Auswahlrahmen) */
+.placing_infinity {
+    cursor: crosshair;
+    box-shadow: inset 0 0 0 2px rgba(64, 201, 255, 0.35);
+}
+
+/* Hand / Leertaste: Fläche verschieben */
+.hand_infinity,
+.hand_infinity .el_noteboard {
+    cursor: grab;
+}
+
+.panning_infinity,
+.panning_infinity .el_noteboard {
+    cursor: grabbing;
+}
+
+/* Zoom unten rechts */
+.zoom_infinity {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    z-index: 4000;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(10, 10, 16, 0.92);
+    box-shadow: 0 0 6px rgba(161, 0, 184, 0.5), 0 0 12px rgba(0, 119, 182, 0.35);
+}
+
+.zoom_btn_infinity {
+    min-width: 32px;
+    height: 32px;
+    padding: 0 8px;
+    border: none;
+    border-radius: 7px;
+    background: none;
+    color: #e2e2e2;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+}
+
+.zoom_btn_infinity:hover {
+    background: rgba(64, 201, 255, 0.12);
+    color: #40c9ff;
+}
+
+.zoom_value_infinity {
+    min-width: 62px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+/* --- ZETTEL-FENSTER (Noteboard): Inhalt eines kleinen Notizblatts ansehen und bearbeiten ---
+   Aussehen wie ein großes Notizblatt (Klebestreifen + Schatten siehe .type_sticky_noteboard, Papier .paper_sticky_base) */
+.notepop_noteboard {
     position: absolute;
     z-index: 5000;
     display: flex;
     flex-direction: column;
     gap: 8px;
-    box-sizing: border-box;
-    width: 280px;
-    min-width: 280px;                           /* Startgröße = kleinste Größe, unten rechts größer ziehen */
-    min-height: 150px;
-    max-width: 900px;
-    max-height: 80vh;
-    overflow: hidden;
-    resize: both;
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px solid rgba(232, 215, 122, 0.55);
-    background: rgba(10, 10, 16, 0.96);
-    box-shadow: 0 0 6px rgba(161, 0, 184, 0.7), 0 0 15px rgba(0, 119, 182, 0.45), 0 8px 20px rgba(0, 0, 0, 0.5);
+    width: 360px;
     animation: wbPopIn 0.15s ease;
 }
 
-.textnote_panel_noteboard .pop_title_noteboard i {
-    color: #e8d77a;
+.notepop_paper_noteboard {
+    height: auto;
+    min-height: 150px;
+    padding: 18px 16px 26px;
+    font-size: 0.95rem;
 }
 
-.textnote_view_noteboard {
-    flex: 1;
-    min-height: 0;
-    margin: 0;
+.notepop_text_noteboard {
+    position: relative;                         /* liegt über der umgeknickten Ecke */
+    min-height: 110px;
+    max-height: 60vh;
     overflow-y: auto;
-    color: #f0f0f0;
-    font-size: 0.9rem;
-    line-height: 1.5;
-    white-space: pre-wrap;
+    outline: none;
     word-break: break-word;
+    cursor: default;
 }
 
-.textnote_input_noteboard {
-    display: none;
-    flex: 1;
-    resize: none;                               /* Größe kommt vom Fenster */
-    min-height: 80px;
-    font-family: inherit;
+.notepop_text_noteboard:empty::before {
+    content: attr(data-placeholder);
+    opacity: 0.45;
+    pointer-events: none;
 }
 
-.textnote_actions_noteboard {
-    flex-shrink: 0;
+.notepop_editing_noteboard .notepop_text_noteboard {
+    cursor: text;
+    user-select: text;
+}
+
+.notepop_editing_noteboard .notepop_paper_noteboard {
+    box-shadow: 0 0 0 2px rgba(64, 201, 255, 0.8);
+}
+
+.notepop_actions_noteboard {
     display: flex;
+    align-items: center;
+    justify-content: flex-end;
     gap: 6px;
 }
 
-.textnote_edit_btn_noteboard {
+/* Nur bei Notizen im Text: Farbauswahl (links) und Entfernen */
+.notepop_colors_noteboard,
+.notepop_remove_noteboard {
     display: none;
 }
 
-/* Bearbeiten-Modus: Eingabefeld + Speichern statt Anzeige + Bearbeiten */
-.textnote_editing_noteboard .textnote_view_noteboard,
-.textnote_editing_noteboard .textnote_view_btn_noteboard {
+.notepop_mark_noteboard .notepop_colors_noteboard {
+    display: flex;
+    margin-right: auto;
+    padding: 5px 7px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(10, 10, 16, 0.96);
+}
+
+.notepop_mark_noteboard .notepop_remove_noteboard {
+    display: flex;
+}
+
+.notepop_actions_noteboard .pop_btn_noteboard {
+    background: rgba(10, 10, 16, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+/* Anzeigen: „Bearbeiten“, beim Bearbeiten: „Fertig“ */
+.notepop_edit_btn_noteboard,
+.notepop_editing_noteboard .notepop_view_btn_noteboard {
     display: none;
 }
 
-.textnote_editing_noteboard .textnote_input_noteboard {
-    display: block;
-}
-
-.textnote_editing_noteboard .textnote_edit_btn_noteboard {
+.notepop_editing_noteboard .notepop_edit_btn_noteboard {
     display: flex;
 }

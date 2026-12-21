@@ -4,7 +4,7 @@
     Wird von ordner.html, kalender.html und einstellungen.html eingebunden; die Logik liegt in static/js/notizen_base.js.
 {% endcomment %}
 
-<div id="note_modals_base" data-noteboard-url="{% url 'noteboard' %}">
+<div id="note_modals_base" data-noteboard-url="{% url 'noteboard' %}" data-infinity-url="{% url 'infinity' %}">
 
     <!-- ================= MODAL: VORSCHAU (THUMBNAIL) ================= -->
     <div class="modal_overlay_base hidden_base" id="preview_modal_base">

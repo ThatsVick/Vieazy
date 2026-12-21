@@ -7,8 +7,10 @@
 
    Speichern: "Speichern" schickt die Notiz an den Server (Archiv bzw. ihr Ordner), "Speichern unter" fragt nach
    dem Ordner (neue Ordner legt der Server an). Bilder werden dort zu Dateien, die Antwort enthält ihre URLs.
-   Ungespeicherte Änderungen werden laufend als Entwurf im localStorage dieses Geräts gesichert
-   (STORAGE.noteDraft) und beim nächsten Öffnen wiederhergestellt – beim Verlassen geht also nichts verloren.
+   Ungespeicherte Änderungen werden laufend als Entwurf im sessionStorage gesichert (STORAGE.noteDraft), einer pro
+   Notiz ("neu" = noch nie gespeichert). Er gilt nur für die aktuelle Sitzung (diesen Tab): Wer kurz ins Kanban,
+   den Kalender o. Ä. wechselt und zurückkommt, findet seine Notiz genau so wieder – auch über die Navbar, ohne
+   Rückfrage. Tab/Browser schließen ohne Speichern = Entwurf weg (so gewollt).
 
    Zustand eines Elements (siehe snapshot()):
      { id, type: "sticky" | "text" | "shape" | "image", x, y, w, h, rot, z,
@@ -20,8 +22,21 @@
        lh }      // nur Elemente mit Text: eigener Zeilenabstand (fehlt = Standard)
    Zum Dokument gehört board.lineHeight (Zeilenabstand). Notizen im Text sind <mark class="textnote_base" data-note="…">.
 
-   Fester Platz am Text: Jedes Element merkt sich den Absatz (bzw. Listenpunkt, Tabellenzeile), neben dem es liegt,
+   NOTEBOARD (ab 21.12.2026): Neue Notizblätter sind klein mit fester Größe (mini: true, zeigen mittig „Notiz“;
+   Inhalt erscheint beim Überfahren im Zettel-Fenster #notepop_noteboard, Klick hält es offen, „Bearbeiten“ schreibt
+   darin). Neue Notizblätter und Bilder hängen an einer ZEILE im Text: <div class="row_anchor_base" data-row="r…">
+   im Dokument reserviert die Höhe (Text darunter rückt nach unten), mehrere Elemente nebeneinander in einer Zeile
+   (data.row). Alte Elemente (ohne row/mini) bleiben, wie sie sind. Mehrfachauswahl, Textfeld, Formen nur im
+   Infinity Board.
+
+   Fester Platz am Text (alte, freie Elemente): Jedes Element merkt sich den Absatz (bzw. Listenpunkt, Tabellenzeile), neben dem es liegt,
    und den Abstand dazu. Ändert sich der Text darüber, rutscht das Element mit seinem Absatz mit (siehe followText()).
+
+   INFINITY BOARD (infinity/, views.infinity_view): dieselbe Seite und dieses Skript mit data-mode="infinity".
+   Kein Dokument, nur Elemente auf einer unendlichen Fläche (auch negative Koordinaten). Das Board wird per
+   CSS-transform verschoben und gezoomt (view = { x, y, zoom }, wird mit gespeichert). Bedienung wie bei Miro:
+   Mausrad/Strg+Mausrad = Zoom, Touchpad = verschieben, Leertaste / mittlere / rechte Maustaste / Hand (H) = ziehen,
+   Ziehen auf freier Fläche = Auswahlrahmen. Gespeichert wird als Notiz mit art = "infinity".
 
    Mehrfachauswahl: Shift/Strg+Klick oder Werkzeug "Mehrere auswählen" (Rahmen aufziehen) -> gemeinsam verschieben,
    duplizieren, löschen, einfärben und formatieren (Schrift, Farbe, Zeilenabstand gelten für den ganzen Text jedes
@@ -38,6 +53,10 @@
 
     // Demo-Modus (Tools-Seite, eingebettet): alles ausprobierbar, aber NICHTS wird gespeichert (kein localStorage)
     const DEMO = page.dataset.demo === "true";
+    // Infinity Board: gleiche Seite ohne Dokument, unendliche Fläche mit Zoom (siehe oben)
+    const INFINITY = page.dataset.mode === "infinity";
+    const MODE = INFINITY ? "infinity" : "noteboard";
+    const NOUN = INFINITY ? "Board" : "Notiz";
     const DEMO_HINT = "Demo: Hier wird nichts gespeichert – melde dich an, um Notizen zu speichern.";
 
     // =====================================================================================================
@@ -61,9 +80,11 @@
     const LINE_HEIGHT = 1.7;        // Standard-Zeilenabstand des Dokuments
     const LINE_HEIGHT_EL = 1.45;    // Standard-Zeilenabstand in Notizblättern, Textfeldern und Formen (wie im CSS)
 
-    // Bilder: maximal HD (1280×720), möglichst klein gespeichert
-    const IMAGE_MAX_W = 1280;
-    const IMAGE_MAX_H = 720;
+    // Bilder: Noteboard max. 1024×768, Infinity Board max. HD (1280×720), möglichst klein gespeichert
+    const IMAGE_MAX_W = INFINITY ? 1280 : 1024;
+    const IMAGE_MAX_H = INFINITY ? 720 : 768;
+    const MINI_SIZE = { w: 100, h: 90 };   // Neue Notizblätter im Noteboard (feste Größe)
+    const ROW_PAD = 16;                     // Abstand oben/unten in einer Zeile (Klebestreifen ragt 11px hinaus)
     const IMAGE_QUALITY = 0.8;
     const IMAGE_MAX_FILE = 25 * 1024 * 1024;
 
@@ -96,9 +117,17 @@
     let saving = false;
     let savedRange = null;           // Letzte Textauswahl (für die Formatierungs-Buttons)
 
+    // Infinity Board: Ausschnitt (Verschiebung in px am Bildschirm + Zoom)
+    const view = { x: 0, y: 0, zoom: 1 };
+    const ZOOM_MIN = 0.1;
+    const ZOOM_MAX = 4;
+
     const byId = (id) => elements.find(e => e.id === id);
     const viewWidth = () => scroll.clientWidth;   // Sichtbare Breite (das Board selbst kann breiter werden)
-    const hasText = (data) => data.type === "sticky" || data.type === "text" || (data.type === "shape" && SHAPES[data.shape].closed);
+    const isMini = (data) => data.type === "sticky" && !!data.mini;          // kleines Notizblatt (Inhalt im Zettel-Fenster)
+    const inRow = (data) => !INFINITY && !!data.row;                          // hängt an einer Zeile im Text
+    // Elemente, deren Text direkt im Element bearbeitet wird (kleine Notizblätter: im Zettel-Fenster)
+    const hasText = (data) => (data.type === "sticky" && !data.mini) || data.type === "text" || (data.type === "shape" && SHAPES[data.shape].closed);
     const isConnector = (data) => data.type === "shape" && !SHAPES[data.shape].closed;   // Linie, Pfeil, gewinkelter Pfeil
     const isFillable = (data) => data.type === "shape" && SHAPES[data.shape].closed;
     const round1 = (v) => Math.round(v * 10) / 10;
@@ -118,8 +147,23 @@
 
     // Punkt (Maus/Touch) in Board-Koordinaten
     function boardPoint(e) {
+        if (INFINITY) {
+            const rect = scroll.getBoundingClientRect();
+            return { x: (e.clientX - rect.left - view.x) / view.zoom, y: (e.clientY - rect.top - view.y) / view.zoom };
+        }
         const rect = board.getBoundingClientRect();
         return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+
+    // Rechteck am Bildschirm (getBoundingClientRect) -> Board-Koordinaten
+    function rectToBoard(rect) {
+        if (INFINITY) {
+            const origin = scroll.getBoundingClientRect();
+            return { left: (rect.left - origin.left - view.x) / view.zoom, top: (rect.top - origin.top - view.y) / view.zoom,
+                     width: rect.width / view.zoom, height: rect.height / view.zoom };
+        }
+        const origin = board.getBoundingClientRect();
+        return { left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height };
     }
 
     function renderSwatches(container, colors, onPick) {
@@ -152,7 +196,10 @@
     function addElement(partial, restore = false) {
         const { id: _ignored, ...rest } = partial; // Immer eine neue ID vergeben
         const data = Object.assign({ x: 0, y: 0, w: 100, h: 100, rot: 0, z: topZ(), color: "#ffffff", html: "" }, rest, { id: nextId++ });
-        if (restore) {
+        if (INFINITY) {
+            data.x = Math.round(Number(data.x) || 0);    // Unendliche Fläche: keine Ränder
+            data.y = Math.round(Number(data.y) || 0);
+        } else if (restore) {
             data.x = Math.max(0, Number(data.x) || 0);
             data.y = Math.max(0, Number(data.y) || 0);
         } else {
@@ -161,14 +208,14 @@
         }
         elements.push(data);
         buildNode(data);
-        anchorElement(data);
+        if (!inRow(data)) anchorElement(data);
         updateBoardSize();
         markDirty();
         return data;
     }
 
     function buildNode(data) {
-        const node = el("div", `el_noteboard type_${data.type}_noteboard`);
+        const node = el("div", `el_noteboard type_${data.type}_noteboard` + (isMini(data) ? " mini_noteboard" : ""));
         node.dataset.id = data.id;
 
         const body = el("div", "el_body_noteboard" + (data.type === "sticky" ? " paper_sticky_base" : ""));
@@ -180,6 +227,8 @@
             img.alt = "Bild";
             img.draggable = false;
             body.appendChild(img);
+        } else if (isMini(data)) {
+            body.appendChild(el("div", "mini_label_base", "Notiz"));
         } else {
             if (data.type === "shape") body.appendChild(el("div", "el_svg_noteboard"));
             if (hasText(data)) {
@@ -204,6 +253,15 @@
                 node.appendChild(handle);
             });
             if (data.shape === "elbow") node.appendChild(rotateHandle());   // Richtung nur über Drehen änderbar
+        } else if (isMini(data)) {
+            // Feste Größe, nicht drehbar – keine Griffe
+        } else if (inRow(data)) {
+            // Bild in einer Zeile: nur kleiner/größer ziehen (Ecken), nicht drehen
+            ["nw", "ne", "sw", "se"].forEach(pos => {
+                const handle = el("span", `handle_noteboard handle_${pos}_noteboard`);
+                handle.dataset.handle = pos;
+                node.appendChild(handle);
+            });
         } else {
             // Griffe: 4 Ecken zum Skalieren + 1 zum Drehen
             ["nw", "ne", "sw", "se"].forEach(pos => {
@@ -215,7 +273,12 @@
         }
 
         node.addEventListener("pointerdown", (e) => onElementPointerDown(e, data));
-        node.addEventListener("dblclick", () => { if (hasText(data)) startEdit(data.id); });
+        node.addEventListener("dblclick", () => { if (hasText(data) || isMini(data)) startEdit(data.id); });
+        if (isMini(data)) {
+            // Überfahren zeigt den Inhalt im Zettel-Fenster
+            node.addEventListener("mouseenter", () => { if (!gesture && !popPinned) showStickyPop(data); });
+            node.addEventListener("mouseleave", () => { if (!popPinned) schedulePopHide(); });
+        }
 
         layer.appendChild(node);
         nodes.set(data.id, node);
@@ -440,15 +503,18 @@
     function anchorAll() {
         if (!textReady) return;
         const candidates = anchorCandidates();
-        elements.forEach(data => anchorElement(data, candidates));
+        elements.forEach(data => { if (!inRow(data)) anchorElement(data, candidates); });
     }
 
     // Text hat sich geändert -> Elemente zu ihren Absätzen nachziehen
     function followText() {
-        if (!textReady || !elements.length) return;
+        if (!textReady) return;
+        if (!INFINITY) syncRows();                   // Zeilen-Platzhalter aufräumen, Zettel/Bilder an ihre Zeilen
+        if (!elements.length) return;
         let changed = false;
         // Erst alle neuen Positionen setzen, dann zeichnen (angedockte Pfeile rechnen mit den neuen Positionen)
         elements.forEach(data => {
+            if (inRow(data)) return;                 // Zettel/Bilder in Zeilen: siehe syncRows()
             const anchor = anchors.get(data.id);
             if (!anchor || !doc.contains(anchor.node)) return;
             const y = Math.max(0, Math.round(topOf(anchor.node) + anchor.dy));
@@ -476,14 +542,119 @@
     // Bilder im Text verschieben ihn erst, wenn sie geladen sind
     doc.addEventListener("load", followText, true);
 
+    // =====================================================================================================
+    //          Zeilen im Text (Noteboard): Platz für neue Notizblätter und Bilder wird im Dokument reserviert
+    // =====================================================================================================
+    // <div class="row_anchor_base" data-row="r…" contenteditable="false" style="height: …px"> steht als Block im
+    // Dokument. Alle Elemente mit data.row = dieser ID liegen darin nebeneinander (x frei, y = Oberkante + ROW_PAD).
+    // Die Höhe = höchstes Element + 2 × ROW_PAD. Leere Zeilen verschwinden, fehlende werden neu eingefügt.
+
+    const ROW_SELECTOR = ".row_anchor_base";
+    const rowNode = (rowId) => doc.querySelector(`${ROW_SELECTOR}[data-row="${CSS.escape(rowId)}"]`);
+    const rowItems = (rowId) => elements.filter(e => !INFINITY && e.row === rowId);
+
+    // Ober- und Unterkante eines Knotens (Absatz, Textzeile, Zeile) in Board-Koordinaten
+    function boxOf(node) {
+        let rect;
+        if (node.nodeType === 3) {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            rect = range.getBoundingClientRect();
+        } else {
+            rect = node.getBoundingClientRect();
+        }
+        const top = rect.top - board.getBoundingClientRect().top;
+        return { top, bottom: top + rect.height };
+    }
+
+    function newRowNode(rowId) {
+        const node = el("div", "row_anchor_base");
+        node.dataset.row = rowId || "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+        node.contentEditable = "false";
+        return node;
+    }
+
+    // Neue Zeile an der Lücke zwischen zwei Absätzen, die y am nächsten ist (oberste Ebene des Dokuments)
+    function insertRowAt(y, rowId) {
+        const node = newRowNode(rowId);
+        const blocks = [...doc.childNodes].filter(n => n.nodeType === 1 || (n.nodeType === 3 && n.textContent.trim()));
+        const before = blocks.find(b => { const box = boxOf(b); return y < (box.top + box.bottom) / 2; }) || null;
+        doc.insertBefore(node, before);
+        // Unter der letzten Zeile muss man weiterschreiben können
+        if (!node.nextSibling) {
+            const p = document.createElement("p");
+            p.appendChild(document.createElement("br"));
+            doc.appendChild(p);
+        }
+        return node;
+    }
+
+    // Zeile, in deren Bereich y liegt (oder null)
+    function rowAt(y) {
+        return [...doc.querySelectorAll(ROW_SELECTOR)].find(node => {
+            const box = boxOf(node);
+            return y >= box.top && y <= box.bottom;
+        }) || null;
+    }
+
+    // Höhe der Zeile anpassen und ihre Elemente an die Oberkante setzen. Nur ändern, was sich ändert
+    // (jede Änderung am Dokument löst followText() aus).
+    function layoutRow(rowId) {
+        const node = rowNode(rowId);
+        if (!node) return;
+        const items = rowItems(rowId);
+        if (!items.length) return node.remove();
+        const height = Math.ceil(Math.max(...items.map(e => e.h)) + 2 * ROW_PAD) + "px";
+        if (node.style.height !== height) node.style.height = height;
+        const top = Math.round(boxOf(node).top + ROW_PAD);
+        items.forEach(data => {
+            if (data.y === top || (gesture && gesture.data === data)) return;
+            data.y = top;
+            updateNode(data);
+        });
+    }
+
+    // Nach jeder Textänderung: leere/doppelte Zeilen entfernen, fehlende neu einfügen, alles neu ausrichten
+    function syncRows() {
+        const used = new Set(elements.filter(inRow).map(e => e.row));
+        const seen = new Set();
+        doc.querySelectorAll(ROW_SELECTOR).forEach(node => {
+            const id = node.dataset.row;
+            if (!used.has(id) || seen.has(id)) node.remove();     // z. B. per Rückgängig zurückgekommen
+            else seen.add(id);
+        });
+        used.forEach(id => {
+            if (seen.has(id)) return;
+            // Zeile wurde im Text gelöscht (z. B. mit Entf) -> Zettel/Bild bleibt, bekommt an seiner Stelle eine neue Zeile
+            const first = rowItems(id)[0];
+            insertRowAt(first.y, id);
+        });
+        used.forEach(layoutRow);
+        if (selection.size) updateToolbar();
+    }
+
+    // Neues bzw. verschobenes Element in eine Zeile legen: in die Zeile unter y oder in eine neue Zeile an dieser Stelle
+    function placeInRow(data, y) {
+        const oldRow = data.row;
+        const target = rowAt(y);
+        data.row = target ? target.dataset.row : insertRowAt(y).dataset.row;
+        data.x = Math.round(clamp(data.x, 0, Math.max(0, viewWidth() - data.w)));
+        if (oldRow && oldRow !== data.row) layoutRow(oldRow);   // alte Zeile schrumpft bzw. verschwindet
+        layoutRow(data.row);
+        updateNode(data);
+    }
+
     function removeElement(id) {
         if (editingId === id) stopEdit();
         if (selection.has(id)) deselect();
         nodes.get(id)?.remove();
         nodes.delete(id);
+        const removed = byId(id);
         elements = elements.filter(e => e.id !== id);
         elements.forEach(e => { if (isAttachedTo(e, id)) detach(e, id); });   // Pfeile lösen sich
         anchors.delete(id);
+        if (popData && popData.id === id) hideStickyPop();
+        if (removed && inRow(removed)) layoutRow(removed.row);   // leere Zeile verschwindet
         updateBoardSize();
         markDirty();
     }
@@ -491,7 +662,11 @@
     function duplicateElements(ids) {
         const copies = ids.map(byId).filter(Boolean).map(src => {
             const { attach: _attach, attachTail: _attachTail, ...rest } = src;   // Kopie hängt nirgends fest
-            return addElement({ ...rest, x: src.x + 24, y: src.y + 24, z: topZ() });
+            if (!inRow(src)) return addElement({ ...rest, x: src.x + 24, y: src.y + 24, z: topZ() });
+            // In einer Zeile: Kopie daneben in dieselbe Zeile
+            const copy = addElement({ ...rest, x: src.x + src.w + 16, y: src.y, z: topZ() });
+            layoutRow(copy.row);
+            return copy;
         });
         if (!copies.length) return;
         setSelection(copies.map(c => c.id));
@@ -536,6 +711,10 @@
 
     function startEdit(id) {
         const data = byId(id);
+        if (data && isMini(data)) {                  // kleines Notizblatt: im Zettel-Fenster schreiben
+            select(id);
+            return showStickyPop(data, { pinned: true, edit: true });
+        }
         if (!data || !hasText(data)) return;
         select(id);
         if (editingId === id) return;
@@ -570,6 +749,184 @@
     }
 
     // =====================================================================================================
+    //   Zettel-Fenster: Inhalt eines kleinen Notizblatts ODER einer Notiz im Text ansehen und bearbeiten
+    // =====================================================================================================
+    // Ein Fenster für beides, damit Notizen im Text genauso aussehen und funktionieren wie Notizblätter.
+    // popData = Notizblatt (Element), popMark = <mark class="textnote_base"> – immer nur eins von beiden.
+
+    const notePop = $("notepop_noteboard");
+    const popPaper = $("notepop_paper_noteboard");
+    const popText = $("notepop_text_noteboard");
+    const NOTE_COLOR = "#fff59d";             // Standardfarbe einer Notiz im Text (wie ein gelber Zettel)
+    let popData = null;        // Notizblatt, das das Fenster zeigt
+    let popMark = null;        // Notiz im Text, die das Fenster zeigt
+    let popPinned = false;     // per Klick geöffnet / in Bearbeitung -> bleibt offen, bis man woanders klickt
+    let popEditing = false;
+    let popHideTimer = null;
+    let noteColor = NOTE_COLOR; // zuletzt gewählte Farbe für neue Notizen im Text
+
+    const markColor = (mark) => mark.style.getPropertyValue("--note_color").trim() || NOTE_COLOR;
+
+    function schedulePopHide() {
+        clearTimeout(popHideTimer);
+        popHideTimer = setTimeout(() => { if (!popPinned) hidePop(); }, 250);
+    }
+
+    // Notizblatt: rechts daneben (sonst links), oben bündig. Notiz im Text: unter dem Wort. Board-Koordinaten.
+    function placePop() {
+        const host = notePop.parentElement;
+        const hostRect = host.getBoundingClientRect();
+        const w = notePop.offsetWidth;
+        let left, top;
+        if (popData) {
+            const node = nodes.get(popData.id);
+            if (!node) return;
+            const r = node.getBoundingClientRect();
+            left = r.right - hostRect.left + 14;
+            if (left + w > host.clientWidth - 4) left = r.left - hostRect.left - w - 14;
+            top = r.top - hostRect.top - 4;
+        } else if (popMark) {
+            const r = popMark.getBoundingClientRect();
+            left = r.left - hostRect.left;
+            top = r.bottom - hostRect.top + 16;                 // Platz für den Klebestreifen
+        } else {
+            return;
+        }
+        notePop.style.left = clamp(left, 4, Math.max(4, host.clientWidth - w - 4)) + "px";
+        notePop.style.top = Math.max(4, top) + "px";
+    }
+
+    function openPop(html, color, isMark, pinned, edit) {
+        popPinned = pinned || edit;
+        popPaper.style.backgroundColor = isHexColor(color) ? color : NOTE_COLOR;
+        if (!popEditing) popText.innerHTML = html;
+        notePop.classList.toggle("notepop_mark_noteboard", isMark);
+        notePop.classList.remove("hidden_base");
+        if (isMark) markPopColor(color);
+        placePop();
+        if (edit) startPopEdit();
+    }
+
+    function showStickyPop(data, { pinned = false, edit = false } = {}) {
+        clearTimeout(popHideTimer);
+        if (popMark || (popData && popData !== data)) hidePop();
+        popData = data;
+        popText.style.lineHeight = data.lh || "";
+        openPop(window.VZ.sanitizeHtml(data.html || ""), data.color, false, pinned, edit);
+    }
+
+    function showMarkPop(mark, { pinned = false, edit = false } = {}) {
+        clearTimeout(popHideTimer);
+        if (popData || (popMark && popMark !== mark)) hidePop();
+        popMark = mark;
+        popText.style.lineHeight = "";
+        openPop(window.VZ.noteHtml(mark), markColor(mark), true, pinned, edit);
+    }
+
+    function startPopEdit() {
+        if (!popData && !popMark) return;
+        popEditing = true;
+        popPinned = true;
+        notePop.classList.add("notepop_editing_noteboard");
+        popText.contentEditable = "true";
+        popText.focus({ preventScroll: true });
+        const range = document.createRange();          // Cursor ans Ende
+        range.selectNodeContents(popText);
+        range.collapse(false);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        savedRange = range.cloneRange();
+    }
+
+    // Text aus dem Fenster in das Notizblatt bzw. die Notiz im Text übernehmen
+    function writePop() {
+        if (popData) popData.html = popText.innerHTML;
+        if (popMark) {
+            popMark.dataset.note = popText.innerHTML;
+            popMark.dataset.html = "1";              // neue Notizen haben Formatierung (siehe VZ.noteHtml)
+            syncNoteHost(popMark.parentElement.closest(".el_text_noteboard"));
+        }
+    }
+
+    function stopPopEdit() {
+        if (!popEditing) return;
+        popEditing = false;
+        notePop.classList.remove("notepop_editing_noteboard");
+        popText.contentEditable = "false";
+        writePop();
+        const sel = window.getSelection();
+        if (sel.rangeCount && popText.contains(sel.anchorNode)) sel.removeAllRanges();
+    }
+
+    // Notiz im Text entfernen: der markierte Text bleibt, nur die Notiz geht
+    function unwrapMark(mark) {
+        const host = mark.parentElement.closest("#document_noteboard, .el_text_noteboard");
+        mark.replaceWith(...mark.childNodes);
+        if (host) {
+            host.normalize();
+            if (host !== doc) syncNoteHost(host);
+        }
+        markDirty();
+    }
+
+    function hidePop() {
+        clearTimeout(popHideTimer);
+        stopPopEdit();
+        // Leere Notiz im Text (z. B. angefangen und nichts geschrieben) wird wieder entfernt
+        if (popMark && popMark.isConnected && !popText.textContent.trim() && !popText.querySelector("img")) unwrapMark(popMark);
+        notePop.classList.add("hidden_base");
+        popData = null;
+        popMark = null;
+        popPinned = false;
+    }
+    const hideStickyPop = hidePop;
+
+    // Farbe einer Notiz im Text: Rahmen am Wort + Papier im Fenster
+    function markPopColor(color) {
+        $("notepop_colors_noteboard").querySelectorAll(".swatch_noteboard").forEach(sw => {
+            sw.classList.toggle("swatch_active_noteboard", sw.dataset.color.toLowerCase() === (color || "").toLowerCase());
+        });
+    }
+
+    renderSwatches($("notepop_colors_noteboard"), STICKY_COLORS, (color) => {
+        if (!popMark) return;
+        popMark.style.setProperty("--note_color", color);
+        noteColor = color;
+        popPaper.style.backgroundColor = color;
+        markPopColor(color);
+        syncNoteHost(popMark.parentElement.closest(".el_text_noteboard"));
+        markDirty();
+    });
+
+    popText.addEventListener("input", () => {
+        writePop();
+        markDirty();
+    });
+    popText.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); stopPopEdit(); }   // Strg+Enter = Fertig
+    });
+    notePop.addEventListener("mouseenter", () => clearTimeout(popHideTimer));
+    notePop.addEventListener("mouseleave", () => { if (!popPinned) schedulePopHide(); });
+    notePop.addEventListener("pointerdown", (e) => { e.stopPropagation(); popPinned = true; });
+    $("notepop_edit_noteboard").addEventListener("click", startPopEdit);
+    $("notepop_done_noteboard").addEventListener("click", () => {
+        const empty = popMark && !popText.textContent.trim();
+        stopPopEdit();
+        if (empty) return hidePop();                 // leere Notiz im Text -> wird entfernt
+        showToast("Notiz übernommen – „Speichern“ sichert sie.", "success");
+    });
+    $("notepop_remove_noteboard").addEventListener("click", () => {
+        if (!popMark) return;
+        const mark = popMark;
+        popMark = null;                              // nicht noch einmal prüfen
+        stopPopEdit();
+        hidePop();
+        unwrapMark(mark);
+        showToast("Notiz entfernt.", "success");
+    });
+
+    // =====================================================================================================
     //                                      Verschieben / Skalieren / Drehen
     // =====================================================================================================
 
@@ -577,6 +934,8 @@
     let snapNode = null; // Element, an dem die Pfeilspitze gerade einrasten würde (leuchtet)
 
     function onElementPointerDown(e, data) {
+        // Infinity Board: Leertaste, Hand oder mittlere Maustaste verschieben die Fläche – auch über Elementen
+        if (INFINITY && (spaceDown || tool.name === "hand" || e.button === 1)) return startPan(e);
         if (e.button !== 0) return;
         const handle = e.target.closest("[data-handle]");
 
@@ -588,8 +947,8 @@
         closePopovers();
         if (tool.name !== "select") setTool("select");
 
-        // Shift/Strg+Klick: Mehrfachauswahl ändern; Klick in eine bestehende Mehrfachauswahl: Gruppe ziehen
-        if (e.shiftKey || e.ctrlKey || e.metaKey) {
+        // Shift/Strg+Klick: Mehrfachauswahl ändern (nur Infinity Board); Klick in eine bestehende Mehrfachauswahl: Gruppe ziehen
+        if (INFINITY && (e.shiftKey || e.ctrlKey || e.metaKey)) {
             toggleSelect(data.id);
             if (!selection.has(data.id)) return;
         } else if (!(selection.size > 1 && selection.has(data.id))) {
@@ -626,14 +985,15 @@
 
         if (gesture.kind === "move") {
             if (!gesture.moved && Math.hypot(p.x - start.px, p.y - start.py) < 3) return;
+            if (!gesture.moved && popData) hideStickyPop();
             gesture.moved = true;
             // Gruppe bleibt als Ganzes im Board (links/rechts/oben)
             const minX = Math.min(...gesture.group.map(g => g.x));
             const maxX = Math.max(...gesture.group.map(g => g.x + g.item.w));
             const minY = Math.min(...gesture.group.map(g => g.y));
             const lowX = -Math.max(0, minX);           // Schräge Pfeile dürfen etwas über den Rand ragen
-            const dx = clamp(p.x - start.px, lowX, Math.max(lowX, viewWidth() - maxX));
-            const dy = Math.max(-Math.max(0, minY), p.y - start.py);
+            const dx = INFINITY ? p.x - start.px : clamp(p.x - start.px, lowX, Math.max(lowX, viewWidth() - maxX));
+            const dy = INFINITY ? p.y - start.py : Math.max(-Math.max(0, minY), p.y - start.py);
             const moving = new Set(gesture.group.map(g => g.item.id));
             gesture.group.forEach(g => {
                 g.item.x = Math.round(g.x + dx);
@@ -693,6 +1053,12 @@
                 w = Math.max(MIN_SIZE, start.w * scale);
                 h = Math.max(MIN_SIZE, start.h * scale);
             }
+            // Bild in einer Zeile: höchstens 1024×768 und nicht breiter als der Text
+            if (inRow(data) && data.type === "image") {
+                const limit = Math.min(1, IMAGE_MAX_W / w, IMAGE_MAX_H / h, Math.max(MIN_SIZE, viewWidth() - 8) / w);
+                w *= limit;
+                h *= limit;
+            }
 
             // Gegenüberliegende Ecke bleibt fest: Mittelpunkt entsprechend verschieben
             const dw = w - start.w, dh = h - start.h;
@@ -714,21 +1080,26 @@
     function onPointerUp() {
         if (!gesture) return;
         const { data, kind, moved, snap } = gesture;
+        const markOf = gesture.mark;
         nodes.get(data.id)?.classList.remove("dragging_noteboard");
         if (kind === "end") {
             highlightSnap(null);
             if (snap) data[END_KEY[gesture.end]] = { id: snap.target.id, u: round1(snap.u * 100) / 100, v: round1(snap.v * 100) / 100 };
-        } else {
+        } else if (!INFINITY) {
             if (data.x < 0) data.x = 0;
             if (data.y < 0) data.y = 0;
         }
         updateNode(data);
+        const clickedMini = kind === "move" && !moved && isMini(data);
+        gesture = null;
+        if (inRow(data) && kind === "move" && moved) placeInRow(data, data.y + data.h / 2);   // in die Zeile darunter bzw. neue Zeile
+        else if (inRow(data) && kind === "resize") layoutRow(data.row);
         if (kind !== "move" || moved) {
             markDirty();
             anchorAll();                     // neuer Platz -> neuer Absatz
         }
-        const mark = kind === "move" && !moved ? gesture.mark : null;
-        gesture = null;
+        if (clickedMini) showStickyPop(data, { pinned: true });   // Klick auf ein kleines Notizblatt hält die Vorschau offen
+        const mark = kind === "move" && !moved && !clickedMini ? markOf : null;
         updateToolbar();
         updateBoardSize();
         if (mark && mark.isConnected) showTextNote(mark, true);
@@ -743,6 +1114,7 @@
 
     // Beim Ziehen an den unteren/oberen Rand automatisch scrollen
     function autoScroll(e) {
+        if (INFINITY) return;                        // Fläche verschiebt man dort selbst (Leertaste, Hand, Mausrad)
         const rect = scroll.getBoundingClientRect();
         if (e.clientY > rect.bottom - 40) scroll.scrollTop += 14;
         else if (e.clientY < rect.top + 40) scroll.scrollTop -= 14;
@@ -751,6 +1123,7 @@
     // Board wächst nach unten mit (unendliche Fläche). Ragt ein Element rechts hinaus (z. B. nach dem Skalieren),
     // wird das Board breiter -> unten erscheint eine Scrollleiste. Das Dokument behält die sichtbare Breite.
     function updateBoardSize() {
+        if (INFINITY) return;                        // Unendliche Fläche – keine Größe
         const maxBottom = elements.reduce((max, e) => Math.max(max, e.y + Math.max(e.w, e.h)), 0);
         const maxRight = elements.reduce((max, e) => Math.max(max, e.x + Math.max(e.w, e.h)), 0);
         const height = Math.max(scroll.clientHeight, maxBottom + 240);
@@ -856,6 +1229,7 @@
             data.color = color;
             if (data.type === "sticky") stickyColor = color;
             updateNode(data);
+            if (popData === data) popPaper.style.backgroundColor = color;
         });
         markActiveSwatch();
         markDirty();
@@ -866,8 +1240,9 @@
         if (!selected.length) return toolbar.classList.add("hidden_base");
         toolbar.classList.remove("hidden_base");
 
-        // Über dem Element bzw. über der ganzen Gruppe
-        const boardRect = board.getBoundingClientRect();
+        // Über dem Element bzw. über der ganzen Gruppe (Leiste liegt im Board bzw. im Infinity Board über der Fläche)
+        const host = toolbar.parentElement;
+        const boardRect = host.getBoundingClientRect();
         const rects = selected.map(n => n.getBoundingClientRect());
         const rect = {
             left: Math.min(...rects.map(r => r.left)), right: Math.max(...rects.map(r => r.right)),
@@ -879,7 +1254,7 @@
         let top = rect.top - boardRect.top - tbH - 40;                 // Platz für den Dreh-Griff
         if (top < 4) top = rect.bottom - boardRect.top + 14;           // Kein Platz oben -> unten anzeigen
         let left = rect.left - boardRect.left + rect.width / 2 - tbW / 2;
-        left = clamp(left, 4, Math.max(4, board.clientWidth - tbW - 4));
+        left = clamp(left, 4, Math.max(4, host.clientWidth - tbW - 4));
 
         toolbar.style.top = top + "px";
         toolbar.style.left = left + "px";
@@ -929,12 +1304,19 @@
         text: "Klicke auf das Board, um ein Textfeld zu platzieren · Esc zum Abbrechen",
         shape: "Klicke auf das Board, um die Form zu platzieren · Esc zum Abbrechen",
         marquee: "Rahmen um die Elemente aufziehen · Shift/Strg+Klick wählt einzeln dazu · Esc zum Abbrechen",
+        hand: "Fläche ziehen zum Verschieben · Esc beendet",
     };
 
     function setTool(name, options = {}) {
         tool = { name, ...options };
         if (name !== "select") deselect();
-        board.classList.toggle("placing_noteboard", name !== "select");
+        const placing = name !== "select" && name !== "hand";
+        if (INFINITY) {
+            scroll.classList.toggle("placing_infinity", placing);
+            scroll.classList.toggle("hand_infinity", name === "hand");
+        } else {
+            board.classList.toggle("placing_noteboard", placing);
+        }
         document.querySelectorAll("[data-tool]").forEach(btn => btn.classList.toggle("tool_on_noteboard", btn.dataset.tool === name));
         setStatus(name === "shape" ? STATUS_TEXT.shape.replace("die Form", `„${SHAPES[options.shape].label}“`) : STATUS_TEXT[name]);
         $("sticky_swatch_noteboard").style.background = stickyColor;
@@ -947,7 +1329,7 @@
         const box = el("div", "marquee_noteboard");
         board.appendChild(box);
         marquee = { start: boardPoint(e), box };
-        layer.setPointerCapture(e.pointerId);
+        (INFINITY ? scroll : layer).setPointerCapture(e.pointerId);
         updateMarquee(e);
     }
 
@@ -967,30 +1349,52 @@
         const r = marqueeRect(e);
         marquee.box.remove();
         marquee = null;
-        const boardRect = board.getBoundingClientRect();
         const hits = elements.filter(data => {
-            const n = nodes.get(data.id).getBoundingClientRect();
-            const left = n.left - boardRect.left, top = n.top - boardRect.top;
-            return left < r.x + r.w && left + n.width > r.x && top < r.y + r.h && top + n.height > r.y;
+            const n = rectToBoard(nodes.get(data.id).getBoundingClientRect());
+            return n.left < r.x + r.w && n.left + n.width > r.x && n.top < r.y + r.h && n.top + n.height > r.y;
         });
         setTool("select");
         setSelection(hits.map(d => d.id));
         if (hits.length > 1) showToast(`${hits.length} Elemente ausgewählt – zusammen verschieben, duplizieren oder löschen.`, "info");
     }
 
-    layer.addEventListener("pointermove", (e) => { if (marquee) updateMarquee(e); });
-    layer.addEventListener("pointerup", (e) => { if (marquee) endMarquee(e); });
+    window.addEventListener("pointermove", (e) => { if (marquee) updateMarquee(e); });
+    window.addEventListener("pointerup", (e) => { if (marquee) endMarquee(e); });
+
+    // Freie Fläche: im Noteboard die Element-Ebene (nur aktiv, solange ein Werkzeug gewählt ist),
+    // im Infinity Board die ganze Fläche (dort gibt es kein Dokument darunter)
+    const isEmptyCanvas = (target) => target === layer || (INFINITY && (target === scroll || target === board));
 
     // Klick auf das Board, während ein Werkzeug aktiv ist -> Element platzieren
-    layer.addEventListener("pointerdown", (e) => {
-        if (tool.name === "select" || e.target !== layer) return;
+    (INFINITY ? scroll : layer).addEventListener("pointerdown", (e) => {
+        if (!isEmptyCanvas(e.target)) return;
+        if (INFINITY && (e.button === 1 || e.button === 2 || spaceDown || tool.name === "hand")) return startPan(e);
+        if (e.button !== 0) return;
+        if (tool.name === "select") {
+            // Infinity Board: Ziehen auf freier Fläche = Auswahlrahmen (wie bei Miro)
+            if (!INFINITY) return;
+            e.preventDefault();
+            closePopovers();
+            deselect();
+            return startMarquee(e);
+        }
         e.preventDefault();
         e.stopPropagation(); // Sonst hebt der globale Klick-Handler die neue Auswahl sofort wieder auf
         if (tool.name === "marquee") return startMarquee(e);
         const p = boardPoint(e);
         let data;
 
-        if (tool.name === "sticky" || tool.name === "text") {
+        if (tool.name === "sticky" && !INFINITY) {
+            // Noteboard: kleines Notizblatt mit fester Größe in einer Zeile im Text, Inhalt im Zettel-Fenster
+            data = addElement({
+                type: "sticky", mini: true, x: p.x - MINI_SIZE.w / 2, y: p.y - MINI_SIZE.h / 2, w: MINI_SIZE.w, h: MINI_SIZE.h,
+                color: tool.color || stickyColor, rot: round1(Math.random() * 3 - 1.5),
+            });
+            placeInRow(data, p.y);
+            setTool("select");
+            select(data.id);
+            return showStickyPop(data, { pinned: true, edit: true });
+        } else if (tool.name === "sticky" || tool.name === "text") {
             const [w, h] = DEFAULT_SIZE[tool.name];
             data = addElement({
                 type: tool.name, x: p.x - w / 2, y: p.y - (tool.name === "text" ? h / 2 : 30), w, h,
@@ -1008,6 +1412,135 @@
             else select(data.id);
         }
     });
+
+    // =====================================================================================================
+    //                      Infinity Board: Fläche verschieben & zoomen (wie Miro)
+    // =====================================================================================================
+
+    let pan = null;          // { x, y, vx, vy } – Fläche wird gerade gezogen
+    let spaceDown = false;   // Leertaste gehalten -> Ziehen verschiebt die Fläche
+
+    function applyView() {
+        if (!INFINITY) return;
+        board.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
+        const grid = 24 * view.zoom;                 // Punktraster zoomt und wandert mit
+        scroll.style.backgroundSize = `${grid}px ${grid}px`;
+        scroll.style.backgroundPosition = `${view.x}px ${view.y}px`;
+        $("zoom_reset_infinity").textContent = Math.round(view.zoom * 100) + " %";
+        updateToolbar();
+        if (popData || popMark) hidePop();
+    }
+
+    // Zoomen um einen Punkt (px im sichtbaren Bereich) – der Punkt bleibt unter der Maus stehen
+    function zoomAt(zoom, cx, cy) {
+        zoom = clamp(zoom, ZOOM_MIN, ZOOM_MAX);
+        view.x = cx - (cx - view.x) * zoom / view.zoom;
+        view.y = cy - (cy - view.y) * zoom / view.zoom;
+        view.zoom = zoom;
+        applyView();
+    }
+
+    const zoomCenter = (zoom) => zoomAt(zoom, scroll.clientWidth / 2, scroll.clientHeight / 2);
+
+    // Alles anzeigen: alle Elemente passen in den sichtbaren Bereich (höchstens 100 %)
+    function fitView() {
+        if (!elements.length) {
+            Object.assign(view, { x: 0, y: 0, zoom: 1 });
+            return applyView();
+        }
+        const minX = Math.min(...elements.map(e => e.x)), minY = Math.min(...elements.map(e => e.y));
+        const maxX = Math.max(...elements.map(e => e.x + Math.max(e.w, e.h)));
+        const maxY = Math.max(...elements.map(e => e.y + Math.max(e.w, e.h)));
+        const pad = 60;
+        const zoom = clamp(Math.min((scroll.clientWidth - 2 * pad) / Math.max(1, maxX - minX),
+                                    (scroll.clientHeight - 2 * pad) / Math.max(1, maxY - minY)), ZOOM_MIN, 1);
+        view.zoom = zoom;
+        view.x = scroll.clientWidth / 2 - (minX + maxX) / 2 * zoom;
+        view.y = scroll.clientHeight / 2 - (minY + maxY) / 2 * zoom;
+        applyView();
+    }
+
+    function startPan(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        closePopovers();
+        pan = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
+        scroll.setPointerCapture(e.pointerId);
+        scroll.classList.add("panning_infinity");
+    }
+
+    if (INFINITY) {
+        window.addEventListener("pointermove", (e) => {
+            if (!pan) return;
+            view.x = pan.vx + e.clientX - pan.x;
+            view.y = pan.vy + e.clientY - pan.y;
+            pan.moved = true;
+            applyView();
+        });
+        const endPan = () => {
+            if (!pan) return;
+            pan = null;
+            scroll.classList.remove("panning_infinity");
+        };
+        window.addEventListener("pointerup", endPan);
+        window.addEventListener("pointercancel", endPan);
+        // Rechte Maustaste verschiebt die Fläche – auf der freien Fläche kein Kontextmenü
+        scroll.addEventListener("contextmenu", (e) => { if (isEmptyCanvas(e.target)) e.preventDefault(); });
+
+        // Mausrad (Rasten) = Zoom wie bei Miro, Strg+Rad / Touchpad-Zwei-Finger-Zoom = Zoom,
+        // Touchpad-Wischen = verschieben, Shift+Mausrad = seitlich verschieben
+        scroll.addEventListener("wheel", (e) => {
+            if (e.target.closest(".el_toolbar_noteboard, .notepop_noteboard")) return;
+            e.preventDefault();
+            const rect = scroll.getBoundingClientRect();
+            const lines = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? scroll.clientHeight : 1;
+            const dx = e.deltaX * lines, dy = e.deltaY * lines;
+            const notch = e.deltaMode !== 0 || (dx === 0 && Number.isInteger(dy) && Math.abs(dy) >= 50);
+            if (e.shiftKey && !e.ctrlKey) {
+                view.x -= dy || dx;
+                return applyView();
+            }
+            if (e.ctrlKey || e.metaKey || notch) {
+                return zoomAt(view.zoom * Math.exp(-dy * (notch ? 0.0015 : 0.01)), e.clientX - rect.left, e.clientY - rect.top);
+            }
+            view.x -= dx;
+            view.y -= dy;
+            applyView();
+        }, { passive: false });
+
+        $("zoom_in_infinity").addEventListener("click", () => zoomCenter(view.zoom * 1.25));
+        $("zoom_out_infinity").addEventListener("click", () => zoomCenter(view.zoom / 1.25));
+        $("zoom_reset_infinity").addEventListener("click", () => zoomCenter(1));
+        $("zoom_fit_infinity").addEventListener("click", fitView);
+
+        document.addEventListener("keydown", (e) => {
+            const typing = e.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName);
+            if (typing || window.VZ.isModalOpen() || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.key === " ") {
+                e.preventDefault();                  // Seite nicht scrollen
+                if (!spaceDown) scroll.classList.add("hand_infinity");
+                spaceDown = true;
+            }
+            if (e.key === "+" || e.key === "=") zoomCenter(view.zoom * 1.25);
+            if (e.key === "-") zoomCenter(view.zoom / 1.25);
+            if (e.key === "0") zoomCenter(1);
+            if (e.key === "1") fitView();
+            if (e.key.toLowerCase() === "h") setTool(tool.name === "hand" ? "select" : "hand");
+        });
+        document.addEventListener("keyup", (e) => {
+            if (e.key !== " ") return;
+            spaceDown = false;
+            if (tool.name !== "hand") scroll.classList.remove("hand_infinity");
+        });
+        window.addEventListener("blur", () => {
+            spaceDown = false;
+            if (tool.name !== "hand") scroll.classList.remove("hand_infinity");
+        });
+        document.querySelector('[data-tool="hand"]').addEventListener("click", () => {
+            closePopovers();
+            setTool(tool.name === "hand" ? "select" : "hand");
+        });
+    }
 
     // Sticky-Farben & Formen-Liste aufbauen
     renderSwatches($("sticky_colors_noteboard"), STICKY_COLORS, (color) => {
@@ -1030,15 +1563,15 @@
             closePopovers();
             setTool("shape", { shape: key });
         });
-        $("shape_list_noteboard").appendChild(btn);
+        $("shape_list_noteboard")?.appendChild(btn);       // Formen nur im Infinity Board
     });
 
     document.querySelector('[data-tool="select"]').addEventListener("click", () => setTool("select"));
-    document.querySelector('[data-tool="marquee"]').addEventListener("click", () => {
+    document.querySelector('[data-tool="marquee"]')?.addEventListener("click", () => {
         closePopovers();
         setTool(tool.name === "marquee" ? "select" : "marquee");
     });
-    document.querySelector('[data-tool="text"]').addEventListener("click", () => {
+    document.querySelector('[data-tool="text"]')?.addEventListener("click", () => {
         closePopovers();
         setTool(tool.name === "text" ? "select" : "text");
     });
@@ -1106,18 +1639,34 @@
             const result = await compressImage(file);
 
             // Anzeigegröße: passt in den sichtbaren Bereich, später frei skalierbar
-            let dispW = Math.min(result.w, 480, viewWidth() * 0.6);
+            let dispW = Math.min(result.w, 480, INFINITY ? 480 : viewWidth() * 0.6);
             let dispH = dispW * result.h / result.w;
             if (dispH > 360) { dispH = 360; dispW = dispH * result.w / result.h; }
 
-            const center = point || {
+            const center = point || (INFINITY ? {
+                x: (scroll.clientWidth / 2 - view.x) / view.zoom,      // Mitte des sichtbaren Ausschnitts
+                y: (scroll.clientHeight / 2 - view.y) / view.zoom,
+            } : {
                 x: scroll.scrollLeft + scroll.clientWidth / 2,
                 y: scroll.scrollTop + scroll.clientHeight / 2,
-            };
+            });
             const data = addElement({
                 type: "image", src: result.src, iw: result.w, ih: result.h,
                 x: center.x - dispW / 2, y: center.y - dispH / 2, w: Math.round(dispW), h: Math.round(dispH),
             });
+            if (!INFINITY) {
+                // Noteboard: Bild bekommt eine Zeile im Text – an der Stelle, an der es abgelegt wurde,
+                // sonst unter dem Absatz mit dem Cursor bzw. am Ende des Dokuments
+                let y = point ? point.y : Infinity;
+                const caret = savedRange && editableHost(savedRange.startContainer) === doc ? savedRange.startContainer : null;
+                if (!point && caret) {
+                    let block = caret;
+                    while (block.parentNode && block.parentNode !== doc) block = block.parentNode;
+                    if (block.parentNode === doc) y = boxOf(block).bottom;
+                }
+                if (!point) data.x = 36;                // bündig mit dem Text
+                placeInRow(data, y);
+            }
             setTool("select");
             select(data.id);
             showToast(`Bild eingefügt – ${result.w}×${result.h} px, ${Math.max(1, Math.round(result.bytes / 1024))} KB`, "success");
@@ -1396,7 +1945,7 @@
     });
     board.addEventListener("drop", (e) => {
         board.classList.remove("drop_target_noteboard");
-        const word = [...e.dataTransfer.files].find(f => /\.docx?$/i.test(f.name));
+        const word = !INFINITY && [...e.dataTransfer.files].find(f => /\.docx?$/i.test(f.name));
         if (word) {
             e.preventDefault();
             // Cursor an die Stelle im Dokument setzen, an der losgelassen wurde
@@ -1424,8 +1973,9 @@
 
     // ---------------------------------------------------------------- Text einfügen: fremde Formatierung entfernen
     // Kopierter Text (z. B. aus Webseiten oder Chats) bringt Schriftart, Zeilenabstand und Ränder an jedem Absatz mit.
-    // Die würden den Zeilenabstand-Regler aushebeln -> entfernen. Fett, kursiv, Listen, Farben und Größe bleiben.
-    const PASTE_DROP_STYLES = ["font-family", "line-height", "margin", "margin-top", "margin-bottom", "margin-left",
+    // Die würden den Zeilenabstand-Regler aushebeln -> entfernen. Ebenso die Hintergrundfarbe (Webseiten liefern oft
+    // Weiß/Grau mit). Fett, kursiv, Listen, Schriftfarbe und Größe bleiben.
+    const PASTE_DROP_STYLES = ["font-family", "line-height", "background", "background-color", "margin", "margin-top", "margin-bottom", "margin-left",
                                "margin-right", "padding", "padding-top", "padding-bottom", "padding-left", "padding-right"];
 
     function cleanPastedHtml(html) {
@@ -1435,6 +1985,9 @@
                 PASTE_DROP_STYLES.forEach(prop => node.style.removeProperty(prop));
                 if (!node.getAttribute("style").trim()) node.removeAttribute("style");
             }
+            node.removeAttribute("bgcolor");                       // alte Hintergrundangabe (z. B. Tabellen)
+            // Zeilen-Platzhalter (kopierter Noteboard-Text) nicht mit einfügen – die Zettel kommen ja nicht mit
+            if (node.classList && node.classList.contains("row_anchor_base")) return node.remove();
             // Fremde Klassen passen nicht zu Vieazy (eigene Notizen im Text bleiben erhalten)
             if (node.hasAttribute("class") && !node.classList.contains("textnote_base")) node.removeAttribute("class");
         });
@@ -1469,7 +2022,7 @@
     // Bearbeitbarer Bereich, in dem ein Knoten liegt (Dokument oder Element-Text)
     function editableHost(node) {
         const elNode = node && (node.nodeType === 3 ? node.parentElement : node);
-        return elNode ? elNode.closest("#document_noteboard, .el_text_noteboard[contenteditable='true']") : null;
+        return elNode ? elNode.closest("#document_noteboard, .el_text_noteboard[contenteditable='true'], .notepop_text_noteboard[contenteditable='true']") : null;
     }
 
     document.addEventListener("selectionchange", () => {
@@ -1484,6 +2037,17 @@
         // Ausgewähltes Element ohne Textauswahl -> gesamten Text des Elements formatieren
         const data = byId(selectedId);
         const rangeHost = savedRange && editableHost(savedRange.startContainer);
+        // Kleines Notizblatt ausgewählt, aber nicht im Zettel-Fenster markiert -> dort bearbeiten, ganzer Text
+        if (data && isMini(data) && rangeHost !== popText) {
+            showStickyPop(data, { pinned: true, edit: true });
+            const range = document.createRange();
+            range.selectNodeContents(popText);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            savedRange = range.cloneRange();
+            return true;
+        }
         if (data && hasText(data) && (!rangeHost || !nodes.get(data.id).contains(rangeHost))) {
             startEdit(data.id);
             const text = nodes.get(data.id).querySelector(".el_text_noteboard");
@@ -1517,6 +2081,7 @@
                 if (data.type === "text") autoGrow(data);
             }
         }
+        if (host === popText) writePop();
         markDirty();
         updateFormatState();
     }
@@ -1754,12 +2319,13 @@
         const data = list[0];
         const value = data ? (data.lh || LINE_HEIGHT_EL) : lineHeight;
         const label = list.length > 1 ? `${list.length} Elemente`
-            : data ? { sticky: "Notizblatt", text: "Textfeld", shape: "Form" }[data.type] : "Dokument";
+            : data ? { sticky: "Notizblatt", text: "Textfeld", shape: "Form" }[data.type] : INFINITY ? "kein Element" : "Dokument";
         $("lineheight_range_noteboard").value = value;
         $("lineheight_value_noteboard").textContent = value.toLocaleString("de-DE", { minimumFractionDigits: 1 });
         $("lineheight_title_noteboard").textContent = `Zeilenabstand – ${label}`;
         $("lineheight_hint_noteboard").textContent = list.length > 1 ? "Gilt für alle ausgewählten Elemente."
             : data ? `Gilt für das ausgewählte ${label === "Form" ? "Element" : label}.`
+            : INFINITY ? "Wähle zuerst ein Notizblatt, Textfeld oder eine Form aus."
             : "Gilt für das ganze Dokument. Für ein Notizblatt: es vorher anklicken.";
         $("lineheight_default_noteboard").textContent = `Standard (${(data ? LINE_HEIGHT_EL : LINE_HEIGHT).toLocaleString("de-DE")})`;
         const isDefault = data ? list.every(d => !d.lh) : lineHeight === LINE_HEIGHT;
@@ -1771,6 +2337,10 @@
 
     function setLineHeight(value) {
         const list = lineHeightTargets();
+        if (INFINITY && !list.length) {
+            showLineHeight();
+            return showToast("Wähle zuerst ein Element mit Text aus.", "info");
+        }
         if (list.length) {
             list.forEach(data => {
                 if (value === "default") delete data.lh;
@@ -1796,76 +2366,20 @@
     });
 
     // =====================================================================================================
-    //                    Notizen im Text: markierte Stelle umrahmt, Notiz erscheint beim Überfahren
+    //          Notizen im Text: markierte Stelle umrahmt, Notiz erscheint im Zettel-Fenster (siehe oben)
     // =====================================================================================================
-    // <mark class="textnote_base" data-note="…"> gehört zum Text und wandert beim Umbruch mit.
+    // <mark class="textnote_base" data-note="HTML" data-html="1" style="--note_color: #…"> gehört zum Text und
+    // wandert beim Umbruch mit. Alte Notizen haben nur reinen Text in data-note (VZ.noteHtml liest beides).
 
-    const notePanel = $("textnote_panel_noteboard");
-    const noteInput = $("textnote_input_noteboard");
     const BLOCK_TAGS = "p, div, li, ul, ol, h1, h2, h3, h4, h5, h6, table, tr, td, th, blockquote, pre";
-    let noteMark = null;      // <mark>, dessen Notiz das Fenster gerade zeigt
-    let noteRange = null;     // Markierter Text, der eine neue Notiz bekommt
-    let notePinned = false;   // Angeklickt / in Bearbeitung -> bleibt offen, bis man woanders klickt
-    let noteHideTimer = null;
 
-    // Fenstergröße passend zur Länge der Notiz: eher quadratisch statt schmal und lang.
-    // Fläche ≈ Zeichen × Platz pro Zeichen, Breite = Wurzel daraus (280–640 px). Größer ziehen geht weiterhin.
-    function sizeNotePanel(text, editing) {
-        const chars = (text || "").length + ((text || "").match(/\n/g) || []).length * 40;   // Leerzeilen zählen mit
-        const width = clamp(Math.round(Math.sqrt(chars * 190) + 30), editing ? 360 : 280, 640);
-        notePanel.style.width = width + "px";
-        notePanel.style.height = "";                            // Höhe ergibt sich aus dem Text (max. 80 % Fensterhöhe)
-    }
+    // Alte Namen (Aufrufe an mehreren Stellen)
+    const showTextNote = (mark, pinned) => showMarkPop(mark, { pinned });
+    const hideTextNote = () => { if (popMark) hidePop(); };
 
-    function placeNotePanel(rect) {
-        notePanel.classList.remove("hidden_base");
-        const boardRect = board.getBoundingClientRect();
-        const left = clamp(rect.left - boardRect.left, 4, Math.max(4, board.clientWidth - notePanel.offsetWidth - 4));
-        notePanel.style.left = left + "px";
-        notePanel.style.top = (rect.bottom - boardRect.top + 8) + "px";
-    }
-
-    function showTextNote(mark, pinned, keepSize) {
-        clearTimeout(noteHideTimer);
-        noteMark = mark;
-        noteRange = null;
-        notePinned = pinned;
-        notePanel.classList.remove("textnote_editing_noteboard");
-        $("textnote_view_noteboard").textContent = mark.dataset.note || "";
-        if (!keepSize) sizeNotePanel(mark.dataset.note, false);
-        placeNotePanel(mark.getBoundingClientRect());
-    }
-
-    function editTextNote(mark, range) {
-        clearTimeout(noteHideTimer);
-        // Ist dieselbe Notiz schon offen (Klick auf „Bearbeiten“), bleibt das Fenster genau so groß wie es ist.
-        const keepSize = mark && mark === noteMark && !notePanel.classList.contains("hidden_base");
-        const keepW = notePanel.offsetWidth, keepH = notePanel.offsetHeight;
-        noteMark = mark;
-        noteRange = range;
-        notePinned = true;
-        notePanel.classList.add("textnote_editing_noteboard");
-        noteInput.value = mark ? mark.dataset.note || "" : "";
-        if (keepSize) {
-            notePanel.style.width = keepW + "px";
-            notePanel.style.height = keepH + "px";
-        } else {
-            sizeNotePanel(noteInput.value, true);
-        }
-        placeNotePanel(mark ? mark.getBoundingClientRect() : range.getBoundingClientRect());
-        noteInput.focus({ preventScroll: true });
-    }
-
-    function hideTextNote() {
-        clearTimeout(noteHideTimer);
-        notePanel.classList.add("hidden_base");
-        noteMark = null;
-        noteRange = null;
-        notePinned = false;
-    }
-
-    // Nach einer Änderung an einer Notiz im Notizblatt/Textfeld: Text des Elements übernehmen (Dokument: nichts zu tun)
+    // Nach einer Änderung an einer Notiz im Notizblatt/Textfeld bzw. Zettel-Fenster: Text übernehmen (Dokument: nichts)
     function syncNoteHost(host) {
+        if (host && host === popText && popData) { popData.html = popText.innerHTML; return; }
         const elNode = host && host.closest(".el_noteboard");
         const data = elNode && byId(Number(elNode.dataset.id));
         if (!data) return;
@@ -1873,16 +2387,17 @@
         if (data.type === "text") autoGrow(data);
     }
 
-    // Rechte Leiste: markierten Text mit einer Notiz versehen (im Dokument, Notizblatt oder Textfeld)
+    // Rechte Leiste: markierten Text mit einer Notiz versehen (im Dokument, alten Notizblättern oder Textfeldern)
     function startTextNote() {
         const range = savedRange && savedRange.cloneRange();
         const host = range && editableHost(range.startContainer);
+        if (host === popText) return showToast("In einer Notiz geht keine weitere Notiz – markiere Text im Dokument.", "info");
         if (!host || !host.isConnected || range.collapsed || !host.contains(range.endContainer)) {
-            return showToast("Markiere zuerst den Text (im Dokument, Notizblatt oder Textfeld), an den die Notiz soll.", "info");
+            return showToast("Markiere zuerst den Text, an den die Notiz soll.", "info");
         }
         const startEl = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
         const existing = startEl.closest(".textnote_base");
-        if (existing && host.contains(existing)) return editTextNote(existing, null);
+        if (existing && host.contains(existing)) return showMarkPop(existing, { edit: true });
         const block = startEl.closest(BLOCK_TAGS);
         if (range.endOffset === 0 && block && block !== host && host.contains(block) && !block.contains(range.endContainer)) {
             range.setEnd(block, block.childNodes.length);      // Dreifachklick reicht bis an den nächsten Absatz
@@ -1890,38 +2405,17 @@
         if (range.cloneContents().querySelector(BLOCK_TAGS + ", .textnote_base")) {
             return showToast("Eine Notiz passt nur an Text innerhalb eines Absatzes – bitte kürzer markieren.", "info");
         }
-        editTextNote(null, range.cloneRange());
-    }
-
-    function saveTextNote() {
-        const text = noteInput.value.trim();
-        if (!text) return showToast("Schreib etwas in die Notiz – oder entferne sie.", "info");
-        if (noteMark) {
-            noteMark.dataset.note = text;
-            syncNoteHost(noteMark.closest(".el_text_noteboard"));
-        } else if (noteRange) {
-            const mark = document.createElement("mark");
-            mark.className = "textnote_base";
-            mark.dataset.note = text;
-            mark.appendChild(noteRange.extractContents());
-            noteRange.insertNode(mark);
-            noteMark = mark;
-            syncNoteHost(mark.parentElement.closest(".el_text_noteboard"));
-        }
+        // Gleich umrahmen und im Zettel-Fenster schreiben lassen (bleibt sie leer, wird sie wieder entfernt)
+        const mark = document.createElement("mark");
+        mark.className = "textnote_base";
+        mark.dataset.note = "";
+        mark.dataset.html = "1";
+        mark.style.setProperty("--note_color", noteColor);
+        mark.appendChild(range.extractContents());
+        range.insertNode(mark);
+        syncNoteHost(host);
         markDirty();
-        showTextNote(noteMark, false, true);          // Größe bleibt nach dem Speichern auch
-        showToast("Notiz an den Text gehängt.", "success");
-    }
-
-    function removeTextNote() {
-        if (!noteMark) return hideTextNote();
-        const host = noteMark.parentElement.closest("#document_noteboard, .el_text_noteboard");
-        noteMark.replaceWith(...noteMark.childNodes);    // Text bleibt, nur die Notiz geht
-        host.normalize();
-        if (host !== doc) syncNoteHost(host);
-        hideTextNote();
-        markDirty();
-        showToast("Notiz entfernt.", "success");
+        showMarkPop(mark, { edit: true });
     }
 
     $("textnote_btn_noteboard").addEventListener("mousedown", (e) => e.preventDefault());   // Textauswahl behalten
@@ -1929,34 +2423,23 @@
         closePopovers();
         startTextNote();
     });
-    $("textnote_save_noteboard").addEventListener("click", saveTextNote);
-    $("textnote_edit_noteboard").addEventListener("click", () => { if (noteMark) editTextNote(noteMark, null); });
-    $("textnote_remove_noteboard").addEventListener("click", removeTextNote);
-    noteInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveTextNote(); }
-        if (e.key === "Escape") { e.stopPropagation(); hideTextNote(); }
-    });
 
-    // Überfahren zeigt die Notiz, Klick hält sie offen (Dokument und Text von Notizblatt/Textfeld).
+    // Überfahren zeigt die Notiz, Klick hält sie offen (Dokument und Text von alten Notizblättern/Textfeldern).
     // Klick auf eine Notiz in einem Element, das nicht bearbeitet wird: siehe onElementPointerDown/onPointerUp.
     [doc, layer].forEach(area => {
         area.addEventListener("mouseover", (e) => {
             const mark = e.target.closest(".textnote_base");
-            if (mark && !notePinned && !gesture) showTextNote(mark, false);
+            if (mark && !popPinned && !gesture) showMarkPop(mark);
         });
         area.addEventListener("mouseout", (e) => {
-            if (notePinned || !e.target.closest(".textnote_base")) return;
-            noteHideTimer = setTimeout(hideTextNote, 250);
+            if (popPinned || !e.target.closest(".textnote_base")) return;
+            schedulePopHide();
         });
         area.addEventListener("click", (e) => {
             const mark = e.target.closest(".textnote_base");
-            if (mark) showTextNote(mark, true);
+            if (mark) showMarkPop(mark, { pinned: true });
         });
     });
-    notePanel.addEventListener("mouseenter", () => clearTimeout(noteHideTimer));
-    // Klick ins Fenster (z. B. zum Größerziehen) hält es offen
-    notePanel.addEventListener("pointerdown", () => { notePinned = true; });
-    notePanel.addEventListener("mouseleave", () => { if (!notePinned) noteHideTimer = setTimeout(hideTextNote, 250); });
 
     // =====================================================================================================
     //                                      Pop-ups
@@ -2080,7 +2563,8 @@
     //                                      Entwurf (automatisch) & Speichern
     // =====================================================================================================
 
-    const ARCHIVE = window.VZ.ARCHIVE || "Archiv";
+    // Fester Standard-Ordner: Archiv (Noteboard) bzw. „Infinity Board“ (Boards) – eigene Ordner gehen bei beiden
+    const ARCHIVE = INFINITY ? (window.VZ.INFINITY_FOLDER || "Infinity Board") : (window.VZ.ARCHIVE || "Archiv");
     const timeNow = () => new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 
     function setDraftStatus(text, warn = false) {
@@ -2094,25 +2578,64 @@
             date: $("date_noteboard").value,
             theme: $("theme_noteboard").value.trim(),
             tags: [...tags],
-            content: doc.innerHTML,
+            content: INFINITY ? "" : doc.innerHTML,
             board: { width: viewWidth(), lineHeight, elements: elements.map(e => ({
                 ...e, attach: e.attach && { ...e.attach }, attachTail: e.attachTail && { ...e.attachTail },
-            })) },
+            })), ...(INFINITY ? { view: { ...view } } : {}) },
         };
+    }
+
+    // Sitzung: { last: Schlüssel der Notiz, die gerade im Fenster ist, drafts: { Schlüssel: Entwurf } }
+    // Schlüssel = ID der Notiz oder "neu" (noch nie gespeichert). So überschreiben sich Entwürfe verschiedener
+    // Notizen nicht. „last“ bleibt auch nach dem Speichern: über die Navbar kommt man zurück zu der Notiz, die im
+    // Fenster war – bis man den Tab schließt oder eine andere Notiz lädt (ist die alte ungespeichert: Nachfrage).
+    const draftKey = () => currentNoteId ? String(currentNoteId) : "neu";
+    const DRAFT_KEY = INFINITY ? STORAGE.infinityDraft : STORAGE.noteDraft;   // Noteboard und Infinity Board getrennt
+
+    function readDrafts() {
+        try {
+            const stored = JSON.parse(sessionStorage.getItem(DRAFT_KEY));
+            if (stored && typeof stored.drafts === "object" && stored.drafts) return stored;
+        } catch { /* kaputt oder leer */ }
+        return { last: null, drafts: {} };
+    }
+
+    function writeDrafts(store) {
+        try {
+            sessionStorage.setItem(DRAFT_KEY, JSON.stringify(store));
+            return true;
+        } catch {
+            return false;                            // Speicher voll (z. B. viele neue Bilder)
+        }
     }
 
     function saveDraft() {
         if (!dirty || DEMO) return;
-        draftOk = saveJson(STORAGE.noteDraft, { state: snapshot(), noteId: currentNoteId, folder: currentFolder, savedAt: Date.now() });
+        const store = readDrafts();
+        const key = draftKey();
+        store.drafts[key] = { state: snapshot(), noteId: currentNoteId, folder: currentFolder, savedAt: Date.now() };
+        store.last = key;
+        draftOk = writeDrafts(store);
         if (draftOk) setDraftStatus(`Entwurf gesichert ${timeNow()}`);
         else setDraftStatus("Entwurf zu groß – bitte speichern!", true);
     }
 
-    function clearDraft() {
+    // Entwurf verwerfen (nach dem Speichern oder „Neue Notiz“). key: Notiz, zu der er gehört.
+    function clearDraft(key = draftKey()) {
         clearTimeout(draftTimer);
         if (DEMO) return;
-        localStorage.removeItem(STORAGE.noteDraft);
+        const store = readDrafts();
+        delete store.drafts[key];
+        writeDrafts(store);
         draftOk = true;
+    }
+
+    // Merkt sich, welche Notiz im Fenster ist (null = leeres Board)
+    function setOpen(key) {
+        if (DEMO) return;
+        const store = readDrafts();
+        store.last = key;
+        writeDrafts(store);
     }
 
     // Leert das Board (Dokument, Elemente, Kopfzeile)
@@ -2120,6 +2643,7 @@
         stopEdit();
         deselect();
         hideTextNote();
+        hideStickyPop();
         [...nodes.keys()].forEach(id => nodes.get(id).remove());
         nodes.clear();
         elements = [];
@@ -2131,6 +2655,8 @@
         tags = [];
         renderTags();
         updateBoardSize();
+        Object.assign(view, { x: 0, y: 0, zoom: 1 });
+        applyView();
     }
 
     // Lädt einen gespeicherten Zustand (Notiz oder Entwurf) auf das Board
@@ -2168,6 +2694,15 @@
         });
         deselect();
 
+        // Infinity Board: gespeicherten Ausschnitt wiederherstellen, sonst alles anzeigen
+        const saved = state.board && state.board.view;
+        if (INFINITY && saved && Number.isFinite(saved.x) && Number.isFinite(saved.y) && saved.zoom > 0) {
+            Object.assign(view, { x: saved.x, y: saved.y, zoom: clamp(saved.zoom, ZOOM_MIN, ZOOM_MAX) });
+            applyView();
+        } else if (INFINITY) {
+            fitView();
+        }
+
         anchorWhenTextReady();
     }
 
@@ -2184,6 +2719,7 @@
         Promise.all(pending).then(() => requestAnimationFrame(() => {
             if (token !== loadToken) return;
             textReady = true;
+            if (!INFINITY) syncRows();
             anchorAll();
         }));
     }
@@ -2210,8 +2746,9 @@
         }
         if (!state.date) state.date = window.VZ.toIso(new Date());
 
-        const body = { ...state, folder: folder || currentFolder || ARCHIVE };
+        const body = { ...state, art: MODE, folder: folder || currentFolder || ARCHIVE };
         const changesAtStart = changeCount;
+        const keyAtStart = draftKey();
         saving = true;
         setDraftStatus("Speichert …");
         try {
@@ -2231,12 +2768,14 @@
             setCurrentNote(note.id, note.folder);
             if (changeCount === changesAtStart) {
                 dirty = false;
-                clearDraft();
+                clearDraft(keyAtStart);
+                setOpen(draftKey());                 // bleibt im Fenster (auch nach Wechsel in einen anderen Bereich)
                 setDraftStatus(`Gespeichert ${timeNow()}`);
             } else {
+                if (keyAtStart !== draftKey()) clearDraft(keyAtStart);   // Entwurf „neu“ gehört jetzt zur Notiz
                 saveDraft();                         // Während des Speicherns weitergeschrieben -> bleibt Entwurf
             }
-            showToast(`Notiz in „${note.folder}“ gespeichert.`, "success");
+            showToast(`${NOUN} in „${note.folder}“ gespeichert.`, "success");
             return true;
         } catch (error) {
             setDraftStatus("Nicht gespeichert – Entwurf bleibt erhalten", true);
@@ -2290,7 +2829,8 @@
         if (newName) {
             // Den neuen Ordner legt der Server beim Speichern an
             const folders = (window.VZ.data && window.VZ.data.ordner) || [];
-            const fixedNames = [ARCHIVE, window.VZ.QUICK_FOLDER || "Schnellnotizen"].map(n => n.toLowerCase());
+            const fixedNames = [window.VZ.ARCHIVE || "Archiv", window.VZ.QUICK_FOLDER || "Schnellnotizen",
+                                window.VZ.INFINITY_FOLDER || "Infinity Board"].map(n => n.toLowerCase());
             const exists = fixedNames.includes(newName.toLowerCase()) || folders.some(f => f.name.toLowerCase() === newName.toLowerCase());
             if (exists) {
                 error.textContent = "Diesen Ordner gibt es schon – wähle ihn oben aus.";
@@ -2304,18 +2844,52 @@
     }
 
     // ---------------------------------------------------------------- Neue Notiz
-    function newNote() {
-        const start = () => {
-            clearBoard();
-            setCurrentNote(null, null);
-            dirty = false;
-            clearDraft();
-            setDraftStatus("Kein Entwurf");
-            doc.focus();
-        };
-        if (!dirty) return start();
-        openConfirm("Neue Notiz beginnen?", "Die aktuellen, nicht gespeicherten Änderungen werden verworfen.", "Verwerfen", start);
+    // Leeres Board für eine neue Notiz (folder: Ordner, in dem sie gespeichert werden soll)
+    function startEmpty(folder = null) {
+        clearBoard();
+        setCurrentNote(null, folder);
+        dirty = false;
+        clearDraft("neu");                           // auch eine früher angefangene neue Notiz
+        setOpen(null);
+        setDraftStatus("Kein Entwurf");
     }
+
+    function newNote() {
+        askUnsaved(() => {
+            startEmpty();
+            if (!INFINITY) doc.focus();
+        });
+    }
+
+    // ---------------------------------------------------------------- Ungespeicherte Notiz im Fenster
+    // Bevor eine andere Notiz ins Fenster kommt: Ist die aktuelle ungespeichert, fragen – Speichern, Verwerfen oder
+    // weiter daran arbeiten (= nichts tun). next() lädt danach die andere Notiz.
+    let unsavedNext = null;
+
+    function askUnsaved(next) {
+        if (!dirty || DEMO) return next();
+        unsavedNext = next;
+        const theme = $("theme_noteboard").value.trim();
+        $("unsaved_text_noteboard").textContent = (theme ? `„${theme}“` : (INFINITY ? "Das Board" : "Die Notiz"))
+            + (INFINITY ? " im Fenster ist noch nicht gespeichert." : " im Board ist noch nicht gespeichert.")
+            + " Möchtest du sie speichern oder verwerfen?";
+        openModal("unsaved_modal_noteboard");
+    }
+
+    $("unsaved_save_noteboard").addEventListener("click", async () => {
+        closeModal("unsaved_modal_noteboard");
+        const next = unsavedNext;
+        unsavedNext = null;
+        if (await saveNote() && next) next();        // klappt es nicht (z. B. kein Thema), bleibt sie im Fenster
+    });
+    $("unsaved_discard_noteboard").addEventListener("click", () => {
+        closeModal("unsaved_modal_noteboard");
+        const next = unsavedNext;
+        unsavedNext = null;
+        clearDraft();
+        dirty = false;
+        if (next) next();
+    });
 
     $("save_btn_noteboard").addEventListener("click", () => saveNote());
     $("save_as_btn_noteboard").addEventListener("click", openSaveAs);
@@ -2335,8 +2909,10 @@
     document.addEventListener("pointerdown", (e) => {
         const t = e.target;
         if (!t.closest(".pop_wrap_noteboard")) closePopovers();
-        if (notePinned && !t.closest(".textnote_panel_noteboard, .textnote_base, .sidebar_noteboard")) hideTextNote();
-        if (t.closest(".el_noteboard, .el_toolbar_noteboard, .sidebar_noteboard, .modal_overlay_base, .textnote_panel_noteboard")) return;
+        // Zettel-Fenster bleibt offen bei Klicks auf sein Notizblatt bzw. sein Wort, die Leisten (Formatieren, Farbe)
+        if ((popData || popMark) && !t.closest(".notepop_noteboard, .sidebar_noteboard, .el_toolbar_noteboard, .modal_overlay_base")
+            && !(popData && nodes.get(popData.id)?.contains(t)) && !(popMark && popMark.contains(t))) hidePop();
+        if (t.closest(".el_noteboard, .el_toolbar_noteboard, .sidebar_noteboard, .modal_overlay_base, .notepop_noteboard, .zoom_infinity")) return;
         deselect();
     });
 
@@ -2362,7 +2938,7 @@
         if (window.VZ.isModalOpen()) return;
 
         if (e.key === "Escape") {
-            if (!notePanel.classList.contains("hidden_base")) { hideTextNote(); return; }
+            if (popData || popMark) { hidePop(); return; }
             if (editingId) { stopEdit(); return; }
             if (tool.name !== "select") { setTool("select"); return; }
             deselect();
@@ -2384,31 +2960,33 @@
             const step = e.shiftKey ? 10 : 1;
             const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
             const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
-            if (Math.min(...list.map(d => d.x)) + dx < 0 || Math.min(...list.map(d => d.y)) + dy < 0) return;
+            if (!INFINITY && (Math.min(...list.map(d => d.x)) + dx < 0 || Math.min(...list.map(d => d.y)) + dy < 0)) return;
             list.forEach(d => {
                 d.x += dx;
-                d.y += dy;
+                if (!inRow(d)) d.y += dy;            // Zettel/Bilder in einer Zeile nur seitlich
                 detachEnds(d, selection);
             });
             list.forEach(updateNode);
             anchorAll();
             updateToolbar();
             markDirty();
-        } else if (data && e.key === "Enter" && hasText(data)) {
+        } else if (data && e.key === "Enter" && (hasText(data) || isMini(data))) {
             e.preventDefault();
             startEdit(data.id);
         } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
             const key = e.key.toLowerCase();
             if (key === "v") setTool("select");
-            if (key === "m") setTool("marquee");
+            if (key === "m" && INFINITY) setTool("marquee");
             if (key === "n") setTool("sticky", { color: stickyColor });
-            if (key === "t") setTool("text");
+            if (key === "t" && INFINITY) setTool("text");
         }
     });
 
-    // Beim Verlassen: Entwurf sofort sichern. Nur wenn das nicht klappt (Speicher voll), warnt der Browser.
+    // Beim Verlassen (z. B. Wechsel ins Kanban): Entwurf sofort sichern. Nur wenn das nicht klappt (Speicher voll),
+    // warnt der Browser.
     window.addEventListener("beforeunload", (e) => {
         if (!dirty || DEMO) return;
+        clearTimeout(draftTimer);
         saveDraft();
         if (draftOk) return;
         e.preventDefault();
@@ -2427,7 +3005,8 @@
         '<path d="M0 180 L90 90 L150 140 L210 80 L320 180 Z" fill="#1d1d24" opacity="0.6"/>' +
         '<text x="20" y="40" font-family="sans-serif" font-size="20" font-weight="700" fill="#fff">Bild (max. 1280×720)</text></svg>');
 
-    const DEMO_STATE = {
+    // Noteboard-Demo: Dokument mit Notizblättern und Bild in Zeilen, Notiz im Text mit Formatierung und Farbe
+    const DEMO_NOTEBOARD = {
         date: window.VZ.toIso(new Date()),
         theme: "Noteboard ausprobieren",
         tags: ["Demo", "Ideen"],
@@ -2438,28 +3017,61 @@
             "und <span style=\"text-decoration: underline; text-decoration-color: #ff4d6d; text-decoration-thickness: 2px;\">farbig unterstrichen</span></li>" +
             "<li><span style=\"color: #40c9ff;\">Textfarbe</span> und <span style=\"background-color: #fff59d; color: #1d1d24;\">farbiger Hintergrund</span></li>" +
             "<li><font size=\"2\">klein</font>, normal, <font size=\"5\">groß</font> und <font size=\"6\">riesig</font></li></ul>" +
-            "<p>Fahr mit der Maus über das <mark class=\"textnote_base\" data-note=\"So sieht eine Notiz im Text aus – Text markieren und rechts auf die Sprechblase klicken.\">umrahmte Wort</mark>.</p>" +
-            "<ol><li>Links: Notizblätter, Textfelder, Formen und Bilder hinzufügen</li>" +
-            "<li>Elemente anklicken: verschieben, an den Ecken skalieren, oben drehen, einfärben</li>" +
-            "<li>Maus kurz über ein Werkzeug halten – zeigt, was es macht</li></ol>" +
+            "<p>Fahr mit der Maus über das <mark class=\"textnote_base\" data-html=\"1\" style=\"--note_color: #8ab4f8;\" " +
+            "data-note=\"<b>Notiz im Text</b> – Text markieren und rechts auf die Sprechblase klicken.<ul><li>mit Formatierung</li><li>und eigener Farbe</li></ul>\">umrahmte Wort</mark>.</p>" +
+            "<p><b>Notizblätter</b> hängen fest im Text – fahr mit der Maus darüber oder klick sie an:</p>" +
+            "<div class=\"row_anchor_base\" data-row=\"rdemo1\" contenteditable=\"false\"></div>" +
+            "<ol><li>Links „Notizblatt hinzufügen“ wählen und an eine Stelle im Text klicken</li>" +
+            "<li>Zettel ziehen – sie rasten zwischen den Absätzen oder neben anderen Zetteln ein</li>" +
+            "<li>Bilder (Knopf, Strg+V oder hineinziehen) hängen genauso im Text</li></ol>" +
+            "<div class=\"row_anchor_base\" data-row=\"rdemo2\" contenteditable=\"false\"></div>" +
             "<p style=\"text-align: center;\">Ausrichtung: mittig …</p><p style=\"text-align: right;\">… oder rechts</p>",
         board: { elements: [
-            { id: 1, type: "sticky", x: 40,  y: 470, w: 200, h: 170, rot: -3, z: 1, color: "#fff59d", html: "Notizblatt 📌<br>Doppelklick zum Schreiben" },
-            { type: "sticky", x: 270, y: 490, w: 190, h: 160, rot: 2,  z: 2, color: "#f78fe0", html: "Eigene Farben über die Farbauswahl" },
-            { type: "sticky", x: 490, y: 470, w: 190, h: 160, rot: -1, z: 3, color: "#8ab4f8", html: "<b>Fett</b> und <i>kursiv</i> geht auch hier" },
-            { type: "text",   x: 720, y: 470, w: 260, h: 60,  rot: 0,  z: 4, color: "#2ee59d", html: "Freies Textfeld – frei platzierbar" },
-            { type: "shape",  shape: "rect",       x: 40,  y: 690, w: 200, h: 110, rot: 0, z: 5, color: "#40c9ff", html: "Rechteck mit Text" },
-            { type: "shape",  shape: "arrow",      x: 250, y: 725, w: 120, h: 40,  rot: 0, z: 6, color: "#ffffff", html: "" },
-            { type: "shape",  shape: "arrow",      x: 115, y: 645, w: 50, h: 40,   rot: 270, z: 14, color: "#ffffff", html: "", attach: { id: 1, u: 0.5, v: 1 } },
-            { type: "shape",  shape: "oval",       x: 380, y: 690, w: 180, h: 110, rot: 0, z: 7, color: "#a100b8", fill: "#e6b3ff", html: "Oval" },
-            { type: "shape",  shape: "diamond",    x: 590, y: 680, w: 150, h: 130, rot: 0, z: 8, color: "#ffb347", html: "Raute" },
-            { type: "shape",  shape: "triangle",   x: 770, y: 680, w: 140, h: 130, rot: 0, z: 9, color: "#2ee59d", html: "" },
-            { type: "shape",  shape: "blockarrow", x: 40,  y: 840, w: 180, h: 90,  rot: 0, z: 10, color: "#ff4d6d", html: "Blockpfeil" },
-            { type: "shape",  shape: "elbow",      x: 250, y: 830, w: 160, h: 100, rot: 0, z: 11, color: "#e6b3ff", html: "" },
-            { type: "shape",  shape: "line",       x: 430, y: 860, w: 160, h: 40,  rot: -12, z: 12, color: "#fff59d", html: "" },
-            { type: "image",  x: 620, y: 830, w: 320, h: 180, rot: 0, z: 13, src: DEMO_IMAGE },
+            { type: "sticky", mini: true, row: "rdemo1", x: 40, y: 0, w: 100, h: 90, rot: -1.2, z: 1, color: "#fff59d",
+              html: "<b>Einkauf</b><ul><li>Milch</li><li>Brot</li><li>Kaffee ☕</li></ul>" },
+            { type: "sticky", mini: true, row: "rdemo1", x: 170, y: 0, w: 100, h: 90, rot: 1, z: 2, color: "#f78fe0",
+              html: "Eigene Farben über die Leiste, die beim Anklicken erscheint." },
+            { type: "sticky", mini: true, row: "rdemo1", x: 300, y: 0, w: 100, h: 90, rot: -0.5, z: 3, color: "#8ab4f8",
+              html: "<b>Fett</b>, <i>kursiv</i> und <span style=\"color: #a100b8;\">Farben</span> gehen auch hier – Klick auf „Bearbeiten“." },
+            { type: "image", row: "rdemo2", x: 36, y: 0, w: 320, h: 180, rot: 0, z: 4, src: DEMO_IMAGE },
         ] },
     };
+
+    // Infinity-Board-Demo: Zettel, Textfeld, Formen mit angedocktem Pfeil, Bild – auch links vom Start (unendlich)
+    const DEMO_INFINITY = {
+        date: window.VZ.toIso(new Date()),
+        theme: "Infinity Board ausprobieren",
+        tags: ["Demo", "Whiteboard"],
+        content: "",
+        board: { elements: [
+            { id: 1, type: "sticky", x: 0, y: 0, w: 220, h: 190, rot: -2, z: 1, color: "#fff59d",
+              html: "<b>Willkommen im Infinity Board ♾️</b><br>Mausrad = Zoom, Leertaste oder rechte Maustaste + Ziehen = verschieben" },
+            { id: 2, type: "sticky", x: 260, y: 20, w: 200, h: 170, rot: 2, z: 2, color: "#f78fe0",
+              html: "Auf freier Fläche ziehen wählt <b>mehrere</b> Elemente aus" },
+            { id: 3, type: "sticky", x: 500, y: 0, w: 200, h: 170, rot: -1, z: 3, color: "#8ab4f8",
+              html: "Doppelklick zum Schreiben – rechts <b>Fett</b>, Listen und Farben" },
+            { id: 4, type: "text", x: 0, y: 240, w: 420, h: 60, rot: 0, z: 4, color: "#2ee59d", border: "#2ee59d",
+              html: "Textfeld mit Rand – frei platzierbar" },
+            { id: 5, type: "shape", shape: "rect", x: 0, y: 340, w: 200, h: 110, rot: 0, z: 5, color: "#40c9ff", html: "Idee" },
+            { id: 6, type: "shape", shape: "oval", x: 380, y: 340, w: 180, h: 110, rot: 0, z: 6, color: "#a100b8", fill: "#e6b3ff", html: "Plan" },
+            { id: 7, type: "shape", shape: "arrow", x: 210, y: 375, w: 160, h: 40, rot: 0, z: 7, color: "#ffffff", html: "",
+              attachTail: { id: 5, u: 1, v: 0.5 }, attach: { id: 6, u: 0, v: 0.5 } },
+            { id: 8, type: "shape", shape: "diamond", x: 620, y: 325, w: 150, h: 140, rot: 0, z: 8, color: "#ffb347", html: "Los?" },
+            { id: 9, type: "image", x: 760, y: 0, w: 320, h: 180, rot: 0, z: 9, src: DEMO_IMAGE },
+            { id: 10, type: "shape", shape: "blockarrow", x: -320, y: 120, w: 260, h: 100, rot: 180, z: 10, color: "#ff4d6d", html: "" },
+            { id: 11, type: "text", x: -330, y: 240, w: 280, h: 60, rot: 0, z: 11, color: "#ffffff",
+              html: "Die Fläche geht in alle Richtungen weiter …" },
+        ] },
+    };
+
+    const DEMO_STATE = INFINITY ? DEMO_INFINITY : DEMO_NOTEBOARD;
+
+    function restoreDraft(draft) {
+        currentFolder = draft.folder || currentFolder;
+        applyState(draft.state);
+        dirty = true;
+        setDraftStatus("Entwurf wiederhergestellt");
+    }
 
     function loadInitialState() {
         if (DEMO) {
@@ -2468,45 +3080,106 @@
             setDraftStatus("Demo – nichts wird gespeichert", true);
             return;
         }
-        const id = new URLSearchParams(window.location.search).get("note");
-        const draft = loadJson(STORAGE.noteDraft, null);
-        const draftMatches = draft && draft.state && String(draft.noteId || "") === String(id || "");
-
-        if (id) {
-            const note = window.VZ.store.notes.find(n => String(n.id) === id);
-            if (!note) {
-                setCurrentNote(null, null);
-                return showToast("Die Notiz wurde nicht gefunden.", "error");
+        const params = new URLSearchParams(window.location.search);
+        const notes = window.VZ.store.notes;
+        const store = readDrafts();
+        // Entwurf der alten Version (lag im localStorage) einmal in die Sitzung übernehmen
+        const old = INFINITY ? null : loadJson(STORAGE.noteDraft, null);
+        if (old && old.state) {
+            const key = old.noteId ? String(old.noteId) : "neu";
+            if (!store.drafts[key]) {
+                store.drafts[key] = old;
+                store.last = store.last || key;
+                writeDrafts(store);
             }
-            currentNoteId = note.id;
-            currentFolder = note.folder;
-            if (draftMatches) {
-                applyState(draft.state);
-                dirty = true;
-                setDraftStatus("Entwurf wiederhergestellt");
-                return showToast(`Ungespeicherte Änderungen an „${note.theme || "Ohne Thema"}“ wiederhergestellt.`, "info");
+        }
+        if (!INFINITY) localStorage.removeItem(STORAGE.noteDraft);
+        const findNote = (key) => notes.find(n => String(n.id) === key);
+
+        // Was im Fenster war (Notiz-ID oder "neu"), samt ungespeicherten Änderungen
+        let open = store.last;
+        if (open === "neu" && !store.drafts.neu) open = null;
+        if (open && open !== "neu" && !findNote(open)) open = null;          // inzwischen gelöscht
+        const openDraft = open && store.drafts[open];
+
+        // Was geladen werden soll: ?note=<id> bzw. ?ordner=<Name> (neue Notiz dort). Ohne Angabe (z. B. über die
+        // Navbar): die Notiz, die im Fenster war.
+        const id = params.get("note");
+        const ordner = params.get("ordner");
+        const target = id || (ordner ? "neu" : null);
+
+        if (!target || target === open) {
+            if (open) showOpen(open);
+            // Angefangene neue Notiz + „Neue Notiz“ aus einem Ordner: dort speichern
+            const vorhanden = ordner && ((window.VZ.data && window.VZ.data.ordner) || []).find(f => f.name === ordner);
+            if (vorhanden) currentFolder = vorhanden.name;
+            return;
+        }
+
+        // Andere Notiz laden, die bisherige ist aber noch ungespeichert: sie zeigen und fragen
+        if (openDraft) {
+            showOpen(open, true);
+            return askUnsaved(() => loadTarget(id, ordner));
+        }
+        loadTarget(id, ordner);
+
+        // Notiz (bzw. angefangene neue Notiz), die im Fenster war, wieder zeigen
+        function showOpen(key, quiet) {
+            const draft = readDrafts().drafts[key];
+            if (key === "neu") {
+                setCurrentNote(null, null);
+                restoreDraft(draft);
+                if (!quiet) showToast(INFINITY ? "Dein angefangenes Board ist wieder da." : "Deine angefangene Notiz ist wieder da.", "info");
+                return;
+            }
+            const note = findNote(key);
+            if ((note.art || "noteboard") !== MODE) return openOnOwnPage(note.art, "note", note.id);
+            setCurrentNote(note.id, note.folder);
+            if (draft && draft.state) {
+                restoreDraft(draft);
+                if (!quiet) showToast(`Deine ungespeicherten Änderungen an „${note.theme || "Ohne Thema"}“ sind wieder da.`, "info");
+                return;
             }
             applyState(note);
             dirty = false;
             setDraftStatus("Gespeichert");
-            return showToast(`Notiz „${note.theme || "Ohne Thema"}“ geladen.`, "success");
         }
+    }
 
-        if (draftMatches) {
-            currentFolder = draft.folder || null;
-            applyState(draft.state);
-            dirty = true;
-            setDraftStatus("Entwurf wiederhergestellt");
-            showToast("Dein letzter Entwurf wurde wiederhergestellt.", "info");
+    // Notiz aus der Adresse laden (?note=<id>) oder neue Notiz beginnen (?ordner=<Name>)
+    function loadTarget(id, ordner) {
+        const notes = window.VZ.store.notes;
+        const drafts = readDrafts().drafts;
+        if (id) {
+            const note = notes.find(n => String(n.id) === id);
+            if (!note) {
+                startEmpty();
+                return showToast(`${INFINITY ? "Das Board" : "Die Notiz"} wurde nicht gefunden.`, "error");
+            }
+            // Notiz gehört auf die andere Seite (Noteboard <-> Infinity Board) -> dorthin
+            if ((note.art || "noteboard") !== MODE) return openOnOwnPage(note.art, "note", note.id);
+            setCurrentNote(note.id, note.folder);
+            setOpen(String(note.id));
+            const draft = drafts[String(note.id)];
+            if (draft && draft.state) {
+                restoreDraft(draft);
+                return showToast(`Deine ungespeicherten Änderungen an „${note.theme || "Ohne Thema"}“ sind wieder da.`, "info");
+            }
+            applyState(note);
+            dirty = false;
+            setDraftStatus("Gespeichert");
+            return showToast(`${NOUN} „${note.theme || "Ohne Thema"}“ geladen.`, "success");
         }
-
         // Neue Notiz aus einem Ordner heraus (ordner.html -> ?ordner=Name): dort speichern
-        const ordner = new URLSearchParams(window.location.search).get("ordner");
         const vorhanden = ((window.VZ.data && window.VZ.data.ordner) || []).find(f => f.name === ordner);
-        if (vorhanden) {
-            currentFolder = vorhanden.name;
-            if (!draftMatches) showToast(`Neue Notiz – wird im Ordner „${vorhanden.name}“ gespeichert.`, "info");
-        }
+        startEmpty(vorhanden ? vorhanden.name : null);
+        if (vorhanden) showToast(`${INFINITY ? "Neues Board" : "Neue Notiz"} – wird im Ordner „${vorhanden.name}“ gespeichert.`, "info");
+    }
+
+    // Öffnet eine Notiz/geteilte Notiz auf der Seite, zu der sie gehört (param: "note" oder "geteilt")
+    function openOnOwnPage(art, param, id) {
+        const url = art === "infinity" ? page.dataset.infinityUrl : page.dataset.noteboardUrl;
+        window.location.replace(`${url}?${param}=${encodeURIComponent(id)}`);
     }
 
     // Geteilte Notiz eines Freundes öffnen (Einstellungen -> "Im Noteboard öffnen", ?geteilt=<id>):
@@ -2524,16 +3197,17 @@
         } catch (error) {
             return showToast("Geteilte Notiz nicht gefunden: " + error.message, "error");
         }
+        if ((shared.art || "noteboard") !== MODE) return openOnOwnPage(shared.art, "geteilt", id);
         const from = shared.von.split("#")[0];
         const apply = () => {
             setCurrentNote(null, null);
+            clearDraft("neu");
             applyState({ ...shared, date: shared.erhalten.slice(0, 10) });
             dirty = true;
             saveDraft();
             showToast(`„${shared.theme}“ von ${from.charAt(0).toUpperCase() + from.slice(1)} geöffnet – mit „Speichern“ landet sie in deinen Notizen.`, "info");
         };
-        if (!dirty) return apply();
-        openConfirm("Entwurf ersetzen?", "Du hast noch ungespeicherte Änderungen. Sie werden durch die geteilte Notiz ersetzt.", "Ersetzen", apply);
+        askUnsaved(apply);
     }
 
     // Für andere Skripte / spätere Backend-Anbindung
@@ -2548,6 +3222,7 @@
     setTool("select");
     renderTags();
     updateBoardSize();
+    applyView();
     loadInitialState();
     openSharedFromUrl();
 })();

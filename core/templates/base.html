@@ -24,6 +24,7 @@
                 {% if user.is_authenticated %}
                     <a href="{% url 'dashboard' %}" class="button_neon_base button_nav_base {% if current == 'dashboard' %}button_active_base{% endif %}">Dashboard</a>
                     <a href="{% url 'noteboard' %}" class="button_neon_base button_nav_base {% if current == 'noteboard' %}button_active_base{% endif %}">Noteboard</a>
+                    <a href="{% url 'infinity' %}" class="button_neon_base button_nav_base {% if current == 'infinity' %}button_active_base{% endif %}">Infinity Board</a>
                     <a href="{% url 'kanban' %}" class="button_neon_base button_nav_base {% if current == 'kanban' %}button_active_base{% endif %}">Kanban</a>
                     <a href="{% url 'ordner' %}" class="button_neon_base button_nav_base {% if current == 'ordner' %}button_active_base{% endif %}">Ordner</a>
                     <a href="{% url 'kalender' %}" class="button_neon_base button_nav_base {% if current == 'kalender' %}button_active_base{% endif %}">Kalender</a>

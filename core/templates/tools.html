@@ -12,7 +12,12 @@
         <button type="button" class="card_base tab_tools tab_active_tools" data-demo="noteboard" role="tab" aria-selected="true">
             <span class="tab_icon_tools"><i class="fas fa-pen-nib"></i></span>
             <span class="tab_title_tools">Noteboard</span>
-            <span class="tab_text_tools">Schreiben wie im Dokument, dazu Notizblätter, Formen und Bilder frei platzieren.</span>
+            <span class="tab_text_tools">Schreiben wie im Dokument – Notizblätter, Bilder und Notizen hängen fest im Text.</span>
+        </button>
+        <button type="button" class="card_base tab_tools" data-demo="infinity" role="tab" aria-selected="false">
+            <span class="tab_icon_tools"><i class="fas fa-infinity"></i></span>
+            <span class="tab_title_tools">Infinity Board</span>
+            <span class="tab_text_tools">Unendliche Fläche wie ein Whiteboard: Zettel, Textfelder, Formen und Bilder frei platzieren.</span>
         </button>
         <button type="button" class="card_base tab_tools" data-demo="kanban" role="tab" aria-selected="false">
             <span class="tab_icon_tools"><i class="fas fa-table-columns"></i></span>
@@ -45,10 +50,20 @@
         <div class="demo_panel_tools demo_panel_active_tools" id="demo_noteboard_tools">
             <p class="demo_hint_tools">
                 <i class="fas fa-circle-info"></i>
-                Das ist das echte Noteboard mit allen Werkzeugen – links Whiteboard-Elemente, rechts Textformatierung.
+                Das ist das echte Noteboard – links Notizblätter und Bilder, rechts Textformatierung und Notizen im Text.
                 Maus über ein Werkzeug halten zeigt, was es macht. Probier alles aus, gespeichert wird nichts.
             </p>
             <iframe class="frame_tools" id="note_frame_tools" src="{% url 'noteboard_demo' %}" title="Noteboard-Demo"></iframe>
+        </div>
+
+        <!-- ---------- Demo: Infinity Board (echtes Infinity Board im Demo-Modus) ---------- -->
+        <div class="demo_panel_tools" id="demo_infinity_tools">
+            <p class="demo_hint_tools">
+                <i class="fas fa-circle-info"></i>
+                Das ist das echte Infinity Board – eine Fläche ohne Rand. <b>Mausrad</b> zoomt, <b>Leertaste</b> oder rechte
+                Maustaste + Ziehen verschiebt, Ziehen auf freier Fläche wählt mehrere Elemente aus. Gespeichert wird nichts.
+            </p>
+            <iframe class="frame_tools" id="infinity_frame_tools" src="{% url 'infinity_demo' %}" title="Infinity-Board-Demo" loading="lazy"></iframe>
         </div>
 
         <!-- ---------- Demo: Kanban ---------- -->

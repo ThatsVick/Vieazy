@@ -17,7 +17,8 @@
     // localStorage-Schlüssel an einer Stelle
     const STORAGE = {
         // Gehört zum Gerät – bleibt im Browser
-        noteDraft: "noteboard_draft",       // Automatisch gesicherter Noteboard-Entwurf (Absturzschutz)
+        noteDraft: "noteboard_draft",       // Noteboard-Entwürfe der aktuellen Sitzung (liegt im sessionStorage!)
+        infinityDraft: "infinity_draft",    // Dasselbe fürs Infinity Board (sessionStorage)
         spellLang: "noteboard_spell",       // Rechtschreibprüfung im Noteboard: "de" | "en" | "off"
 
         // Alt – liegt jetzt auf dem Server. Nur noch für die einmalige Übernahme (siehe unten)

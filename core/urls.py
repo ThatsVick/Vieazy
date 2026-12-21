@@ -6,6 +6,7 @@ urlpatterns = [
     path('', views.index, name='index'),
     path('tools/', views.tools, name='tools'),
     path('tools/noteboard-demo/', views.noteboard_demo_view, name='noteboard_demo'),
+    path('tools/infinity-demo/', views.infinity_demo_view, name='infinity_demo'),
     path('tools/ordner-demo/', views.ordner_demo_view, name='ordner_demo'),
     path('tools/kalender-demo/', views.kalender_demo_view, name='kalender_demo'),
     path('preis/', views.preis, name='preis'),
@@ -23,6 +24,7 @@ urlpatterns = [
     # Geschützter VIP-Bereich (Deutsche URLs & Namen)
     path('dashboard/', views.dashboard_view, name='dashboard'),
     path('notizen/', views.noteboard_view, name='noteboard'),
+    path('infinity/', views.infinity_view, name='infinity'),
     path('kanban/', views.kanban_view, name='kanban'),
     path('ordner/', views.ordner_view, name='ordner'),
     path('kalender/', views.kalender_view, name='kalender'),

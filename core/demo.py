@@ -11,7 +11,7 @@ from datetime import datetime, time, timedelta
 from django.urls import reverse
 from django.utils import timezone
 
-from .api import FESTE_SPALTEN
+from .api import FESTE_SPALTEN, INFINITY_ORDNER
 
 
 def _sticky(nr, x, y, farbe, html, rot=0):
@@ -19,8 +19,15 @@ def _sticky(nr, x, y, farbe, html, rot=0):
             'color': farbe, 'html': html}
 
 
-# (Tage zurück, Thema, Tags, Ordner, Dokument-HTML, Whiteboard-Elemente)
+# (Tage zurück, Thema, Tags, Ordner, Dokument-HTML, Whiteboard-Elemente[, Art]) – Art fehlt = Noteboard
 NOTIZEN = [
+    (4, 'Brainstorming Sommerfest', ['Ideen'], INFINITY_ORDNER, '',
+     [_sticky(1, 0, 0, '#fff59d', '<p><b>Essen</b><br>Grillen, Salate</p>', -2),
+      _sticky(2, 260, 30, '#f78fe0', '<p><b>Musik</b><br>Playlist von Tom</p>', 2),
+      _sticky(3, 520, 0, '#8ab4f8', '<p><b>Spiele</b><br>Wikinger-Schach</p>', -1)], 'infinity'),
+    (30, 'Projektplan Website', ['Arbeit'], INFINITY_ORDNER, '',
+     [_sticky(1, -300, 0, '#5ee08f', '<p>Start</p>'), _sticky(2, 0, 40, '#fff59d', '<p>Entwürfe</p>', 1),
+      _sticky(3, 300, 0, '#ffb347', '<p>Livegang</p>', -1)], 'infinity'),
     (2, 'Mathe – Integralrechnung', ['Schule', 'Mathe'], 'Schule',
      '<h2>Integralrechnung</h2><p>Das Integral beschreibt die <b>Fläche unter einer Kurve</b>.</p>'
      '<ul><li>Stammfunktion bilden</li><li>Grenzen einsetzen</li><li>Obere minus untere Grenze</li></ul>',
@@ -70,10 +77,14 @@ def _basis(heute):
         return timezone.make_aware(datetime.combine(heute - timedelta(days=tage), time(stunde, 30))).isoformat()
 
     notizen = []
-    for nr, (tage, thema, tags, ordner, inhalt, elemente) in enumerate(NOTIZEN, start=1):
+    for nr, (tage, thema, tags, ordner, inhalt, elemente, *art) in enumerate(NOTIZEN, start=1):
+        art = art[0] if art else 'noteboard'
+        board = {'width': 900, 'elements': elemente}
+        if art == 'infinity':
+            board['view'] = {'x': 40, 'y': 40, 'zoom': 1}
         notiz = {'id': nr, 'date': (heute - timedelta(days=tage)).isoformat(), 'theme': thema, 'tags': tags,
-                 'folder': ordner, 'thumbnail': '', 'content': inhalt,
-                 'board': {'width': 900, 'elements': elemente}, 'saved': zeitpunkt(tage)}
+                 'folder': ordner, 'thumbnail': '', 'content': inhalt, 'art': art,
+                 'board': board, 'saved': zeitpunkt(tage)}
         notiz['groesse'] = len(json.dumps(notiz))
         notizen.append(notiz)
 

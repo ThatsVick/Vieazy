@@ -149,8 +149,8 @@
         notes.forEach(note => {
             const item = el("li", "item_dashboard");
             const link = el("a", "item_link_dashboard");
-            link.href = `${page.dataset.noteboardUrl}?note=${encodeURIComponent(note.id)}`;
-            link.append(iconEl("fas fa-file-lines"), el("span", "item_date_dashboard", window.VZ.formatDate(note.date)),
+            link.href = window.VZ.noteUrl(note);
+            link.append(iconEl(note.art === "infinity" ? "fas fa-infinity" : "fas fa-file-lines"), el("span", "item_date_dashboard", window.VZ.formatDate(note.date)),
                         el("span", "item_text_dashboard", note.theme || "Ohne Thema"));
             item.appendChild(link);
             list.appendChild(item);

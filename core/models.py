@@ -123,9 +123,14 @@ class Ordner(models.Model):
         return f'{self.user} – {self.name}'
 
 
+# Art einer Notiz: Noteboard (Dokument + Elemente) oder Infinity Board (nur Elemente auf unendlicher Fläche)
+NOTIZ_ARTEN = [('noteboard', 'Noteboard'), ('infinity', 'Infinity Board')]
+
+
 class Notiz(models.Model):
-    """Notiz aus dem Noteboard. ordner = None bedeutet: liegt im Archiv."""
+    """Notiz aus dem Noteboard bzw. Infinity Board. ordner = None bedeutet: liegt im Archiv."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notizen')
+    art = models.CharField(max_length=10, choices=NOTIZ_ARTEN, default='noteboard')
     ordner = models.ForeignKey(Ordner, on_delete=models.SET_NULL, null=True, blank=True, related_name='notizen')
     datum = models.DateField()
     thema = models.CharField(max_length=80)
@@ -257,6 +262,7 @@ class GeteilteNotiz(models.Model):
     von = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notizen_gesendet')
     an = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notizen_erhalten')
     datum = models.DateField()                            # Datum der Original-Notiz
+    art = models.CharField(max_length=10, choices=NOTIZ_ARTEN, default='noteboard')
     thema = models.CharField(max_length=80)
     tags = models.JSONField(default=list, blank=True)
     inhalt = models.TextField(blank=True)

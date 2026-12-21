@@ -49,7 +49,7 @@
 
         <h2 class="legal_heading_base">4. Deine Inhalte</h2>
         <p>
-            Gespeichert wird, was du in vieazy anlegst: Notizen mit Text, Whiteboard-Elementen und Bildern, Ordner,
+            Gespeichert wird, was du in vieazy anlegst: Notizen und Infinity Boards mit Text, Whiteboard-Elementen und Bildern, Ordner,
             Schnellnotizen, Kalendereinträge, Kanban-Karten und -Spalten, dein Profilbild, die Stadt für die Wetteranzeige, dein Bundesland für die Feiertage im Kalender,
             die Anordnung deines Dashboards und die Anzahl erledigter Aufgaben. Diese Daten sind nur für dich sichtbar, auch
             Bilder werden nur an dein eigenes Konto ausgeliefert. Wir sehen uns deine Inhalte nicht an, außer du bittest uns
@@ -78,9 +78,10 @@
             <li><strong>sessionid</strong> (Cookie): hält dich angemeldet, bis du dich abmeldest, längstens zwei Wochen.</li>
             <li><strong>csrftoken</strong> (Cookie): schützt Formulare vor gefälschten Anfragen von fremden Seiten, bis zu ein Jahr.</li>
             <li>
-                <strong>noteboard_draft</strong> (lokaler Speicher deines Browsers): sichert eine noch nicht gespeicherte
-                Notiz als Entwurf, damit bei einem Absturz nichts verloren geht. Er wird gelöscht, sobald du die Notiz
-                speicherst oder verwirfst.
+                <strong>noteboard_draft</strong> und <strong>infinity_draft</strong> (Sitzungsspeicher deines Browsers):
+                merken sich, welche Notiz bzw. welches Infinity Board gerade geöffnet ist, und sichern noch nicht gespeicherte
+                Änderungen als Entwurf, damit nichts verloren geht, wenn du kurz in einen anderen Bereich wechselst. Ein Entwurf wird
+                gelöscht, sobald du die Notiz speicherst oder verwirfst; alles zusammen spätestens, wenn du den Tab bzw. Browser schließt.
             </li>
             <li><strong>noteboard_spell</strong> (lokaler Speicher): merkt sich die Sprache der Rechtschreibprüfung.</li>
         </ul>

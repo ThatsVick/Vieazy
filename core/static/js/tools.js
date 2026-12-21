@@ -1,10 +1,10 @@
 /* =======================================================================================================
                                     Tools-Seite (tools.html)
    -------------------------------------------------------------------------------------------------------
-   Vier Demos zum Ausprobieren (Noteboard, Kanban, Ordner, Kalender).
+   Fünf Demos zum Ausprobieren (Noteboard, Infinity Board, Kanban, Ordner, Kalender).
    Alles läuft nur im Arbeitsspeicher – es wird bewusst NICHTS gespeichert (kein localStorage).
-   Noteboard- und Ordner-Demo sind die echten Seiten im Demo-Modus (iframes auf tools/noteboard-demo/ und
-   tools/ordner-demo/, dort geht nichts an den Server – siehe DEMO in base.js).
+   Noteboard-, Infinity-, Ordner- und Kalender-Demo sind die echten Seiten im Demo-Modus (iframes auf
+   tools/noteboard-demo/, tools/infinity-demo/ usw., dort geht nichts an den Server – siehe DEMO in base.js).
 ======================================================================================================= */
 
 (function () {
@@ -17,6 +17,7 @@
 
     const TITLES = {
         noteboard: "Noteboard ausprobieren",
+        infinity: "Infinity Board ausprobieren",
         kanban: "Kanban & Aufgaben ausprobieren",
         ordner: "Ordner ausprobieren",
         kalender: "Kalender & Terminplanung ausprobieren",
@@ -51,6 +52,12 @@
     // Eingebettetes echtes Noteboard im Demo-Modus (tools/noteboard-demo/) – Zurücksetzen = neu laden
     function resetNoteboard() {
         const frame = $("note_frame_tools");
+        frame.src = frame.src;
+    }
+
+    // Eingebettetes echtes Infinity Board im Demo-Modus (tools/infinity-demo/) – Zurücksetzen = neu laden
+    function resetInfinity() {
+        const frame = $("infinity_frame_tools");
         frame.src = frame.src;
     }
 
@@ -137,7 +144,7 @@
     //                                      Start
     // =====================================================================================================
 
-    const RESET = { noteboard: resetNoteboard, kanban: resetKanban, ordner: resetOrdner, kalender: resetKalender };
+    const RESET = { noteboard: resetNoteboard, infinity: resetInfinity, kanban: resetKanban, ordner: resetOrdner, kalender: resetKalender };
     Object.values(RESET).forEach(fn => fn());
     showDemo("noteboard");
 })();

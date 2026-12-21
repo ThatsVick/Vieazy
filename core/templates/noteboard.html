@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Noteboard - vieazy{% endblock %}
+{% block title %}{% if infinity %}Infinity Board{% else %}Noteboard{% endif %} - vieazy{% endblock %}
 
 {% block body_class %}body_fill_base{% endblock %}
 
@@ -11,17 +11,20 @@
 
 {% block content %}
 
-<div class="page_full_base layout_noteboard" id="page_noteboard" data-demo="{% if demo_noteboard %}true{% else %}false{% endif %}">
+{# Infinity Board (views.infinity_view): gleiche Seite und gleiches Skript, data-mode="infinity" #}
+<div class="page_full_base layout_noteboard" id="page_noteboard" data-demo="{% if demo_noteboard %}true{% else %}false{% endif %}"
+     data-mode="{% if infinity %}infinity{% else %}noteboard{% endif %}"
+     data-noteboard-url="{% url 'noteboard' %}" data-infinity-url="{% url 'infinity' %}">
 
     <!-- ================================ KOPFZEILE ================================ -->
     <header class="card_base header_noteboard">
         <img src="{% static 'image/vieazy_logo_wolke.png' %}" alt="vieazy" class="logo_noteboard">
 
         <div class="meta_noteboard">
-            <div class="meta_field_noteboard" data-tip="Datum der Notiz" data-tip-pos="bottom">
+            <div class="meta_field_noteboard" data-tip="Datum {% if infinity %}des Boards{% else %}der Notiz{% endif %}" data-tip-pos="bottom">
                 <input type="date" id="date_noteboard" class="input_base" aria-label="Datum">
             </div>
-            <div class="meta_field_noteboard" data-tip="Thema der Notiz" data-tip-pos="bottom">
+            <div class="meta_field_noteboard" data-tip="Thema {% if infinity %}des Boards{% else %}der Notiz{% endif %}" data-tip-pos="bottom">
                 <input type="text" id="theme_noteboard" class="input_base" placeholder="Thema" maxlength="80" aria-label="Thema">
             </div>
             <div class="meta_field_noteboard" data-tip="Tags mit Enter oder Komma hinzufügen" data-tip-pos="bottom">
@@ -32,15 +35,15 @@
         </div>
 
         <div class="header_actions_noteboard">
-            <span class="draft_status_noteboard" id="draft_status_noteboard" data-tip="Ungespeicherte Änderungen werden als Entwurf in diesem Browser gesichert" data-tip-pos="bottom">
+            <span class="draft_status_noteboard" id="draft_status_noteboard" data-tip="Ungespeicherte Änderungen bleiben erhalten, solange dieser Tab offen ist – auch wenn du kurz die Seite wechselst" data-tip-pos="bottom">
                 <i class="fas fa-cloud"></i> <span id="draft_text_noteboard">Kein Entwurf</span>
             </span>
-            <span data-tip="Neue, leere Notiz beginnen" data-tip-pos="bottom">
-                <button type="button" class="tool_noteboard" id="new_btn_noteboard" aria-label="Neue Notiz">
+            <span data-tip="{% if infinity %}Neues, leeres Board beginnen{% else %}Neue, leere Notiz beginnen{% endif %}" data-tip-pos="bottom">
+                <button type="button" class="tool_noteboard" id="new_btn_noteboard" aria-label="{% if infinity %}Neues Board{% else %}Neue Notiz{% endif %}">
                     <i class="fas fa-file-circle-plus"></i>
                 </button>
             </span>
-            <span data-tip="Speichert ins Archiv (bzw. in den aktuellen Ordner)" data-tip-pos="bottom">
+            <span data-tip="Speichert {% if infinity %}in den Ordner „Infinity Board“{% else %}ins Archiv{% endif %} (bzw. in den aktuellen Ordner)" data-tip-pos="bottom">
                 <button type="button" class="button_neon_base" id="save_btn_noteboard">Speichern</button>
             </span>
             <span data-tip="Zielordner auswählen oder neu anlegen" data-tip-pos="bottom">
@@ -58,11 +61,20 @@
                 <i class="fas fa-arrow-pointer"></i>
             </button>
 
+            {% if infinity %}
+            <button type="button" class="tool_noteboard" data-tool="hand" data-tip="Fläche verschieben (H) – oder Leertaste / mittlere bzw. rechte Maustaste halten und ziehen" data-tip-pos="right">
+                <i class="fas fa-hand"></i>
+            </button>
+            {% endif %}
+
+            {# Mehrfachauswahl, Textfeld und Formen gibt es nur im Infinity Board (alte Elemente im Noteboard bleiben bearbeitbar) #}
+            {% if infinity %}
             <button type="button" class="tool_noteboard" data-tool="marquee" data-tip="Mehrere auswählen (M) – Rahmen aufziehen oder Shift/Strg+Klick" data-tip-pos="right">
                 <i class="fas fa-object-group"></i>
             </button>
+            {% endif %}
 
-            <button type="button" class="tool_noteboard" id="textnote_btn_noteboard" data-tip="Notiz an markierten Text hängen" data-tip-pos="right">
+            <button type="button" class="tool_noteboard {% if infinity %}hidden_base{% endif %}" id="textnote_btn_noteboard" data-tip="Notiz an markierten Text hängen" data-tip-pos="right">
                 <i class="fas fa-comment-dots"></i>
             </button>
 
@@ -81,6 +93,7 @@
                 </div>
             </div>
 
+            {% if infinity %}
             <button type="button" class="tool_noteboard" data-tool="text" data-tip="Textfeld hinzufügen (T)" data-tip-pos="right">
                 <i class="fas fa-font"></i>
             </button>
@@ -94,12 +107,15 @@
                     <div class="shape_list_noteboard" id="shape_list_noteboard"></div>
                 </div>
             </div>
+            {% endif %}
 
-            <button type="button" class="tool_noteboard" id="image_btn_noteboard" data-tip="Bild hinzufügen (max. 1280×720)" data-tip-pos="right">
+            <button type="button" class="tool_noteboard" id="image_btn_noteboard" data-tip="Bild hinzufügen (max. {% if infinity %}1280×720{% else %}1024×768{% endif %})" data-tip-pos="right">
                 <i class="fas fa-camera"></i>
             </button>
             <input type="file" id="image_input_noteboard" accept="image/*" hidden>
 
+            {# Word-Import und Tabellen gehören zum Dokument – im Infinity Board ausgeblendet #}
+            <div class="sidebar_group_noteboard {% if infinity %}hidden_base{% endif %}">
             <button type="button" class="tool_noteboard" id="word_btn_noteboard" data-tip="Word-Datei einlesen (.docx) – Inhalt wird ins Dokument kopiert" data-tip-pos="right"
                     data-src="{% static 'js/vendor/mammoth.browser.min.js' %}">
                 <i class="fas fa-file-word"></i>
@@ -132,70 +148,30 @@
                     </div>
                 </div>
             </div>
+            </div>
         </aside>
 
         <!-- ---------- MITTE: DOKUMENT + WHITEBOARD ---------- -->
         <main class="card_base board_card_noteboard">
-            <div class="scroll_noteboard" id="scroll_noteboard">
-                <div class="board_noteboard" id="board_noteboard">
-                    <div class="document_noteboard" id="document_noteboard" contenteditable="true"
+            <div class="scroll_noteboard {% if infinity %}canvas_infinity{% endif %}" id="scroll_noteboard">
+                <div class="board_noteboard {% if infinity %}board_infinity{% endif %}" id="board_noteboard">
+                    <div class="document_noteboard {% if infinity %}hidden_base{% endif %}" id="document_noteboard" contenteditable="{% if infinity %}false{% else %}true{% endif %}"
                          data-placeholder="Schreib einfach los … Whiteboard-Elemente fügst du über die linke Leiste hinzu."></div>
                     <div class="layer_noteboard" id="layer_noteboard"></div>
 
-                    <!-- Werkzeugleiste für das ausgewählte Element -->
-                    <div class="el_toolbar_noteboard hidden_base" id="el_toolbar_noteboard">
-                        <span class="el_count_noteboard hidden_base" id="el_count_noteboard"></span>
-                        <div class="swatches_noteboard swatches_inline_noteboard" id="el_colors_noteboard"></div>
-                        <label class="el_tool_noteboard el_color_input_noteboard" title="Eigene Farbe">
-                            <input type="color" id="el_custom_color_noteboard">
-                            <i class="fas fa-eye-dropper"></i>
-                        </label>
-                        <div class="pop_wrap_noteboard hidden_base" id="el_fill_wrap_noteboard">
-                            <button type="button" class="el_tool_noteboard" data-pop="pop_fill_noteboard" title="Füllung (Innenfarbe)"><i class="fas fa-fill-drip"></i></button>
-                            <div class="pop_noteboard pop_below_noteboard" id="pop_fill_noteboard">
-                                <p class="pop_title_noteboard">Füllung</p>
-                                <button type="button" class="pop_btn_noteboard" data-fill="none"><i class="fas fa-ban"></i> Keine Füllung</button>
-                                <button type="button" class="pop_btn_noteboard" data-fill="default"><i class="fas fa-droplet"></i> Standard (wie Rand)</button>
-                                <div class="swatches_noteboard" id="el_fill_colors_noteboard"></div>
-                                <label class="custom_color_noteboard">
-                                    <input type="color" id="el_fill_custom_noteboard">
-                                    <span>Eigene Farbe</span>
-                                </label>
-                            </div>
-                        </div>
-                        <div class="pop_wrap_noteboard hidden_base" id="el_border_wrap_noteboard">
-                            <button type="button" class="el_tool_noteboard" data-pop="pop_border_noteboard" title="Rand"><i class="far fa-square"></i></button>
-                            <div class="pop_noteboard pop_below_noteboard" id="pop_border_noteboard">
-                                <p class="pop_title_noteboard">Rand</p>
-                                <button type="button" class="pop_btn_noteboard" id="el_border_none_noteboard"><i class="fas fa-ban"></i> Kein Rand</button>
-                                <div class="swatches_noteboard" id="el_border_colors_noteboard"></div>
-                                <label class="custom_color_noteboard">
-                                    <input type="color" id="el_border_custom_noteboard">
-                                    <span>Eigene Farbe</span>
-                                </label>
-                            </div>
-                        </div>
-                        <span class="el_sep_noteboard" id="el_color_sep_noteboard"></span>
-                        <button type="button" class="el_tool_noteboard" data-action="front" title="Nach vorne"><i class="fas fa-arrow-up"></i></button>
-                        <button type="button" class="el_tool_noteboard" data-action="back" title="Nach hinten"><i class="fas fa-arrow-down"></i></button>
-                        <button type="button" class="el_tool_noteboard" data-action="duplicate" title="Duplizieren (Strg+D)"><i class="fas fa-clone"></i></button>
-                        <button type="button" class="el_tool_noteboard el_tool_delete_noteboard" data-action="delete" title="Löschen (Entf)"><i class="fas fa-trash"></i></button>
-                    </div>
-
-                    <!-- Notiz im Text: anzeigen, schreiben, entfernen -->
-                    <div class="textnote_panel_noteboard hidden_base" id="textnote_panel_noteboard">
-                        <p class="pop_title_noteboard"><i class="fas fa-comment-dots"></i> Notiz zum Text</p>
-                        <p class="textnote_view_noteboard" id="textnote_view_noteboard"></p>
-                        <textarea class="input_base textnote_input_noteboard" id="textnote_input_noteboard" maxlength="2000" rows="4"
-                                  placeholder="Notiz zur markierten Stelle … (Strg+Enter speichert)"></textarea>
-                        <div class="textnote_actions_noteboard">
-                            <button type="button" class="pop_btn_noteboard textnote_view_btn_noteboard" id="textnote_edit_noteboard"><i class="fas fa-pen"></i> Bearbeiten</button>
-                            <button type="button" class="pop_btn_noteboard textnote_edit_btn_noteboard" id="textnote_save_noteboard"><i class="fas fa-check"></i> Speichern</button>
-                            <button type="button" class="pop_btn_noteboard pop_btn_reset_noteboard" id="textnote_remove_noteboard"><i class="fas fa-trash"></i> Entfernen</button>
-                        </div>
-                    </div>
+                    {% if not infinity %}{% include 'partials/board_toolbar_noteboard.html' %}{% endif %}
                 </div>
+                {% if infinity %}{% include 'partials/board_toolbar_noteboard.html' %}{% endif %}
             </div>
+            {% if infinity %}
+            <!-- Zoom (Strg + Mausrad bzw. Mausrad zoomt auch) -->
+            <div class="zoom_infinity" id="zoom_infinity">
+                <button type="button" class="zoom_btn_infinity" id="zoom_out_infinity" title="Verkleinern (-)"><i class="fas fa-minus"></i></button>
+                <button type="button" class="zoom_btn_infinity zoom_value_infinity" id="zoom_reset_infinity" title="Auf 100 % (0)">100 %</button>
+                <button type="button" class="zoom_btn_infinity" id="zoom_in_infinity" title="Vergrößern (+)"><i class="fas fa-plus"></i></button>
+                <button type="button" class="zoom_btn_infinity" id="zoom_fit_infinity" title="Alles anzeigen (1)"><i class="fas fa-expand"></i></button>
+            </div>
+            {% endif %}
             <div class="status_noteboard hidden_base" id="status_noteboard"></div>
         </main>
 
@@ -330,6 +306,20 @@
         <div class="modal_buttons_base">
             <button type="button" class="button_neon_base" data-close-modal>Abbrechen</button>
             <button type="button" class="button_neon_base" id="save_as_confirm_noteboard">Speichern</button>
+        </div>
+    </div>
+</div>
+
+<!-- ================= MODAL: UNGESPEICHERTE NOTIZ IM FENSTER (vor dem Laden einer anderen) ================= -->
+<div class="modal_overlay_base hidden_base" id="unsaved_modal_noteboard">
+    <div class="modal_card_base unsaved_card_noteboard">
+        <button type="button" class="modal_close_base" data-close-modal title="Schließen"><i class="fas fa-times"></i></button>
+        <h3>{% if infinity %}Board{% else %}Notiz{% endif %} noch nicht gespeichert</h3>
+        <p class="modal_text_base" id="unsaved_text_noteboard"></p>
+        <div class="modal_buttons_base">
+            <button type="button" class="button_neon_base" data-close-modal>Weiter bearbeiten</button>
+            <button type="button" class="button_neon_base button_danger_base" id="unsaved_discard_noteboard">Verwerfen</button>
+            <button type="button" class="button_neon_base" id="unsaved_save_noteboard">Speichern</button>
         </div>
     </div>
 </div>

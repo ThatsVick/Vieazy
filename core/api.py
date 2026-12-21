@@ -40,7 +40,13 @@ User = get_user_model()
 
 ARCHIV = 'Archiv'
 SCHNELLNOTIZEN = 'Schnellnotizen'
-FESTE_ORDNER = {ARCHIV.lower(), SCHNELLNOTIZEN.lower()}
+INFINITY_ORDNER = 'Infinity Board'      # fester Ordner für Infinity Boards (wie das Archiv: ordner = None)
+FESTE_ORDNER = {ARCHIV.lower(), SCHNELLNOTIZEN.lower(), INFINITY_ORDNER.lower()}
+
+
+def fester_ordner(art):
+    """Fester Ordner einer Notiz ohne eigenen Ordner: Archiv (Noteboard) bzw. Infinity Board."""
+    return INFINITY_ORDNER if art == 'infinity' else ARCHIV
 
 FESTE_SPALTEN = [('todo', 'Aufgaben'), ('in_progress', 'In Bearbeitung'), ('important', 'Wichtig'), ('done', 'Fertig')]
 
@@ -53,6 +59,7 @@ BILD_URL_RE = re.compile(r'^/bilder/([0-9a-f-]{36})/$')
 INHALT_BILD_RE = re.compile(r'''src=(["'])(data:image/[a-z+.-]+;base64,[A-Za-z0-9+/=\s]+|/bilder/[0-9a-f-]{36}/)\1''', re.I)
 BILD_ID_RE = re.compile(r'/bilder/([0-9a-f-]{36})/')
 HEX_FARBE_RE = re.compile(r'^#[0-9a-f]{3,8}$', re.I)
+ZEILE_RE = re.compile(r'^r[0-9a-z]{1,24}$')        # Zeile im Noteboard-Text, an der ein Zettel/Bild hängt
 ZEIT_RE = re.compile(r'^\d{2}:\d{2}$')
 USER_ID_RE = re.compile(r'^([^#\s]{2,150})#(\d{1,7})$')
 USERNAME_RE = re.compile(r'^[A-Za-z0-9_.-]{3,20}$')
@@ -238,11 +245,12 @@ def notiz_dict(notiz):
     groesse = len(notiz.inhalt.encode()) + len(json.dumps(notiz.board).encode()) + bilder
     return {
         'id': notiz.id,
+        'art': notiz.art,                              # 'noteboard' | 'infinity' (welche Seite die Notiz öffnet)
         'date': notiz.datum.isoformat(),
         'saved': notiz.geaendert.isoformat(),          # wann zuletzt gespeichert (für „Zuletzt gespeichert“)
         'theme': notiz.thema,
         'tags': notiz.tags,
-        'folder': notiz.ordner.name if notiz.ordner else ARCHIV,
+        'folder': notiz.ordner.name if notiz.ordner else fester_ordner(notiz.art),
         'content': notiz.inhalt,
         'board': notiz.board,
         'groesse': groesse,
@@ -319,11 +327,11 @@ def freunde_dict(user):
 def geteilt_dict(g, voll=False):
     """Geteilte Notiz für den Empfänger. voll=True: mit Inhalt (für Vorschau / Noteboard)."""
     daten = {
-        'id': g.id, 'von': user_id(g.von), 'date': g.datum.isoformat(), 'theme': g.thema, 'tags': g.tags,
+        'id': g.id, 'von': user_id(g.von), 'art': g.art, 'date': g.datum.isoformat(), 'theme': g.thema, 'tags': g.tags,
         'erhalten': timezone.localtime(g.erhalten).isoformat(timespec='minutes'), 'neu': not g.gesehen,
     }
     if voll:
-        daten.update({'content': g.inhalt, 'board': g.board, 'folder': ARCHIV, 'thumbnail': ''})
+        daten.update({'content': g.inhalt, 'board': g.board, 'folder': fester_ordner(g.art), 'thumbnail': ''})
     return daten
 
 
@@ -394,9 +402,10 @@ def ordnername(user, wert, ausser=None):
 
 
 def ordner_finden(user, name):
-    """Ordner zum Speichern einer Notiz: Archiv -> None, unbekannter Name -> wird angelegt."""
+    """Ordner zum Speichern einer Notiz: Archiv / Infinity Board -> None (fester Ordner je nach Art),
+    unbekannter Name -> wird angelegt."""
     name = re.sub(r'\s+', ' ', (name or '').strip()) if isinstance(name, str) else ''
-    if not name or name.lower() == ARCHIV.lower():
+    if not name or name.lower() in (ARCHIV.lower(), INFINITY_ORDNER.lower()):
         return None
     if name.lower() == SCHNELLNOTIZEN.lower():
         raise Fehler('In „Schnellnotizen“ landen nur Schnellnotizen aus dem Dashboard.')
@@ -463,6 +472,13 @@ def _element(roh):
             if isinstance(andock, dict):
                 element[feld] = {'id': int(zahl(andock.get('id'), 0, 0, 1e9)),
                                  'u': zahl(andock.get('u'), 0, 0, 1), 'v': zahl(andock.get('v'), 0, 0, 1)}
+    # Noteboard: neue Notizblätter sind klein mit fester Größe (mini), neue Zettel und Bilder hängen an einer Zeile
+    # im Text (row = data-row des Platzhalters <div class="row_anchor_base"> im Dokument)
+    if roh['type'] == 'sticky' and roh.get('mini') is True:
+        element['mini'] = True
+    zeile = roh.get('row')
+    if roh['type'] in ('sticky', 'image') and isinstance(zeile, str) and ZEILE_RE.match(zeile):
+        element['row'] = zeile
     if roh['type'] == 'image':
         element['iw'] = zahl(roh.get('iw'), 0, 0, 20000)
         element['ih'] = zahl(roh.get('ih'), 0, 0, 20000)
@@ -485,7 +501,8 @@ def notiz_speichern(user, notiz, daten):
 
     with transaction.atomic():
         if notiz is None:
-            notiz = Notiz(user=user)
+            # Die Art wird nur beim Anlegen festgelegt (ein Board wird nie zur Noteboard-Notiz und umgekehrt)
+            notiz = Notiz(user=user, art='infinity' if daten.get('art') == 'infinity' else 'noteboard')
         notiz.datum = datum(daten.get('date')) if daten.get('date') else date.today()
         notiz.thema = thema
         notiz.tags = tags
@@ -518,6 +535,11 @@ def notiz_speichern(user, notiz, daten):
         notiz.board = {'width': int(zahl(board.get('width'), 0, 0, 20000)),
                        'lineHeight': round(zahl(board.get('lineHeight'), 1.7, 0.5, 3), 2),
                        'elements': elemente}
+        ansicht = board.get('view')
+        if notiz.art == 'infinity' and isinstance(ansicht, dict):
+            # Infinity Board: Ausschnitt (Verschiebung + Zoom) beim Speichern, damit es genauso wieder aufgeht
+            notiz.board['view'] = {'x': round(zahl(ansicht.get('x')), 1), 'y': round(zahl(ansicht.get('y')), 1),
+                                   'zoom': round(zahl(ansicht.get('zoom'), 1, 0.1, 4), 3)}
         notiz.save()
 
         # Bilder, die nicht mehr in der Notiz vorkommen, löschen (Dateien gehen per Signal mit)
@@ -862,7 +884,7 @@ def geteilt_api(request):
         raise Fehler('Ihr seid nicht befreundet.', status=403)
 
     with transaction.atomic():
-        geteilt = GeteilteNotiz.objects.create(von=request.user, an=an, datum=notiz.datum, thema=notiz.thema,
+        geteilt = GeteilteNotiz.objects.create(von=request.user, an=an, datum=notiz.datum, art=notiz.art, thema=notiz.thema,
                                                tags=notiz.tags, inhalt=notiz.inhalt, board=notiz.board)
         neue_urls = {}
         for bild in NotizBild.objects.filter(user=request.user, id__in=_bild_ids(notiz.inhalt, notiz.board)):
