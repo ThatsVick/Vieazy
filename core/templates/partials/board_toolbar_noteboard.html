@@ -36,6 +36,7 @@
         </div>
     </div>
     <span class="el_sep_noteboard" id="el_color_sep_noteboard"></span>
+    <button type="button" class="el_tool_noteboard hidden_base" id="el_zoom_noteboard" data-action="zoom" title="Lupe: Bild groß ansehen"><i class="fas fa-magnifying-glass-plus"></i></button>
     <button type="button" class="el_tool_noteboard" data-action="front" title="Nach vorne"><i class="fas fa-arrow-up"></i></button>
     <button type="button" class="el_tool_noteboard" data-action="back" title="Nach hinten"><i class="fas fa-arrow-down"></i></button>
     <button type="button" class="el_tool_noteboard" data-action="duplicate" title="Duplizieren (Strg+D)"><i class="fas fa-clone"></i></button>
@@ -43,14 +44,17 @@
 </div>
 
 <!-- Zettel-Fenster: Inhalt eines kleinen Notizblatts bzw. einer Notiz im Text. Überfahren = Vorschau,
-     Klick hält es offen, „Bearbeiten“ schreibt darin. Farbe + „Entfernen“ nur bei Notizen im Text. -->
+     Klick hält es offen, „Bearbeiten“ schreibt darin. Darunter für beide: Farbe, (Notizblatt: Duplizieren), Entfernen.
+     Ist das Fenster eines Notizblatts offen, ist die Werkzeugleiste darüber ausgeblendet. -->
 <div class="notepop_noteboard hidden_base" id="notepop_noteboard">
     <div class="paper_sticky_base notepop_paper_noteboard" id="notepop_paper_noteboard">
         <div class="notepop_text_noteboard" id="notepop_text_noteboard" data-placeholder="Notiz …"></div>
+        <span class="notepop_grip_noteboard" id="notepop_grip_noteboard" title="Ziehen = Größe ändern · Doppelklick = Standardgröße"></span>
     </div>
     <div class="notepop_actions_noteboard">
         <div class="swatches_noteboard swatches_inline_noteboard notepop_colors_noteboard" id="notepop_colors_noteboard"></div>
-        <button type="button" class="pop_btn_noteboard pop_btn_reset_noteboard notepop_remove_noteboard" id="notepop_remove_noteboard" title="Notiz entfernen (Text bleibt)"><i class="fas fa-trash"></i></button>
+        <button type="button" class="pop_btn_noteboard notepop_dup_noteboard" id="notepop_dup_noteboard" title="Duplizieren (Strg+D)"><i class="fas fa-clone"></i></button>
+        <button type="button" class="pop_btn_noteboard pop_btn_reset_noteboard" id="notepop_remove_noteboard" title="Notiz entfernen (Text bleibt)"><i class="fas fa-trash"></i></button>
         <button type="button" class="pop_btn_noteboard notepop_view_btn_noteboard" id="notepop_edit_noteboard"><i class="fas fa-pen"></i> Bearbeiten</button>
         <button type="button" class="pop_btn_noteboard notepop_edit_btn_noteboard" id="notepop_done_noteboard"><i class="fas fa-check"></i> Fertig</button>
     </div>

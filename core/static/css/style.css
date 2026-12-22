@@ -5838,7 +5838,8 @@ button.crumb_ordner:hover {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    width: 360px;
+    width: 400px;                               /* so breit wie die Knopfleiste darunter */
+    max-width: calc(100vw - 16px);
     animation: wbPopIn 0.15s ease;
 }
 
@@ -5876,18 +5877,81 @@ button.crumb_ordner:hover {
 
 .notepop_actions_noteboard {
     display: flex;
+    flex-wrap: wrap;                            /* schmal gezogenes Fenster: Knöpfe in die nächste Zeile */
     align-items: center;
     justify-content: flex-end;
     gap: 6px;
 }
 
-/* Nur bei Notizen im Text: Farbauswahl (links) und Entfernen */
-.notepop_colors_noteboard,
-.notepop_remove_noteboard {
-    display: none;
+/* --- GROSSANSICHT eines Bildes (Noteboard/Infinity Board) ---
+   Größe setzt das Skript: eingepasst = so groß wie der Bildschirm erlaubt (auch größer als das Bild selbst),
+   .bigimg_full_noteboard = doppelt so groß zum Scrollen */
+.bigimg_overlay_noteboard {
+    position: fixed;
+    inset: 0;
+    z-index: 6000;
+    display: flex;
+    flex-direction: column;
+    background: rgba(0, 0, 0, 0.82);
+    backdrop-filter: blur(6px);
+    animation: wbPopIn 0.15s ease;
 }
 
-.notepop_mark_noteboard .notepop_colors_noteboard {
+.bigimg_scroll_noteboard {
+    flex: 1;
+    display: flex;
+    overflow: auto;
+    padding: 24px;
+}
+
+.bigimg_img_noteboard {
+    margin: auto;                               /* mittig, beim Scrollen trotzdem ganz erreichbar */
+    flex-shrink: 0;
+    cursor: zoom-in;
+    border-radius: 4px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+    background: #fff;                           /* durchsichtige Bilder bleiben lesbar */
+}
+
+.bigimg_full_noteboard .bigimg_img_noteboard {
+    cursor: zoom-out;
+}
+
+.bigimg_close_noteboard {
+    z-index: 1;
+}
+
+.bigimg_hint_noteboard {
+    margin: 0 0 14px;
+    text-align: center;
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+/* Ziehgriff an der umgeknickten Ecke: Größe des Fensters ändern (Breite/Höhe setzt das Skript).
+   Zwei feine Rillen auf der Ecke (parallel zur Kante) zeigen es dezent an, beim Überfahren etwas deutlicher. */
+.notepop_grip_noteboard {
+    position: absolute;
+    z-index: 1;                                 /* über der umgeknickten Ecke (::after) */
+    right: 0;
+    bottom: 0;
+    width: 22px;
+    height: 22px;
+    cursor: nwse-resize;
+    touch-action: none;
+    opacity: 0.45;
+    transition: opacity 0.15s ease;
+    background: linear-gradient(to bottom right,
+        transparent 27%, rgba(0, 0, 0, 0.5) 27%, rgba(0, 0, 0, 0.5) 31%,
+        transparent 31%, transparent 37%, rgba(0, 0, 0, 0.5) 37%, rgba(0, 0, 0, 0.5) 41%, transparent 41%);
+}
+
+.notepop_grip_noteboard:hover {
+    opacity: 0.9;
+}
+
+/* Farbauswahl (links), dann Duplizieren (nur Notizblatt), Entfernen, Bearbeiten */
+.notepop_colors_noteboard {
     display: flex;
     margin-right: auto;
     padding: 5px 7px;
@@ -5896,8 +5960,8 @@ button.crumb_ordner:hover {
     background: rgba(10, 10, 16, 0.96);
 }
 
-.notepop_mark_noteboard .notepop_remove_noteboard {
-    display: flex;
+.notepop_mark_noteboard .notepop_dup_noteboard {
+    display: none;
 }
 
 .notepop_actions_noteboard .pop_btn_noteboard {

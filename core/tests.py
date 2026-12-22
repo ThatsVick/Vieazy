@@ -194,15 +194,18 @@ class BackendTests(TestCase):
         """Noteboard: mini (feste Größe) und row (Zeile im Text) bleiben erhalten, ungültige Werte fliegen raus."""
         antwort = self.notiz(content='<p>A</p><div class="row_anchor_base" data-row="rabc123" contenteditable="false" style="height: 122px;"></div>',
                              board={'width': 900, 'elements': [
-            {'id': 1, 'type': 'sticky', 'mini': True, 'row': 'rabc123', 'x': 40, 'y': 60, 'w': 100, 'h': 90, 'html': '<b>Hi</b>'},
+            {'id': 1, 'type': 'sticky', 'mini': True, 'row': 'rabc123', 'x': 40, 'y': 60, 'w': 100, 'h': 90, 'html': '<b>Hi</b>',
+             'pw': 520, 'ph': 9},
             {'id': 2, 'type': 'image', 'row': 'rabc123', 'x': 200, 'y': 60, 'w': 50, 'h': 50, 'src': PNG},
             {'id': 3, 'type': 'sticky', 'mini': 'ja', 'row': '"><script>', 'x': 0, 'y': 0, 'w': 200, 'h': 200},
             {'id': 4, 'type': 'text', 'mini': True, 'row': 'rabc123', 'x': 0, 'y': 0, 'w': 200, 'h': 50},
         ]})
         elemente = antwort.json()['notiz']['board']['elements']
         self.assertEqual((elemente[0]['mini'], elemente[0]['row']), (True, 'rabc123'))
+        self.assertEqual((elemente[0]['pw'], elemente[0]['ph']), (520, 60))      # Fenstergröße, zu klein -> Minimum
         self.assertEqual(elemente[1]['row'], 'rabc123')
         self.assertNotIn('mini', elemente[2])
+        self.assertNotIn('pw', elemente[2])
         self.assertNotIn('row', elemente[2])
         self.assertNotIn('mini', elemente[3])                     # nur Notizblätter sind klein
         self.assertNotIn('row', elemente[3])                      # nur Notizblätter und Bilder hängen in Zeilen

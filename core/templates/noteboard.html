@@ -324,6 +324,16 @@
     </div>
 </div>
 
+<!-- Großansicht eines Bildes (Lupe in der Werkzeugleiste oder Doppelklick aufs Bild), ans Fenster angepasst.
+     Klick aufs Bild = Originalgröße zum Scrollen bzw. zurück, Klick daneben / Esc = schließen. -->
+<div class="bigimg_overlay_noteboard hidden_base" id="bigimg_noteboard">
+    <button type="button" class="modal_close_base bigimg_close_noteboard" id="bigimg_close_noteboard" title="Schließen (Esc)"><i class="fas fa-times"></i></button>
+    <div class="bigimg_scroll_noteboard" id="bigimg_scroll_noteboard">
+        <img class="bigimg_img_noteboard" id="bigimg_img_noteboard" alt="Bild in Großansicht">
+    </div>
+    <p class="bigimg_hint_noteboard" id="bigimg_hint_noteboard"></p>
+</div>
+
 {% endblock %}
 
 {% block extra_js %}

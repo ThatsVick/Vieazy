@@ -476,6 +476,11 @@ def _element(roh):
     # im Text (row = data-row des Platzhalters <div class="row_anchor_base"> im Dokument)
     if roh['type'] == 'sticky' and roh.get('mini') is True:
         element['mini'] = True
+        # Eigene Größe des Zettel-Fensters (Breite, Höhe des Textbereichs) – fehlt = Standard
+        if roh.get('pw') is not None:
+            element['pw'] = int(zahl(roh.get('pw'), 400, 240, 4000))
+        if roh.get('ph') is not None:
+            element['ph'] = int(zahl(roh.get('ph'), 200, 60, 6000))
     zeile = roh.get('row')
     if roh['type'] in ('sticky', 'image') and isinstance(zeile, str) and ZEILE_RE.match(zeile):
         element['row'] = zeile

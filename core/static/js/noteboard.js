@@ -273,7 +273,10 @@
         }
 
         node.addEventListener("pointerdown", (e) => onElementPointerDown(e, data));
-        node.addEventListener("dblclick", () => { if (hasText(data) || isMini(data)) startEdit(data.id); });
+        node.addEventListener("dblclick", () => {
+            if (hasText(data) || isMini(data)) startEdit(data.id);
+            else if (data.type === "image") showBigImage(data);   // Doppelklick aufs Bild = Großansicht (wie die Lupe)
+        });
         if (isMini(data)) {
             // Überfahren zeigt den Inhalt im Zettel-Fenster
             node.addEventListener("mouseenter", () => { if (!gesture && !popPinned) showStickyPop(data); });
@@ -574,17 +577,50 @@
         return node;
     }
 
-    // Neue Zeile an der Lücke zwischen zwei Absätzen, die y am nächsten ist (oberste Ebene des Dokuments)
+    const isList = (n) => n.nodeType === 1 && (n.tagName === "UL" || n.tagName === "OL");
+    const midOf = (n) => { const box = boxOf(n); return (box.top + box.bottom) / 2; };
+    const covers = (n, y) => { const box = boxOf(n); return y >= box.top && y <= box.bottom; };
+
+    // Blöcke, die selbst wieder Absätze enthalten können (z. B. ein <div> um den ganzen eingefügten Text)
+    const WRAPPERS = ["DIV", "SECTION", "ARTICLE", "MAIN", "HEADER", "FOOTER", "ASIDE", "BLOCKQUOTE", "FIGURE"];
+    const BLOCK_CHILD = ":scope > :is(p, div, ul, ol, table, h1, h2, h3, h4, h5, h6, blockquote, pre, section, article, hr)";
+    const isWrapper = (n) => WRAPPERS.includes(n.tagName) && !n.classList.contains("row_anchor_base") && !!n.querySelector(BLOCK_CHILD);
+
+    // Lücke, die y am nächsten ist: zwischen zwei Absätzen – auch in umschließenden Blöcken (eingefügter Text steckt
+    // oft komplett in einem <div>) und in Aufzählungen zwischen zwei Listenpunkten (auch verschachtelt). Zwischen zwei
+    // Listenpunkten kommt die Zeile ans Ende des oberen Punkts, so bleibt die Liste eine Liste und die Nummerierung
+    // zählt weiter. Tabellen bleiben ein Block. Ergebnis: { parent, before } für insertBefore.
+    function gapAt(parent, y) {
+        const blocks = [...parent.childNodes].filter(n => n.nodeType === 1 || (n.nodeType === 3 && n.textContent.trim()));
+        const hit = blocks.find(b => b.nodeType === 1 && covers(b, y));
+        const list = hit && isList(hit) ? hit : null;
+        if (!list) {
+            if (parent.tagName === "LI") return { parent, before: null };   // im Listenpunkt: unter seinen Text
+            if (hit && isWrapper(hit)) return gapAt(hit, y);                // in den umschließenden Block hinein
+            return { parent, before: blocks.find(b => y < midOf(b)) || null };
+        }
+        const items = [...list.children].filter(n => n.tagName === "LI");
+        const i = items.findIndex(li => y < midOf(li));
+        if (i === 0) return { parent, before: list };                    // über dem ersten Punkt = vor der Liste
+        if (i === -1) return { parent, before: list.nextSibling };       // unter dem letzten Punkt = nach der Liste
+        return gapAt(items[i - 1], y);                                   // zwischen zwei Punkten
+    }
+
+    // Neue Zeile an der Lücke, die y am nächsten ist
     function insertRowAt(y, rowId) {
         const node = newRowNode(rowId);
-        const blocks = [...doc.childNodes].filter(n => n.nodeType === 1 || (n.nodeType === 3 && n.textContent.trim()));
-        const before = blocks.find(b => { const box = boxOf(b); return y < (box.top + box.bottom) / 2; }) || null;
-        doc.insertBefore(node, before);
-        // Unter der letzten Zeile muss man weiterschreiben können
-        if (!node.nextSibling) {
-            const p = document.createElement("p");
-            p.appendChild(document.createElement("br"));
-            doc.appendChild(p);
+        const { parent, before } = gapAt(doc, y);
+        parent.insertBefore(node, before);
+        // Steht die Zeile ganz am Ende des Dokuments (auch in einem umschließenden Block), muss man darunter
+        // weiterschreiben können
+        if (parent.tagName !== "LI") {
+            let last = node;
+            while (last !== doc && !last.nextSibling) last = last.parentNode;
+            if (last === doc) {
+                const p = document.createElement("p");
+                p.appendChild(document.createElement("br"));
+                parent.appendChild(p);
+            }
         }
         return node;
     }
@@ -637,8 +673,11 @@
     function placeInRow(data, y) {
         const oldRow = data.row;
         const target = rowAt(y);
-        data.row = target ? target.dataset.row : insertRowAt(y).dataset.row;
-        data.x = Math.round(clamp(data.x, 0, Math.max(0, viewWidth() - data.w)));
+        const node = target || insertRowAt(y);
+        data.row = node.dataset.row;
+        // Zeile in einem Listenpunkt ist eingerückt -> Zettel nicht über den Aufzählungspunkt legen
+        const left = node.closest("li") ? Math.max(0, node.getBoundingClientRect().left - board.getBoundingClientRect().left) : 0;
+        data.x = Math.round(clamp(data.x, left, Math.max(left, viewWidth() - data.w)));
         if (oldRow && oldRow !== data.row) layoutRow(oldRow);   // alte Zeile schrumpft bzw. verschwindet
         layoutRow(data.row);
         updateNode(data);
@@ -796,15 +835,42 @@
         notePop.style.top = Math.max(4, top) + "px";
     }
 
+    // Eigene Fenstergröße: Notizblatt -> data.pw/ph, Notiz im Text -> data-pw/data-ph am <mark>. Fehlt = Standard (CSS).
+    const POP_MIN_W = 240, POP_MIN_H = 60;
+    function popSize() {
+        if (popData) return { w: popData.pw, h: popData.ph };
+        if (popMark) return { w: Number(popMark.dataset.pw) || 0, h: Number(popMark.dataset.ph) || 0 };
+        return {};
+    }
+    function applyPopSize({ w, h } = {}) {
+        notePop.style.width = w ? w + "px" : "";
+        popText.style.height = h ? h + "px" : "";
+        popText.style.maxHeight = h ? "none" : "";
+    }
+    function storePopSize(w, h) {
+        if (popData) {
+            if (w) { popData.pw = w; popData.ph = h; } else { delete popData.pw; delete popData.ph; }
+        } else if (popMark) {
+            if (w) { popMark.dataset.pw = w; popMark.dataset.ph = h; } else { delete popMark.dataset.pw; delete popMark.dataset.ph; }
+            syncNoteHost(popMark.parentElement.closest(".el_text_noteboard"));
+        } else {
+            return;
+        }
+        markDirty();
+    }
+
     function openPop(html, color, isMark, pinned, edit) {
         popPinned = pinned || edit;
+        applyPopSize(popSize());
         popPaper.style.backgroundColor = isHexColor(color) ? color : NOTE_COLOR;
         if (!popEditing) popText.innerHTML = html;
         notePop.classList.toggle("notepop_mark_noteboard", isMark);
         notePop.classList.remove("hidden_base");
-        if (isMark) markPopColor(color);
+        $("notepop_remove_noteboard").title = isMark ? "Notiz entfernen (Text bleibt)" : "Notizblatt löschen (Entf)";
+        markPopColor(color);
         placePop();
         if (edit) startPopEdit();
+        updateToolbar();                               // offenes Notizblatt: Werkzeuge sind unten im Fenster
     }
 
     function showStickyPop(data, { pinned = false, edit = false } = {}) {
@@ -879,10 +945,11 @@
         popData = null;
         popMark = null;
         popPinned = false;
+        updateToolbar();                               // Leiste über dem Notizblatt wieder zeigen
     }
     const hideStickyPop = hidePop;
 
-    // Farbe einer Notiz im Text: Rahmen am Wort + Papier im Fenster
+    // Farbe der Notiz im Fenster: Notizblatt bzw. Rahmen am Wort + Papier im Fenster
     function markPopColor(color) {
         $("notepop_colors_noteboard").querySelectorAll(".swatch_noteboard").forEach(sw => {
             sw.classList.toggle("swatch_active_noteboard", sw.dataset.color.toLowerCase() === (color || "").toLowerCase());
@@ -890,6 +957,10 @@
     }
 
     renderSwatches($("notepop_colors_noteboard"), STICKY_COLORS, (color) => {
+        if (popData) {
+            setElementColor([popData], color);       // färbt auch das Papier im Fenster
+            return markPopColor(color);
+        }
         if (!popMark) return;
         popMark.style.setProperty("--note_color", color);
         noteColor = color;
@@ -908,7 +979,7 @@
     });
     notePop.addEventListener("mouseenter", () => clearTimeout(popHideTimer));
     notePop.addEventListener("mouseleave", () => { if (!popPinned) schedulePopHide(); });
-    notePop.addEventListener("pointerdown", (e) => { e.stopPropagation(); popPinned = true; });
+    notePop.addEventListener("pointerdown", (e) => { e.stopPropagation(); popPinned = true; updateToolbar(); });
     $("notepop_edit_noteboard").addEventListener("click", startPopEdit);
     $("notepop_done_noteboard").addEventListener("click", () => {
         const empty = popMark && !popText.textContent.trim();
@@ -916,7 +987,114 @@
         if (empty) return hidePop();                 // leere Notiz im Text -> wird entfernt
         showToast("Notiz übernommen – „Speichern“ sichert sie.", "success");
     });
+    // Ziehgriff an der Ecke: Breite des Fensters und Höhe des Textbereichs ändern (links oben bleibt stehen)
+    const popGrip = $("notepop_grip_noteboard");
+    let popResize = null;
+    popGrip.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        popPinned = true;
+        updateToolbar();
+        popGrip.setPointerCapture(e.pointerId);
+        popResize = { x: e.clientX, y: e.clientY, w: notePop.offsetWidth, h: popText.offsetHeight };
+    });
+    popGrip.addEventListener("pointermove", (e) => {
+        if (!popResize) return;
+        const host = notePop.parentElement;
+        const maxW = Math.max(POP_MIN_W, host.clientWidth - notePop.offsetLeft - 4);
+        const w = Math.round(clamp(popResize.w + e.clientX - popResize.x, POP_MIN_W, maxW));
+        const h = Math.round(Math.max(POP_MIN_H, popResize.h + e.clientY - popResize.y));
+        applyPopSize({ w, h });
+    });
+    const endPopResize = () => {
+        if (!popResize) return;
+        popResize = null;
+        storePopSize(notePop.offsetWidth, popText.offsetHeight);
+    };
+    popGrip.addEventListener("pointerup", endPopResize);
+    popGrip.addEventListener("pointercancel", endPopResize);
+    popGrip.addEventListener("dblclick", () => {         // Doppelklick: wieder Standardgröße
+        applyPopSize({});
+        storePopSize(0, 0);
+        placePop();
+    });
+
+    // =====================================================================================================
+    //   Großansicht eines Bildes (Lupe in der Leiste oder Doppelklick): ans Fenster angepasst,
+    //   Klick aufs Bild = doppelt so groß (scrollen)
+    // =====================================================================================================
+
+    const bigImg = $("bigimg_noteboard");
+    const bigImgPic = $("bigimg_img_noteboard");
+    const bigImgScroll = $("bigimg_scroll_noteboard");
+
+    // Bildgröße setzen: eingepasst bzw. doppelt so groß wie eingepasst
+    function sizeBigImage() {
+        const nw = bigImgPic.naturalWidth, nh = bigImgPic.naturalHeight;
+        if (!nw || !nh) return;
+        const availW = bigImgScroll.clientWidth - 48, availH = bigImgScroll.clientHeight - 48;   // Innenabstand
+        let scale = Math.min(availW / nw, availH / nh);   // ans Fenster angepasst (auch kleine Bilder)
+        if (bigImg.classList.contains("bigimg_full_noteboard")) scale *= 2;
+        bigImgPic.style.width = Math.round(nw * scale) + "px";
+        bigImgPic.style.height = Math.round(nh * scale) + "px";
+    }
+
+    function showBigImage(data) {
+        if (!data.src) return;
+        bigImg.classList.remove("bigimg_full_noteboard");
+        bigImgPic.style.width = bigImgPic.style.height = "";
+        bigImg.classList.remove("hidden_base");
+        bigImgPic.onload = sizeBigImage;
+        bigImgPic.src = data.src;
+        if (bigImgPic.complete) sizeBigImage();
+        $("bigimg_hint_noteboard").textContent = "Klick aufs Bild = doppelt so groß · Esc oder Klick daneben = schließen";
+    }
+
+    function hideBigImage() {
+        bigImg.classList.add("hidden_base");
+        bigImgPic.removeAttribute("src");
+    }
+    const bigImgOpen = () => !bigImg.classList.contains("hidden_base");
+
+    bigImg.addEventListener("pointerdown", (e) => e.stopPropagation());
+    bigImg.addEventListener("click", (e) => {
+        if (e.target !== bigImgPic) return hideBigImage();          // daneben (oder ×) = schließen
+        // Eingepasst <-> doppelt so groß; beim Vergrößern die angeklickte Stelle in die Mitte holen
+        const box = bigImgPic.getBoundingClientRect();
+        const fx = (e.clientX - box.left) / box.width, fy = (e.clientY - box.top) / box.height;
+        const full = bigImg.classList.toggle("bigimg_full_noteboard");
+        sizeBigImage();
+        $("bigimg_hint_noteboard").textContent = full
+            ? "Scrollen zum Lesen · Klick aufs Bild = wieder ganz · Esc oder Klick daneben = schließen"
+            : "Klick aufs Bild = doppelt so groß · Esc oder Klick daneben = schließen";
+        if (full) {
+            const img = bigImgPic.getBoundingClientRect(), view = bigImgScroll.getBoundingClientRect();
+            bigImgScroll.scrollLeft += img.left + fx * img.width - (view.left + view.width / 2);
+            bigImgScroll.scrollTop += img.top + fy * img.height - (view.top + view.height / 2);
+        }
+    });
+    window.addEventListener("resize", () => { if (bigImgOpen()) sizeBigImage(); });
+    // Solange die Großansicht offen ist, gehören die Tasten ihr (Entf soll z. B. nicht das Bild löschen)
+    document.addEventListener("keydown", (e) => {
+        if (!bigImgOpen()) return;
+        e.stopImmediatePropagation();
+        if (e.key === "Escape") { e.preventDefault(); hideBigImage(); }
+    }, true);
+
+    $("notepop_dup_noteboard").addEventListener("click", () => {
+        if (!popData) return;
+        const id = popData.id;
+        hidePop();
+        duplicateElements([id]);
+    });
     $("notepop_remove_noteboard").addEventListener("click", () => {
+        if (popData) {
+            const id = popData.id;
+            hidePop();
+            removeElement(id);
+            return showToast("Notizblatt gelöscht.", "success");
+        }
         if (!popMark) return;
         const mark = popMark;
         popMark = null;                              // nicht noch einmal prüfen
@@ -1238,7 +1416,11 @@
     function updateToolbar() {
         const selected = [...selection].map(id => nodes.get(id)).filter(Boolean);
         if (!selected.length) return toolbar.classList.add("hidden_base");
+        // Fenster dieses Notizblatts ist offen -> Werkzeuge stehen unten im Fenster (wie bei Notizen im Text)
+        if (popPinned && popData && selection.size === 1 && selection.has(popData.id)) return toolbar.classList.add("hidden_base");
         toolbar.classList.remove("hidden_base");
+        // Lupe nur bei genau einem Bild
+        $("el_zoom_noteboard").classList.toggle("hidden_base", !(selected.length === 1 && byId(selectedId)?.type === "image"));
 
         // Über dem Element bzw. über der ganzen Gruppe (Leiste liegt im Board bzw. im Infinity Board über der Fläche)
         const host = toolbar.parentElement;
@@ -1274,6 +1456,7 @@
                     list.forEach((data, i) => { data.z = i + 1; });
                     break;
                 case "duplicate": return duplicateElements(list.map(d => d.id));
+                case "zoom": return showBigImage(list[0]);
                 case "delete": return deleteSelection();
             }
             elements.forEach(updateNode);

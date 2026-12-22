@@ -13,7 +13,8 @@ Nach jeder Sitzung ergänzen: Datum, was gemacht wurde, was offen bleibt.
 - Cache-Busting läuft automatisch (`?v={{ static_version }}`, neue Templates müssen das auch nutzen).
 - `db.sqlite3` und `media/` sind bewusst in Git (Sync PC ↔ Notebook), siehe `CLAUDE.md` und `ANLEITUNG.md`.
 - Tests: `venv/bin/python manage.py test core` (PC) bzw. `venv\Scripts\python.exe manage.py test core` (Notebook).
-- Hier ist kein Browser zum automatischen Testen installiert. Optische Änderungen muss der Nutzer prüfen.
+- Browser-Tests: seit 22.12. geht Claude in Chrome (`/chrome`), Server unter `http://127.0.0.1:8000/notizen/?note=<id>`.
+  Ohne die Erweiterung gibt es keinen Browser – dann muss der Nutzer optische Änderungen prüfen.
 - Bei „nur fragen, nichts ausführen“ oder „eine frage“ wirklich nichts ändern, nur antworten und Umsetzung anbieten.
 
 ---
@@ -25,6 +26,75 @@ Nach jeder Sitzung ergänzen: Datum, was gemacht wurde, was offen bleibt.
   Rechner macht `start` das `migrate`), `core/templates/partials/board_toolbar_noteboard.html`.
 - 47 Tests grün. Alles nur mit jsdom geprüft – der Nutzer prüft im Browser (bisher bestätigt: Etappe 1–4).
 - Bewusst NICHT gemacht (Nutzer: „lassen wir das sein“): Text aus Bildern lesen (OCR) und Lupe für Bilder.
+
+## 22.12.2026 – Großansicht für Bilder
+
+Dateien: `core/static/js/noteboard.js`, `core/static/css/style.css`, `core/templates/noteboard.html`
+(47 Tests grün, in Chrome auf der Demo-Seite geprüft, nicht committet).
+
+- Problem (Nutzer, Bildschirmfoto): eingefügte Bildschirmfotos mit Text sind im Board nicht lesbar (werden auf
+  max. 1024×768 bzw. Infinity 1280×720 verkleinert und als WebP gespeichert). Besprochen: 1) höhere Auflösung speichern,
+  2) Großansicht, 3) knapper zuschneiden, 4) als echte Zettel. **Nutzer wollte nur 2) Großansicht.**
+- `#bigimg_noteboard` (Ende von `noteboard.html`): Noteboard = Klick (ohne Ziehen) aufs Bild, Infinity Board =
+  Doppelklick (dort wird viel verschoben). Bild so groß wie der Bildschirm erlaubt (auch hochskaliert, max. 4×),
+  Klick aufs Bild = doppelt so groß zum Scrollen (angeklickte Stelle in die Mitte), Esc/Klick daneben/× = schließen.
+  Tasten gehen in der Großansicht nicht ans Board (Entf löscht das Bild nicht). Auswahl bleibt danach.
+- Funktionen `showBigImage`, `sizeBigImage`, `hideBigImage`. Infinity-Doppelklick nicht im Browser geprüft.
+- Offen/Idee: höhere Auflösung beim Einfügen (Punkt 1) – alte Bilder bleiben unscharf, wenn man sie nicht neu einfügt.
+- **Umgebaut (Nutzer):** Klick aufs Bild wählt es nur aus (Griffe für die Größe + Leiste wie bisher). In der Leiste neue
+  Lupe `#el_zoom_noteboard` (`data-action="zoom"`, nur bei genau einem Bild) → Großansicht. Doppelklick aufs Bild öffnet
+  sie auch (Noteboard + Infinity). Großansicht ohne 4×-Grenze, immer ans Fenster angepasst. Hinweis in der
+  Datei `templates/partials/board_toolbar_noteboard.html`. Im Browser (Demo) geprüft: Klick = Auswahl, Lupe/Doppelklick = Großansicht.
+
+## 22.12.2026 – Zettel-Fenster: Größe selbst ziehen
+
+Dateien: `core/static/js/noteboard.js`, `core/static/css/style.css`, `core/templates/partials/board_toolbar_noteboard.html`,
+`core/api.py`, `core/tests.py` (47 Tests grün, im Browser auf der Demo-Seite geprüft, nicht committet).
+
+- Wunsch: das große (geöffnete) Fenster eines Notizblatts in der Größe anpassen; die kleinen Blätter bleiben fest.
+- Griff `#notepop_grip_noteboard` auf der umgeknickten Ecke: Ziehen = Breite des Fensters + Höhe des Textbereichs
+  (links oben bleibt stehen, min. 240×60, max. bis zum Board-Rand), Doppelklick = Standardgröße (400px, Höhe automatisch).
+- Gespeichert pro Blatt: Notizblatt `pw`/`ph` im Element (Server `_element` lässt sie nur bei `mini` zu, 240–4000 / 60–6000),
+  Notiz im Text `data-pw`/`data-ph` am `<mark>`. Funktionen `popSize`, `applyPopSize`, `storePopSize`.
+- Knopfleiste darunter bricht bei schmalem Fenster um (`flex-wrap`).
+- Nachbesserung (Nutzer: dezent zeigen, dass man dort ziehen kann): zwei feine Rillen auf der umgeknickten Ecke
+  (Verlauf im Griff, `opacity` 0.45, beim Überfahren 0.9), Griff = 22px wie die Ecke.
+
+## 22.12.2026 – Notizblatt: Werkzeuge unten im Zettel-Fenster (wie bei Notizen im Text)
+
+Dateien: `core/static/js/noteboard.js`, `core/static/css/style.css`, `core/templates/partials/board_toolbar_noteboard.html`
+(47 Tests grün, im Browser mit Claude in Chrome geprüft, nicht committet).
+
+- Wunsch (Nutzer, mit Bildschirmfotos): beim offenen Notizblatt stand die Leiste oben, bei der Notiz im Text unten → einheitlich unten.
+- Zettel-Fenster zeigt jetzt für beide: Farben, Entfernen, Bearbeiten/Fertig; beim Notizblatt zusätzlich Duplizieren
+  (`#notepop_dup_noteboard`, bei Notiz im Text per CSS aus). Entfernen beim Notizblatt = löschen.
+- `updateToolbar`: ist das Fenster des (einzeln ausgewählten) Notizblatts angeheftet (`popPinned`), bleibt
+  `#el_toolbar_noteboard` aus; `openPop`/`hidePop`/Klick ins Fenster rufen `updateToolbar`. Fenster zu → Leiste wieder da.
+- Bewusst weggelassen im Fenster: eigene Farbe (Pipette), Nach vorne/hinten (bei Blättern in einer Zeile unwichtig) –
+  gibt es weiter über die Leiste, wenn das Fenster zu ist.
+- Nachbesserung (Nutzer: Größe anpassen): Knopfleiste war mit Duplizieren breiter als der Zettel →
+  `.notepop_noteboard` 360 → 400px (`max-width: calc(100vw - 16px)`), Zettel und Leiste jetzt gleich breit (im Browser gemessen).
+
+## 22.12.2026 – Notizblätter auch zwischen Listenpunkten ablegen
+
+Datei: `core/static/js/noteboard.js` (47 Tests grün, nicht committet).
+
+- Problem (Nutzer, mit Bildschirmfoto): Zwischen zwei Punkten einer Aufzählung ließ sich kein Notizblatt ablegen.
+  `insertRowAt` kannte nur Lücken auf oberster Ebene, eine ganze `<ul>/<ol>` war ein Block → das Blatt sprang je nach
+  Mitte der Liste über oder unter die ganze Liste („landet ganz woanders“).
+- Neu `gapAt(parent, y)` (rekursiv, auch verschachtelte Listen): über dem 1. Punkt = vor der Liste, unter dem letzten
+  = nach der Liste, dazwischen = Zeile ans Ende des oberen `<li>` (Liste und Nummerierung bleiben). Leerer Absatz
+  zum Weiterschreiben nur noch, wenn die Zeile auf oberster Ebene ganz unten steht.
+- `placeInRow`: Zeile in einem `<li>` → x mindestens an deren linker Kante (nicht über dem Aufzählungspunkt).
+- Tabellen bewusst nicht (Zeile in Tabellenzelle wäre unübersichtlich).
+- **Nachbesserung (Nutzer: „klappt nicht“, Zettel landete ganz oben unter „Teil 1“):** Notiz 59 (LPIC-Text, eingefügt)
+  steckt ab „Teil 1“ komplett in EINEM `<div>`, jeder Listenpunkt ist eine eigene `<ul>` mit `<div><br></div>`
+  dazwischen. `gapAt` geht jetzt auch in umschließende Blöcke hinein (`isWrapper`: div/section/article/blockquote …
+  mit Block-Kindern, nicht Zeilen-Platzhalter, Tabellen bleiben ein Block). Leerer Absatz zum Weiterschreiben, wenn
+  die Zeile am Dokumentende steht – auch in einem Wrapper (dann im Wrapper).
+- Geprüft mit jsdom + nachgebautem Layout (Skript nur im Scratchpad) am echten HTML von Notiz 59 und an
+  einfachen/verschachtelten Listen und Wrapper-Ende. **Offen:** im Browser prüfen (Enter/Entf direkt vor der Zeile
+  im Listenpunkt, verschachtelte Listen).
 
 ## 21.12.2026 – Notiz bleibt nach dem Speichern im Fenster, Nachfrage bei ungespeicherter Notiz
 
