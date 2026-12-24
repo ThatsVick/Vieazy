@@ -10,14 +10,22 @@ Nach jeder Sitzung ergänzen: Datum, was gemacht wurde, was offen bleibt.
   Jede Klasse nur einmal definieren, kein `!important` (Ausnahme `hidden_base`), keine Inline-Styles im Template.
   Positionen/Farben, die das Skript setzt (`node.style…`), sind erlaubt.
 - Quelle für CSS/JS ist `core/static/` (nicht `staticfiles/`, das ist nur die Ausgabe von collectstatic).
-- Cache-Busting läuft automatisch (`?v={{ static_version }}`, neue Templates müssen das auch nutzen).
+- Cache-Busting läuft automatisch (Template-Variable `static_version` als `?v=`-Anhang, neue Templates müssen das auch nutzen).
 - `db.sqlite3` und `media/` sind bewusst in Git (Sync PC ↔ Notebook), siehe `CLAUDE.md` und `ANLEITUNG.md`.
 - Tests: `venv/bin/python manage.py test core` (PC) bzw. `venv\Scripts\python.exe manage.py test core` (Notebook).
 - Browser-Tests: seit 22.12. geht Claude in Chrome (`/chrome`), Server unter `http://127.0.0.1:8000/notizen/?note=<id>`.
   Ohne die Erweiterung gibt es keinen Browser – dann muss der Nutzer optische Änderungen prüfen.
 - Bei „nur fragen, nichts ausführen“ oder „eine frage“ wirklich nichts ändern, nur antworten und Umsetzung anbieten.
+- In dieser Datei (und anderen .md) **keine Django-Template-Syntax** mit geschweiften Klammern schreiben
+  (doppelte geschweifte Klammern oder Klammer+Prozent): GitHub Pages/Jekyll liest das als Liquid und bricht ab
+  (z. B. ein `if` ohne `endif`). Stattdessen umschreiben, etwa „Template-Variable `static_version`“.
 
 ---
+
+## 24.12.2026 – Jekyll-Fehler in PROTOKOLL.md
+- `PROTOKOLL.md`: zwei Stellen mit Django-Template-Syntax umformuliert (Cache-Busting-Regel und Eintrag
+  „Werkzeuge im Noteboard“). Das offene `if infinity`-Tag hat Jekyll/Liquid abbrechen lassen. Regel oben ergänzt.
+- Offen: nichts.
 
 ## STAND ZUR ÜBERGABE (21.12.2026)
 
@@ -164,7 +172,7 @@ Dateien: `core/static/js/noteboard.js`, `core/static/js/notizen_base.js` (Vorsch
 `core/templates/partials/board_toolbar_noteboard.html` (Zettel-Fenster), `core/static/css/style.css`, `core/api.py`,
 `core/tests.py` (46 Tests grün, Server-Migration nicht nötig – alles im board-JSON).
 
-- **Werkzeuge im Noteboard:** Mehrfachauswahl, Textfeld, Formen nur noch bei `{% if infinity %}`; Shift/Strg+Klick,
+- **Werkzeuge im Noteboard:** Mehrfachauswahl, Textfeld, Formen nur noch im Template-Zweig `if infinity`; Shift/Strg+Klick,
   Tasten M/T nur im Infinity Board. Alte Textfelder/Formen/große Zettel bleiben bearbeitbar (Doppelklick, Leiste).
 - **Kleine Notizblätter** (`mini: true`, nur Noteboard, Infinity unverändert): 100×90 (`MINI_SIZE`), leicht schief,
   keine Griffe, mittig „Notiz“ (`.mini_label_base`, auch in der Ordner-Vorschau, dort Inhalt als Tooltip).
