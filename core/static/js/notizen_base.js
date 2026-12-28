@@ -115,6 +115,39 @@
         return (doc.body.textContent || "").replace(/\n{3,}/g, "\n\n").trim();
     }
 
+    // Text eines Bereichs der Reihe nach – für die Fundstellen der Ordner-Suche und den Sprung dorthin im Noteboard.
+    // Beide Seiten zählen damit gleich: full = aller Text hintereinander, parts = Absätze (zusammenhängender Text
+    // desselben Blocks) mit start/end in full, nodes = Textknoten mit ihrem Start in full.
+    const TEXT_BLOCKS = "p, div, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th";
+
+    function textBlocks(root) {
+        const walker = (root.ownerDocument || document).createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const parts = [];
+        const nodes = [];
+        let full = "";
+        let node;
+        while ((node = walker.nextNode())) {
+            const block = node.parentElement ? node.parentElement.closest(TEXT_BLOCKS) : null;
+            if (!parts.length || parts[parts.length - 1].block !== block) parts.push({ block, start: full.length, end: full.length });
+            nodes.push({ node, start: full.length });
+            full += node.data;
+            parts[parts.length - 1].end = full.length;
+        }
+        return { full, parts, nodes };
+    }
+
+    // Alle Positionen von query (klein geschrieben) in text, ohne Groß/klein zu beachten
+    function findAll(text, query) {
+        const low = text.toLowerCase();
+        const found = [];
+        let i = query ? low.indexOf(query) : -1;
+        while (i !== -1) {
+            found.push(i);
+            i = low.indexOf(query, i + query.length);
+        }
+        return found;
+    }
+
     // Notiz im Text (<mark class="textnote_base" data-note="…">): neue Notizen haben Formatierung (data-html="1",
     // data-note = HTML), alte nur reinen Text. Farbe steht als style="--note_color: #…" am <mark>.
     function noteHtml(mark) {
@@ -201,10 +234,12 @@
     }
 
     // Gut lesbare Schriftfarbe auf einer Füllfarbe (dunkel auf hellen, weiß auf dunklen Farben)
+    // Nimmt "#rrggbb"/"#rgb" und (für berechnete Farben aus getComputedStyle) "rgb(r, g, b)"
     function readableOn(hex) {
-        if (!/^#[0-9a-f]{3,8}$/i.test(hex || "")) return "#ffffff";
-        const full = hex.length < 7 ? [...hex.slice(1, 4)].map(c => c + c).join("") : hex.slice(1, 7);
-        const [r, g, b] = [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16));
+        const rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(hex || "");
+        if (!rgb && !/^#[0-9a-f]{3,8}$/i.test(hex || "")) return "#ffffff";
+        const full = rgb ? "" : hex.length < 7 ? [...hex.slice(1, 4)].map(c => c + c).join("") : hex.slice(1, 7);
+        const [r, g, b] = rgb ? rgb.slice(1, 4).map(Number) : [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16));
         return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? "#1d1d24" : "#ffffff";
     }
 
@@ -212,7 +247,7 @@
     Object.assign(window.VZ, {
         ARCHIVE, QUICK_FOLDER, INFINITY_FOLDER, MONTHS, WEEKDAYS, NOTEBOARD_URL, INFINITY_URL, noteUrl, IMAGE_SRC,
         store,
-        parseDate, toIso, formatDate, formatLongDate, byDateDesc, bySavedDesc, plural, sanitizeHtml, plainText, noteHtml, notePlain, noteSize, formatSize,
+        parseDate, toIso, formatDate, formatLongDate, byDateDesc, bySavedDesc, plural, sanitizeHtml, plainText, textBlocks, findAll, noteHtml, notePlain, noteSize, formatSize,
         SHAPES, shapeSvg, readableOn,
     });
 

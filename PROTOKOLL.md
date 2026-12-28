@@ -22,6 +22,49 @@ Nach jeder Sitzung ergänzen: Datum, was gemacht wurde, was offen bleibt.
 
 ---
 
+## 28.12.2026 – Hintergrundfarbe mit automatisch lesbarer Schrift
+- `core/static/js/noteboard.js`: `HIGHLIGHT_COLORS` jetzt 7 helle (obere Reihe) + 7 dunkle (untere Reihe; vorher
+  Grau/Dunkelrot/… ersetzt). Neu `applyHighlight` + `colorHighlighted`: nach `hiliteColor` bekommen genau die
+  Spans mit dieser Hintergrundfarbe die lesbare Schrift (`VZ.readableOn`: hell -> #1d1d24, dunkel -> weiß).
+  `clearBackground` nimmt diese Auto-Schriftfarbe beim Entfernen mit weg (nur wenn sie genau zur Farbe passt;
+  selbst gewählte Textfarben bleiben).
+- `core/static/js/notizen_base.js`: `readableOn` versteht jetzt auch `rgb(...)`.
+- Schon markierter Text bleibt unverändert (Nutzer könnte ihn später einmalig anpassen lassen).
+- Im Browser (Noteboard-Demo) geprüft: hell, dunkel, Entfernen. 47 Tests grün.
+
+## 28.12.2026 – Fundstellen in der Ordner-Suche + Sprung zur Stelle
+- `core/static/js/notizen_base.js`: neu `VZ.textBlocks(root)` (Text der Reihe nach, Absätze, Textknoten) und
+  `VZ.findAll(text, query)` – beide Seiten zählen Treffer damit gleich.
+- `core/static/js/ordner.js`: Bei Suche „Alles“ / „Text im Inhalt“ steht unter jedem Treffer „N Fundstellen
+  anzeigen“ (aufklappbar, erst 5, dann „weitere anzeigen“). Jede Fundstelle = Absatz mit hervorgehobenem Wort
+  (lange Absätze als Ausschnitt), Hinweis Notizblatt/Textfeld/Form bei Board-Elementen. Klick öffnet
+  `?note=<id>&finde=<Wort>&stelle=<n>` (n-ter Treffer im Dokument) bzw. `&feld=<k>` (k-tes Element mit Wort).
+  `renderNoteTable` hat dafür den optionalen Parameter `afterRow`.
+- `core/static/js/noteboard.js`: `showFindFromUrl` (nach `loadInitialState`) markiert alle Treffer mit der CSS
+  Highlight API (`find_noteboard`, gesuchter: `find_active_noteboard`), scrollt hin (nicht im Infinity Board),
+  entfernt die Parameter aus der URL. Markierung weg beim Schreiben oder Esc.
+- `core/static/css/style.css`: Klassen `hits_*_ordner` / `hit_*_ordner` und die beiden `::highlight`-Regeln.
+- Suche bleibt wie bisher Teilwort-Suche ohne Groß/klein. Geprüft in Ordner-Demo und Noteboard-Demo; 47 Tests grün.
+  Offen: Nutzer prüft mit echten Notizen (Sprung in echte Notiz nicht getestet, um nichts an der offenen Notiz
+  zu verändern).
+
+## 28.12.2026 – Einfügen in Notizen ohne fremde Schriftfarbe
+- `core/static/js/noteboard.js` (`cleanPastedHtml` + Paste-Handler): Beim Einfügen in Notizen im Text und auf
+  Notizblättern (Fenster `notepop_text_noteboard` oder Text in `.paper_sticky_base`) wird die mitgebrachte
+  Schriftfarbe entfernt (`style color` und `<font color>`), der Text ist dann normal schwarz. Im Haupttext und
+  in Text-/Formen-Elementen bleibt die Farbe wie bisher. Fett, kursiv, Größe und Listen bleiben überall.
+- Nachbesserung (Nutzer: klappte mal, mal nicht – Text übernahm die Farbe an der Cursor-Stelle): In Notizen wird
+  jetzt jedes Einfügen selbst gemacht, auch reiner Text. Der eingefügte Inhalt bekommt ausdrücklich die
+  Standardfarbe der Notiz (berechnete Farbe des Eingabefelds, #1d1d24): Blöcke direkt, Text dazwischen in einem
+  `span` (`withColor`, `PASTE_BLOCKS`, `escapeText`). Tippen nach farbigem Text färbt weiterhin wie gewohnt.
+- Eigentliche Ursache beim Gemini-Text (im Browser nachgestellt): Gemini schickt keine Farbe, aber Absätze als
+  `<p>`, und die globale Regel `p` in `style.css` setzt die helle Schrift des dunklen Designs. Neu in
+  `core/static/css/style.css`: `.paper_sticky_base p` erbt die Farbe (schwarz). Wirkt auch auf schon
+  gespeicherte Notizen.
+- Idee besprochen, NICHT gemacht (Nutzer: „lassen wir das erstmal sein“): Knopf „Überall anhängen“ – Notiz im
+  Text automatisch an jedes exakt gleiche Wort (ganzes Wort, Groß/klein genau) im Dokument hängen.
+- 47 Tests grün, JS-Syntax geprüft. Offen: Nutzer prüft im Browser.
+
 ## 24.12.2026 – Jekyll-Fehler in PROTOKOLL.md
 - `PROTOKOLL.md`: zwei Stellen mit Django-Template-Syntax umformuliert (Cache-Busting-Regel und Eintrag
   „Werkzeuge im Noteboard“). Das offene `if infinity`-Tag hat Jekyll/Liquid abbrechen lassen. Regel oben ergänzt.

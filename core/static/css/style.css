@@ -1232,6 +1232,21 @@ a {
     margin-top: 0;
 }
 
+/* Sprung aus der Ordner-Suche: alle Treffer markiert, der gesuchte kräftiger (noteboard.js: showFindFromUrl) */
+::highlight(find_noteboard) {
+    background-color: rgba(64, 201, 255, 0.35);
+}
+
+::highlight(find_active_noteboard) {
+    background-color: #ffb347;
+    color: #1d1d24;
+}
+
+/* Absätze (<p>, z. B. aus Gemini eingefügt) bekämen sonst die helle Schrift des dunklen Designs (Regel für p oben) */
+.paper_sticky_base p {
+    color: inherit;
+}
+
 /* Umgeknickte Ecke unten rechts */
 .paper_sticky_base::after {
     content: "";
@@ -3313,6 +3328,72 @@ a {
     transform: translateY(-50%);
     color: #40c9ff;
     pointer-events: none;
+}
+
+/* --- FUNDSTELLEN UNTER EINEM SUCHTREFFER (ordner.js: createHitList) --- */
+.hits_ordner {
+    margin: -4px 0 4px 24px;                    /* hängt sichtbar an der Zeile darüber */
+}
+
+.hits_toggle_ordner,
+.hits_more_ordner {
+    padding: 4px 0;
+    border: none;
+    background: none;
+    color: var(--neon_cyan);
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.hits_toggle_ordner:hover,
+.hits_more_ordner:hover {
+    text-decoration: underline;
+}
+
+.hits_list_ordner {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 4px;
+    padding-left: 12px;
+    border-left: 2px solid var(--border_field);
+}
+
+.hit_row_ordner {
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--border_soft);
+    border-radius: var(--radius);
+    background: var(--bg_field);
+    color: var(--text_soft);
+    font: inherit;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    text-align: left;
+    cursor: pointer;
+}
+
+.hit_row_ordner:hover {
+    background: var(--bg_field_hover);
+    border-color: var(--neon_cyan);
+}
+
+.hit_where_ordner {
+    margin-right: 8px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(255, 245, 157, 0.15);
+    color: #fff59d;
+    font-size: 0.75rem;
+}
+
+.hit_mark_ordner {
+    padding: 0 2px;
+    border-radius: 3px;
+    background: rgba(64, 201, 255, 0.3);
+    color: #ffffff;
 }
 
 /* --- 2-SPALTEN-LAYOUT --- */

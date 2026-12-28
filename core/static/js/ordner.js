@@ -307,14 +307,19 @@
         renderNoteTable(list, false);
     }
 
-    function renderNoteTable(list, showFolder) {
+    // afterRow(note): optional ein Element, das unter der Zeile steht (Suche: Fundstellen)
+    function renderNoteTable(list, showFolder, afterRow) {
         const head = el("div", "note_head_base with_size_base" + (showFolder ? " with_folder_base" : ""));
         head.append(el("span", "", "Datum"), el("span", "", "Thema"));
         if (showFolder) head.appendChild(el("span", "", "Ordner"));
         head.append(el("span", "", "Tags"), el("span", "note_size_base", "Größe"), el("span", "note_head_actions_base", "Aktionen"));
 
         const wrap = el("div", "list_base");
-        list.forEach(note => wrap.appendChild(createNoteRow(note, { showFolder, showSize: true, onDeleted: afterNoteDeleted })));
+        list.forEach(note => {
+            wrap.appendChild(createNoteRow(note, { showFolder, showSize: true, onDeleted: afterNoteDeleted }));
+            const extra = afterRow && afterRow(note);
+            if (extra) wrap.appendChild(extra);
+        });
         contentBody.append(head, wrap);
     }
 
@@ -442,6 +447,115 @@
         return textCache.get(note);
     }
 
+    // ---------------------------------------------------------------- Fundstellen (Suche im Inhalt)
+    // Unter jedem Treffer: aufklappbar die Absätze mit dem Suchwort (Wort hervorgehoben). Klick öffnet die Notiz im
+    // Noteboard an genau dieser Stelle (?finde=Wort&stelle=n bzw. &feld=k, siehe showFindFromUrl in noteboard.js).
+    const SNIPPET_MAX = 220;          // längere Absätze: Ausschnitt um das Wort
+    const SNIPPETS_STEP = 5;          // so viele Fundstellen auf einmal
+
+    // Absätze eines HTML-Texts mit dem Suchwort: [{ text, offs (Positionen im Absatz), n (Nummer des ersten Treffers) }]
+    function hitsIn(html, query) {
+        if (!html) return [];
+        const root = new DOMParser().parseFromString(window.VZ.sanitizeHtml(html), "text/html").body;
+        const { full, parts } = window.VZ.textBlocks(root);
+        const groups = [];
+        window.VZ.findAll(full, query).forEach((pos, n) => {
+            const part = parts.find(p => pos >= p.start && pos < p.end);
+            if (!part) return;
+            let group = groups[groups.length - 1];
+            if (!group || group.part !== part) groups.push(group = { part, text: full.slice(part.start, part.end), offs: [], n });
+            group.offs.push(pos - part.start);
+        });
+        return groups;
+    }
+
+    // Alle Fundstellen einer Notiz: erst der Text des Dokuments, dann Notizblätter, Textfelder und Formen
+    function findingsOf(note, query) {
+        const found = hitsIn(note.content, query).map(g => ({ ...g, stelle: g.n }));
+        let feld = 0;
+        ((note.board && note.board.elements) || []).forEach(element => {
+            const groups = hitsIn(element.html, query);
+            if (!groups.length) return;
+            const where = element.type === "sticky" ? "Notizblatt" : element.type === "text" ? "Textfeld" : "Form";
+            groups.forEach(g => found.push({ ...g, where, feld }));
+            feld++;
+        });
+        return found;
+    }
+
+    function snippetEl(hit, length) {
+        const text = hit.text;
+        let from = 0;
+        let to = text.length;
+        if (text.length > SNIPPET_MAX) {
+            from = Math.max(0, hit.offs[0] - 80);
+            to = Math.min(text.length, from + SNIPPET_MAX);
+        }
+        const box = el("span", "hit_text_ordner");
+        if (from > 0) box.append("… ");
+        let pos = from;
+        hit.offs.forEach(off => {
+            if (off < pos || off >= to) return;
+            box.append(text.slice(pos, off));
+            pos = Math.min(off + length, to);
+            box.appendChild(el("mark", "hit_mark_ordner", text.slice(off, pos)));
+        });
+        box.append(text.slice(pos, to));
+        if (to < text.length) box.append(" …");
+        return box;
+    }
+
+    function openHit(note, hit, query) {
+        if (window.VZ.DEMO) return window.VZ.editNote(note);           // Demo: Hinweis statt Noteboard
+        const where = hit.feld !== undefined ? `&feld=${hit.feld}` : `&stelle=${hit.stelle}`;
+        window.location.href = `${window.VZ.noteUrl(note)}&finde=${encodeURIComponent(query)}${where}`;
+    }
+
+    function createHitList(note, query) {
+        const found = findingsOf(note, query);
+        if (!found.length) return null;
+
+        const box = el("div", "hits_ordner");
+        const toggle = el("button", "hits_toggle_ordner");
+        toggle.type = "button";
+        const list = el("div", "hits_list_ordner hidden_base");
+        const more = el("button", "hits_more_ordner");
+        more.type = "button";
+        list.appendChild(more);
+
+        let shown = 0;
+        function showMore() {
+            found.slice(shown, shown + SNIPPETS_STEP).forEach(hit => {
+                const row = el("button", "hit_row_ordner");
+                row.type = "button";
+                row.title = "Notiz an dieser Stelle öffnen";
+                if (hit.where) row.appendChild(el("span", "hit_where_ordner", hit.where));
+                row.appendChild(snippetEl(hit, query.length));
+                row.addEventListener("click", () => openHit(note, hit, query));
+                list.insertBefore(row, more);
+            });
+            shown = Math.min(found.length, shown + SNIPPETS_STEP);
+            more.textContent = `weitere anzeigen (${found.length - shown})`;
+            more.classList.toggle("hidden_base", shown >= found.length);
+        }
+
+        function updateToggle() {
+            const open = !list.classList.contains("hidden_base");
+            toggle.replaceChildren(iconEl(open ? "fas fa-chevron-up" : "fas fa-chevron-down"),
+                document.createTextNode(open ? " Fundstellen ausblenden" : ` ${plural(found.length, "Fundstelle", "Fundstellen")} anzeigen`));
+        }
+
+        toggle.addEventListener("click", () => {
+            if (!shown) showMore();
+            list.classList.toggle("hidden_base");
+            updateToggle();
+        });
+        more.addEventListener("click", showMore);
+        updateToggle();
+        box.append(toggle, list);
+        return box;
+    }
+
     function renderSearch() {
         const query = searchInput.value.trim().toLowerCase();
         const filter = searchFilter.value;
@@ -462,7 +576,8 @@
 
         setCount(plural(results.length, "Treffer", "Treffer"));
         if (!results.length) return renderEmpty("Keine Notizen gefunden.", "Versuche einen anderen Suchbegriff oder Filter.");
-        renderNoteTable(results, true);
+        const withHits = filter === "text" || filter === "all";
+        renderNoteTable(results, true, withHits ? (note => createHitList(note, query)) : null);
     }
 
     function handleSearch() {

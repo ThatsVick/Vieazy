@@ -67,8 +67,10 @@
     const ELEMENT_COLORS = ["#ffffff", "#40c9ff", "#0077b6", "#a100b8", "#e6b3ff", "#2ee59d", "#fff59d", "#ffb347", "#ff4d6d", "#1d1d24"];
     const TEXT_COLORS = ["#ffffff", "#000000", "#ff4d6d", "#ffb347", "#fff59d", "#2ee59d", "#40c9ff",
                          "#a100b8", "#aaaaaa", "#ff9f9f", "#ffcc80", "#a5d6a7", "#8ab4f8", "#e6b3ff"];
-    const HIGHLIGHT_COLORS = ["#fff59d", "#ffcc80", "#ff9f9f", "#f78fe0", "#ce93d8", "#8ab4f8", "#80deea",
-                              "#a5d6a7", "#555555", "#990000", "#0044cc", "#006600", "#550099", "#996600"];
+    // Hintergrundfarben: obere Reihe hell, untere dunkel. Die Schrift darauf wird automatisch lesbar gesetzt
+    // (hell -> fast schwarz, dunkel -> weiß), siehe applyHighlight.
+    const HIGHLIGHT_COLORS = ["#fff59d", "#ffcc80", "#ff9f9f", "#f78fe0", "#ce93d8", "#8ab4f8", "#a5d6a7",
+                              "#8a6d00", "#b35900", "#b3261e", "#a0157a", "#6a1b9a", "#1a4fa0", "#2e7d32"];
     const UNDERLINE_COLORS = ["#ff4d6d", "#ffb347", "#fff59d", "#2ee59d", "#40c9ff", "#a100b8", "#ffffff"];
 
     const SHAPES = window.VZ.SHAPES;   // Formen und ihr SVG liegen in notizen_base.js (auch für die Vorschau)
@@ -2157,15 +2159,18 @@
     // ---------------------------------------------------------------- Text einfügen: fremde Formatierung entfernen
     // Kopierter Text (z. B. aus Webseiten oder Chats) bringt Schriftart, Zeilenabstand und Ränder an jedem Absatz mit.
     // Die würden den Zeilenabstand-Regler aushebeln -> entfernen. Ebenso die Hintergrundfarbe (Webseiten liefern oft
-    // Weiß/Grau mit). Fett, kursiv, Listen, Schriftfarbe und Größe bleiben.
+    // Weiß/Grau mit). Fett, kursiv, Listen und Größe bleiben. Die Schriftfarbe bleibt nur im Haupttext; in Notizen
+    // (Notizblätter und Notizen im Text) wird sie entfernt, damit dort eingefügter Text die normale (schwarze) Farbe hat.
     const PASTE_DROP_STYLES = ["font-family", "line-height", "background", "background-color", "margin", "margin-top", "margin-bottom", "margin-left",
                                "margin-right", "padding", "padding-top", "padding-bottom", "padding-left", "padding-right"];
 
-    function cleanPastedHtml(html) {
+    function cleanPastedHtml(html, dropColor) {
         const parsed = new DOMParser().parseFromString(html, "text/html");
         parsed.body.querySelectorAll("*").forEach(node => {
+            if (dropColor) node.removeAttribute("color");          // <font color="…">
             if (node.hasAttribute("style")) {
                 PASTE_DROP_STYLES.forEach(prop => node.style.removeProperty(prop));
+                if (dropColor) node.style.removeProperty("color");
                 if (!node.getAttribute("style").trim()) node.removeAttribute("style");
             }
             node.removeAttribute("bgcolor");                       // alte Hintergrundangabe (z. B. Tabellen)
@@ -2177,14 +2182,52 @@
         return window.VZ.sanitizeHtml(parsed.body.innerHTML);
     }
 
+    // In Notizen bekommt eingefügter Text immer die Standardfarbe der Notiz (schwarz) – auch wenn der Cursor in
+    // farbigem Text steht (sonst würde der Browser die Farbe der Umgebung übernehmen). Blöcke (Absätze, Listen …)
+    // bekommen die Farbe direkt, Text dazwischen wird in ein <span> gepackt.
+    const PASTE_BLOCKS = new Set(["P", "DIV", "UL", "OL", "LI", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE", "PRE", "TABLE"]);
+
+    function withColor(html, color) {
+        const parsed = new DOMParser().parseFromString(html, "text/html");
+        const out = parsed.createElement("div");
+        let run = null;
+        [...parsed.body.childNodes].forEach(child => {
+            if (child.nodeType === 1 && PASTE_BLOCKS.has(child.tagName)) {
+                run = null;
+                child.style.color = color;
+                out.appendChild(child);
+                return;
+            }
+            if (!run) {
+                run = parsed.createElement("span");
+                run.style.color = color;
+                out.appendChild(run);
+            }
+            run.appendChild(child);
+        });
+        return out.innerHTML;
+    }
+
+    const escapeText = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, "<br>");
+
     document.addEventListener("paste", (e) => {
         const host = editableHost(e.target);
         if (!host || !page.contains(host)) return;
         if ([...(e.clipboardData?.files || [])].some(f => f.type.startsWith("image/"))) return;   // Bild: siehe oben
         const html = e.clipboardData?.getData("text/html");
+        // Notiz im Text / Notizblatt im Fenster (popText) oder direkt auf dem Notizblatt
+        const isNote = host === popText || !!host.closest(".paper_sticky_base");
+        if (isNote) {
+            const text = e.clipboardData?.getData("text/plain") || "";
+            const clean = html ? cleanPastedHtml(html, true) : escapeText(text);
+            if (!clean) return;
+            e.preventDefault();
+            document.execCommand("insertHTML", false, withColor(clean, getComputedStyle(host).color));
+            return;
+        }
         if (!html) return;                                       // Reiner Text: Browser fügt normal ein
         e.preventDefault();
-        document.execCommand("insertHTML", false, cleanPastedHtml(html));
+        document.execCommand("insertHTML", false, cleanPastedHtml(html, false));
     });
 
     // Mitgebrachten Zeilenabstand aus Absätzen entfernen, damit der Regler überall wirkt (auch in alten Notizen)
@@ -2381,6 +2424,10 @@
             .filter(node => hasOwnBackground(node) && textNodesIn(node).some(t => picked.has(t)));
         affected.forEach(node => {
             const color = getComputedStyle(node).backgroundColor;
+            // Schriftfarbe, die applyHighlight passend zum Hintergrund gesetzt hat, geht mit weg
+            const autoText = !NO_BG.has(color) && node.style.color && node.style.color === cssColor(window.VZ.readableOn(color))
+                ? node.style.color : "";
+            if (autoText) node.style.removeProperty("color");
             node.style.removeProperty("background");
             node.style.removeProperty("background-color");
             node.style.removeProperty("background-image");
@@ -2394,6 +2441,7 @@
                 for (let p = t.parentElement; p && p !== node; p = p.parentElement) if (hasOwnBackground(p)) return;
                 const span = document.createElement("span");
                 span.style.backgroundColor = color;
+                if (autoText) span.style.color = autoText;
                 t.replaceWith(span);
                 span.appendChild(t);
             });
@@ -2407,6 +2455,38 @@
         after.setEnd(texts[texts.length - 1], texts[texts.length - 1].length);
         sel.removeAllRanges();
         sel.addRange(after);
+    }
+
+    // Farbiger Hintergrund + passende Schrift: execCommand legt <span style="background-color"> an; genau diese
+    // Spans (gleiche Farbe, in der Auswahl) bekommen die lesbare Schriftfarbe. clearBackground nimmt sie wieder weg.
+    const cssColor = (color) => {
+        const probe = document.createElement("span");
+        probe.style.color = color;
+        return probe.style.color;
+    };
+
+    function colorHighlighted(range, host, color) {
+        const bg = cssColor(color);
+        const text = cssColor(window.VZ.readableOn(color));
+        host.querySelectorAll("[style]").forEach(node => {
+            if (cssColor(node.style.backgroundColor) === bg && range.intersectsNode(node)) node.style.color = text;
+        });
+    }
+
+    function applyHighlight(color) {
+        const many = formatTargets();
+        if (many.length) {
+            return formatEach(many, (range, text) => {
+                document.execCommand("hiliteColor", false, color);
+                colorHighlighted(window.getSelection().getRangeAt(0), text, color);
+            });
+        }
+        if (!restoreSelection()) return showToast("Klicke zuerst in den Text oder markiere einen Bereich.", "info");
+        document.execCommand("hiliteColor", false, color);
+        const range = window.getSelection().getRangeAt(0);
+        const host = editableHost(range.startContainer);
+        if (host) colorHighlighted(range, host, color);
+        afterFormat();
     }
 
     function removeHighlight() {
@@ -2471,7 +2551,7 @@
         closePopovers();
     });
     renderSwatches(document.querySelector('[data-color-target="hiliteColor"]'), HIGHLIGHT_COLORS, (color) => {
-        exec("hiliteColor", color);
+        applyHighlight(color);
         $("highlight_swatch_noteboard").style.background = color;
         closePopovers();
     });
@@ -3397,6 +3477,84 @@
     window.WB = { getState() { stopEdit(); return snapshot(); } };
 
     // =====================================================================================================
+    //                                      Sprung aus der Ordner-Suche
+    // =====================================================================================================
+    // ordner.js öffnet ?note=<id>&finde=<Wort>&stelle=<n> (n-ter Treffer im Dokument) bzw. &feld=<k> (k-tes Element mit
+    // dem Wort). Alle Treffer werden hervorgehoben (CSS Highlight API, ändert den Text nicht), der gesuchte stärker,
+    // und die Stelle wird in die Mitte gescrollt. Die Markierung verschwindet beim Schreiben oder mit Esc.
+
+    // Range über den Text von start bis end (Positionen in VZ.textBlocks(root).full)
+    function rangeAt(textNodes, start, end) {
+        const a = textNodes.findLast(t => t.start <= start);
+        const b = textNodes.findLast(t => t.start < end);
+        if (!a || !b) return null;
+        const range = document.createRange();
+        range.setStart(a.node, start - a.start);
+        range.setEnd(b.node, end - b.start);
+        return range;
+    }
+
+    function clearFind() {
+        if (!window.CSS || !CSS.highlights) return;
+        CSS.highlights.delete("find_noteboard");
+        CSS.highlights.delete("find_active_noteboard");
+    }
+
+    function showFindFromUrl() {
+        const params = new URLSearchParams(window.location.search);
+        const query = (params.get("finde") || "").toLowerCase();
+        if (!query) return;
+        const url = new URL(window.location.href);
+        ["finde", "stelle", "feld"].forEach(key => url.searchParams.delete(key));
+        window.history.replaceState(window.history.state, "", url);
+        if (String(currentNoteId) !== params.get("note")) return;          // andere Notiz offen (z. B. Rückfrage)
+        if (!window.CSS || !CSS.highlights || typeof Highlight === "undefined") return;
+
+        const wantedStelle = params.has("stelle") ? Number(params.get("stelle")) : -1;
+        const wantedFeld = params.has("feld") ? Number(params.get("feld")) : -1;
+        const ranges = [];
+        let target = null;               // Range im Dokument oder Element-Knoten
+
+        const collect = (root, wanted) => {
+            const { full, nodes: textNodes } = window.VZ.textBlocks(root);
+            window.VZ.findAll(full, query).forEach((pos, n) => {
+                const range = rangeAt(textNodes, pos, pos + query.length);
+                if (!range) return;
+                ranges.push(range);
+                if (n === wanted) target = range;
+            });
+        };
+
+        collect(doc, wantedStelle);
+        // Elemente in derselben Reihenfolge und mit derselben Zählung wie ordner.js (findingsOf)
+        let feld = 0;
+        elements.forEach(data => {
+            if (!data.html) return;
+            const parsed = new DOMParser().parseFromString(window.VZ.sanitizeHtml(data.html), "text/html").body;
+            if (!window.VZ.findAll(window.VZ.textBlocks(parsed).full, query).length) return;
+            const node = nodes.get(data.id);
+            if (feld === wantedFeld) target = node;
+            const text = node && node.querySelector(".el_text_noteboard");
+            if (text) collect(text, -1);
+            feld++;
+        });
+
+        if (!ranges.length && !target) return showToast(`„${query}“ kommt in dieser Notiz nicht mehr vor.`, "info");
+        CSS.highlights.set("find_noteboard", new Highlight(...ranges));
+        if (target instanceof Range) CSS.highlights.set("find_active_noteboard", new Highlight(target));
+        if (!target) return showToast("Die Stelle wurde nicht mehr gefunden – die Treffer sind markiert.", "info");
+
+        // Im Infinity Board nicht scrollen (die Fläche wird verschoben, nicht gescrollt)
+        if (INFINITY) return;
+        const scrollTarget = target instanceof Range ? target.startContainer.parentElement : target;
+        const scroll = () => scrollTarget.isConnected && scrollTarget.scrollIntoView({ block: "center", behavior: "smooth" });
+        scroll();
+        setTimeout(scroll, 600);                          // Bilder im Text verschieben die Stelle beim Laden noch
+        document.addEventListener("input", clearFind, { once: true });
+        document.addEventListener("keydown", (e) => { if (e.key === "Escape") clearFind(); });
+    }
+
+    // =====================================================================================================
     //                                      Start
     // =====================================================================================================
 
@@ -3407,5 +3565,6 @@
     updateBoardSize();
     applyView();
     loadInitialState();
+    showFindFromUrl();
     openSharedFromUrl();
 })();
